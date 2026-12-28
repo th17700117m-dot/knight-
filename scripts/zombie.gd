@@ -553,7 +553,7 @@ func light() -> void:
 		return
 	fuse = Data.FUSE
 	set_state("walk", 0.0)
-	Sfx.play("acid", 0.5)
+	Sfx.say("swell", x)
 
 
 func tick(dt: float, g: Game) -> void:
@@ -844,6 +844,8 @@ func _spitter(dist: float, g: Game) -> float:
 			cooldown = 0.5
 		else:
 			set_state("windup", 0.55)
+		if state == "windup":
+			Sfx.cry(self)
 		return 0.0
 	if dist < 120.0:
 		return -face * speed * 0.7
@@ -869,6 +871,7 @@ func _dog(dist: float, reach: float, _dt: float, g: Game) -> float:
 				g.dog_gap = 0.4  # 무리는 시간차로 덮친다
 				way = face
 				set_state("crouch", 0.22)
+				Sfx.cry(self)
 				return 0.0
 			if dist < 130.0 and (cooldown > 0.15 or g.dog_gap > 0.0):
 				prowl = true
@@ -994,6 +997,7 @@ func _monkey(dist: float, dt: float, g: Game) -> float:
 			return 0.0
 		if dist > 55.0 and dist < 120.0:
 			set_state("crouch", 0.38)
+			Sfx.cry(self)
 			return 0.0
 	return face * speed * (0.4 if dist < 90.0 and cooldown > 0.0 else 1.0) if dist > 26.0 else 0.0
 
@@ -1042,12 +1046,14 @@ func _brute(dist: float, reach: float, wall: Dictionary, g: Game) -> float:
 		if not wall.is_empty():
 			slam_at = Vector2(wall.x, wall.d)
 			set_state("slam", Data.SLAM_WAIT)
+			Sfx.cry(self)
 			return 0.0
 		if dist < 105.0 and absf(g.player.d - d) < 42.0:
 			if dist < reach and same_lane and randf() < 0.35:
 				return _melee(dist, reach, g)
 			slam_at = Vector2(x + face * clampf(dist, 30.0, 66.0), clampf(g.player.d, d - 22.0, d + 22.0))
 			set_state("slam", Data.SLAM_WAIT)
+			Sfx.cry(self)
 			return 0.0
 	return face * speed if dist > reach * 0.6 else 0.0
 
@@ -1101,7 +1107,7 @@ func _fused(dist: float, reach: float, dt: float, g: Game) -> float:
 			return 0.0
 		if bored > 6.0:
 			set_state("tremble", Data.TREMBLE)
-			Sfx.play("roar", 0.5)
+			Sfx.cry(self)
 			return 0.0
 	return face * speed if dist > reach * 0.6 else 0.0
 
@@ -1230,6 +1236,7 @@ func _bird(dist: float, dt: float, g: Game) -> float:
 
 func _hover() -> void:
 	set_state("windup", 0.35)
+	Sfx.cry(self)
 
 
 ## 체력이 1/3 줄 때마다 다음 단계로 변한다
@@ -1403,13 +1410,15 @@ func _boss(dist: float, dt: float, g: Game) -> float:
 		"walk":
 			if cooldown <= 0.0 and entered:
 				attack_no += 1
-				Sfx.play("roar", 0.8)
+				if not ape:
+					Sfx.play("roar", 0.8)
 				if ape:
 					match attack_no % 4:
 						1: set_state("pre_charge", 0.95 if not mad else 0.75)
 						2: set_state("pre_throw", 1.0 if not mad else 0.8)
 						3: set_state("pre_stomp", 0.75 if not mad else 0.6)
 						0: set_state("pre_call", 0.9)
+					Sfx.cry(self)
 					return 0.0
 				match attack_no % 3:
 					1: set_state("pre_charge", 0.75)

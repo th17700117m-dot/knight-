@@ -152,6 +152,7 @@ func _ready() -> void:
 	shop = Shop.new()
 	shop.g = self
 	add_child(shop)
+	Sfx.music.follow(self)
 	player.hp = max_hp()
 	player.ammo["pistol"] = mag_size("pistol")
 	if Save.run.is_empty():
@@ -405,6 +406,7 @@ func _world(dt: float) -> void:
 	_pickups(dt)
 	zombies = zombies.filter(func(z): return not z.dead)
 	fx.tick(dt)
+	Sfx.crowd(dt, self)
 	if phase == "fight" and to_spawn <= 0 and zombies.is_empty() and rest_t <= 0.0:
 		if plan.is_empty():
 			_clear_night()
@@ -613,6 +615,7 @@ func _hunger(dt: float) -> void:
 	hunger += dt
 	if hunger > Data.HUNGER_WAIT:
 		player.hp = maxf(minf(player.hp, 1.0), player.hp - dt)
+		Sfx.groan(0.0, true)
 
 
 func _spend(a: Dictionary) -> void:
@@ -2403,8 +2406,7 @@ func hurt_player(dmg: float, from_x: float, by: Zombie = null, above := false) -
 		player.iframe = Data.PLAYER.hurt_iframe
 		fx.shatter(player, Data.GUARD_COLORS[mini(guard, 3)])
 		guard_hit = 1.0
-		Sfx.play("clank")
-		Sfx.play("tesla", 0.35)
+		Sfx.play("shield")
 		return
 	safe_t = 0.0
 	if streak >= 15:
@@ -2432,7 +2434,7 @@ func hurt_player(dmg: float, from_x: float, by: Zombie = null, above := false) -
 	shake(5.0)
 	freeze = maxf(freeze, 0.05)
 	hud.hurt = 1.0
-	Sfx.play("hurt")
+	Sfx.groan(dmg / max_hp())
 	fx.blood(player.pivot(), Vector2(signf(player.x - from_x), -0.5), 8, player.d)
 	if perk("demo") > 0.0 and demo_cd <= 0.0:
 		demo_cd = 1.5

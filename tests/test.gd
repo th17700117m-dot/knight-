@@ -41,7 +41,7 @@ func _ready() -> void:
 	Save.load_game()
 	# ONLY=_evo_rules,_wave_rules 처럼 고르면 그것만 돌린다. 여러 개를 나눠 한꺼번에 돌릴 때 쓴다
 	var only := OS.get_environment("ONLY")
-	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_full_runs"]:
+	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_sound_rules", "_full_runs"]:
 		if only == "" or only.split(",").has(rule):
 			call(rule)
 	for spare in ["", ".bak", ".tmp", ".broken"]:
@@ -79,17 +79,19 @@ func _save_rules() -> void:
 	Save.load_game()
 	check(Save.wins == 3000 and Save.gold == 21000 and FileAccess.get_file_as_bytes(Save.path).size() < 2000, "오래 해도 기록이 그대로다")
 	# 설정: 처음에는 창모드 1600 x 900, 60 FPS. 바꾼 것은 남고, 깨지면 처음 값으로 돌아간다
-	var was := [Save.mode, Save.screen, Save.fps, Save.volume]
+	var was := [Save.mode, Save.screen, Save.fps, Save.volume, Save.music]
 	DirAccess.remove_absolute(Save.settings_path)
 	Save.load_settings()
 	check(Save.mode == Save.WINDOW and Save.SCREENS[Save.screen] == Vector2i(1600, 900) and Save.fps == 60, "처음 켜면 창모드 1600 x 900, 60 FPS다")
 	Save.fps = 200
 	Save.mode = 1
 	Save.volume = 0.3
+	Save.music = 0.2
 	Save.save_settings()
 	Save.fps = 60
+	Save.music = 0.5
 	Save.load_settings()
-	check(Save.fps == 200 and Save.mode == 1 and is_equal_approx(Save.volume, 0.3), "바꾼 설정이 다음에도 남는다")
+	check(Save.fps == 200 and Save.mode == 1 and is_equal_approx(Save.volume, 0.3) and is_equal_approx(Save.music, 0.2), "바꾼 설정이 다음에도 남는다")
 	f = FileAccess.open(Save.settings_path, FileAccess.WRITE)
 	f.store_string("[settings
 fps=")
@@ -106,6 +108,7 @@ fps=")
 	Save.screen = was[1]
 	Save.fps = was[2]
 	Save.volume = was[3]
+	Save.music = was[4]
 	DirAccess.remove_absolute(Save.settings_path)
 	DirAccess.remove_absolute(Save.path + ".bak")
 	f = FileAccess.open(Save.path, FileAccess.WRITE)
@@ -2528,4 +2531,175 @@ func _wave_rules() -> void:
 	check(g.boss == null, "첫 웨이브엔 보스가 없다")
 	g._next_wave()
 	check(g.boss != null and g.wave == 2, "마지막 웨이브에 보스가 온다")
+	g.free()
+
+
+## 좀비 목소리, 주인공의 신음, 음악
+func _sound_rules() -> void:
+	var g := new_game()
+	g.phase = "shop"
+	g.night = 11
+	g.start_night()
+	_quiet(g)
+	g.zombies.clear()
+	# 80마리가 모든 종류로 몰려도 한꺼번에 나는 소리는 정해진 수를 안 넘는다
+	for i in 80:
+		var z := _dummy(g, ["walker", "runner", "dog", "bird", "spitter", "armor", "bomber", "monkey", "fused", "brute"][i % 10], g.cam_x + randf_range(-300.0, 300.0))
+		z.bomb = i == 3
+		z.mutant = i == 3
+	var most := 0
+	var starts := 0
+	var over := false
+	var heard := {}
+	Sfx.due.clear()
+	for i in 1800:
+		var before := Sfx.spoke
+		Sfx.crowd(1.0 / 60.0, g)
+		starts += int(Sfx.spoke != before)
+		most = maxi(most, Sfx.voices.reduce(func(n, s): return n + int(not s.alert and s.until > Sfx.clock), 0))
+		for kind: String in Sfx.VOICES:
+			var n: int = Sfx.talking(kind)
+			over = over or n > int(Sfx.VOICES[kind].max)
+			if n > 0:
+				heard[kind] = true
+	check(most <= Sfx.HORDE_MAX and most >= 3 and not over, "80마리여도 한꺼번에 나는 신음은 %d개까지 (%d)" % [Sfx.HORDE_MAX, most])
+	check(starts < 30 * 7, "신음이 쉴 새 없이 쏟아지지 않는다 (30초에 %d번)" % starts)
+	check(["moan_m", "moan_f", "runner", "growl", "bark", "bomber", "spitter", "armor", "firemask", "brute", "fused", "monkey", "pigeon", "crow", "eagle", "beep"].all(func(k): return heard.has(k)), "나온 종류는 모두 제 소리를 낸다 %s" % [heard.keys()])
+	# 자리가 꽉 차도 위험을 알리는 소리는 난다. 나는 동안 신음이 작아진다
+	for s in Sfx.voices:
+		s.kind = "x"
+		s.until = Sfx.clock + 5.0
+	check(not Sfx.say("moan_m", g.cam_x) and Sfx.say("swell", g.cam_x), "폭발 좀비가 부푸는 소리는 신음에 안 밀린다")
+	Sfx.crowd(0.2, g)
+	check(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(Sfx.HORDE)) < -5.0, "위험을 알리는 동안 신음이 작아진다")
+	Sfx.clock += 10.0
+	check(not Sfx.say("moan_m", g.cam_x + 900.0), "먼 신음은 안 들린다")
+	check(Sfx.beep_gap(60.0) < 0.15 and Sfx.beep_gap(600.0) > 0.8 and Sfx.beep_gap(200.0) < Sfx.beep_gap(400.0), "폭탄 새는 가까울수록 빨리 삑삑거린다")
+	Sfx.say("ape", g.cam_x - 300.0)
+	var left: AudioStreamPlayer2D = Sfx.voices.filter(func(s): return s.kind == "ape")[0].p
+	check(left.global_position.x < g.cam_x - 200.0 and left.panning_strength > 0.0, "왼쪽 소리는 왼쪽에서 난다")
+	g.zombies.clear()
+
+	# 맞는 소리: 한 번에 하나, 0.4초 간격, 큰 신음은 작은 신음을 끊는다
+	Sfx.clock += 10.0
+	check(Sfx.groan(0.05) and not Sfx.groan(0.05), "맞는 신음은 겹치지 않는다")
+	Sfx.clock += 0.1
+	check(Sfx.groan(0.3) and Sfx.mouth_big, "큰 피해는 작은 신음을 끊고 나온다")
+	Sfx.clock += 0.1
+	check(not Sfx.groan(0.3) and not Sfx.groan(0.05), "큰 신음은 끊기지 않는다")
+	Sfx.clock += 10.0
+	var times := []
+	for i in 600:
+		if Sfx.groan(0.05):
+			times.append(Sfx.clock)
+		Sfx.clock += 0.01
+	check(range(1, times.size()).all(func(i): return times[i] - times[i - 1] >= 0.399) and times.size() > 8, "신음 사이는 0.4초 넘게 뜬다")
+	Sfx.clock += 10.0
+	times.clear()
+	for i in 600:
+		if Sfx.groan(0.0, true):
+			times.append(Sfx.clock)
+		Sfx.clock += 0.01
+	check(times.size() == 4, "계속 깎이는 피해는 1.5초에 한 번 (%d)" % times.size())
+	Sfx.clock += 10.0
+	var was_at := Sfx.mouth_at
+	g.phase = "fight"
+	g.player.iframe = 0.0
+	g.guard = 1
+	Sfx.last.erase("shield")
+	g.hurt_player(10.0, g.player.x + 50.0)
+	check(Sfx.mouth_at == was_at and Sfx.last.has("shield"), "보호막이 막으면 신음 대신 보호막 소리")
+	g.player.iframe = 0.0
+	g.hurt_player(10.0, g.player.x + 50.0)
+	check(Sfx.mouth_at > was_at, "맞으면 신음한다")
+	# 심장은 체력 10% 아래에서 싸우는 동안에만
+	var beats := func() -> bool:
+		Sfx.last.erase("heart")
+		Sfx.heart_t = 0.0
+		Sfx.crowd(0.01, g)
+		return Sfx.last.has("heart")
+	g.player.hp = g.max_hp() * 0.2
+	check(not beats.call(), "체력이 넉넉하면 심장 소리가 없다")
+	g.player.hp = g.max_hp() * 0.1
+	check(beats.call(), "체력 10%부터 심장이 뛴다")
+	g.rest_t = 5.0
+	check(not beats.call(), "쉬는 동안엔 심장 소리가 없다")
+	g.rest_t = 0.0
+
+	# 음악: 파일이 없으면 조용하고, 있으면 마지막 웨이브와 보스전에만 나온다
+	var m := Sfx.music
+	m._join()
+	var before := [m.folder, m.stream, Save.music]
+	var dir := OS.get_user_data_dir().path_join("test_music_%d" % OS.get_process_id())
+	m.stream = null
+	m.folder = dir
+	m.follow(g)
+	m.tick(0.1)
+	check(Music.find(dir) == "" and Music.read("") == null and m.task < 0 and Music.wanted(g) and not m.on, "음악 폴더가 없으면 아무 일도 없다")
+	DirAccess.make_dir_recursive_absolute(dir)
+	check(Music.find(dir) == "", "빈 폴더도 괜찮다")
+	for id in ["b.mp3", "a.OGG", "0.txt"]:
+		FileAccess.open(dir.path_join(id), FileAccess.WRITE).store_string("x")
+	check(Music.find(dir) == dir.path_join("a.OGG"), "첫 mp3나 ogg를 고른다")
+	for id in ["b.mp3", "a.OGG", "0.txt"]:
+		DirAccess.remove_absolute(dir.path_join(id))
+	# 시험용 곡: 소리 없는 mp3 조각을 이어 붙인다 (128kbps, 44.1kHz)
+	var piece := PackedByteArray([0xFF, 0xFB, 0x90, 0xC4])
+	piece.resize(417)
+	var song := PackedByteArray()
+	for i in 80:
+		song.append_array(piece)
+	FileAccess.open(dir.path_join("night.mp3"), FileAccess.WRITE).store_buffer(song)
+	m.follow(g)
+	m._join()
+	check(m.stream is AudioStreamMP3 and m.stream.loop and m.stream.get_length() > 1.5, "폴더의 곡을 읽어 이어서 튼다")
+	g.plan.assign([5])
+	m.tick(0.1)
+	check(not m.on, "마지막 웨이브가 아니면 음악이 없다")
+	g.plan.clear()
+	m.tick(0.1)
+	check(m.on and m.fade > 0.0 and m.fade < 0.2, "마지막 웨이브에 천천히 커진다")
+	m.tick(5.0)
+	var bus := AudioServer.get_bus_index(Music.BUS)
+	Save.music = 1.0
+	m.duck = 0.0
+	g.hud.radio_t = 0.0
+	m.tick(0.01)
+	var full := AudioServer.get_bus_volume_db(bus)
+	Save.music = 0.5
+	Sfx.apply_volume()
+	check(absf(full - AudioServer.get_bus_volume_db(bus) - 6.02) < 0.1, "음악 크기 설정이 먹는다")
+	m.dip("explode")
+	m.tick(0.2)
+	check(m.duck > 3.0, "큰 소리가 나면 음악이 비켜 준다")
+	g.phase = "clear"
+	m.tick(0.1)
+	check(m.on and m.fade < 1.0, "밤이 끝나면 천천히 잦아든다")
+	m.tick(5.0)
+	check(not m.on, "다 잦아들면 멈춘다")
+	g.phase = "shop"
+	g.night = Data.LAST_NIGHT - 1
+	m.on = true
+	g.start_night()
+	m.tick(0.01)
+	check(g.phase == "final" and not m.on, "마지막 밤 불이 꺼지면 음악이 뚝 끊긴다")
+	g._final_begins()
+	m.tick(0.1)
+	check(m.on and m.fade < 0.2, "싸움이 시작되면 처음부터 나온다")
+	g.plan.assign([1])
+	check(Music.wanted(g), "보스가 있으면 음악이 나온다")
+	m._stop()
+	DirAccess.remove_absolute(dir.path_join("night.mp3"))
+	DirAccess.remove_absolute(dir)
+	Save.music = 0.3
+	Save.save_settings()
+	Save.music = 0.9
+	Save.load_settings()
+	check(is_equal_approx(Save.music, 0.3), "음악 크기가 저장된다")
+	DirAccess.remove_absolute(Save.settings_path)
+	m.folder = before[0]
+	m.stream = before[1]
+	Save.music = before[2]
+	Sfx.apply_volume()
+	Save.run = {}
 	g.free()

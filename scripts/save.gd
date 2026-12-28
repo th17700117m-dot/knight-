@@ -97,6 +97,7 @@ func load_settings() -> void:
 		return v if v is float or v is int else base
 	volume = clampf(float(read.call("volume", 0.7)), 0.0, 1.0)
 	var was_full: bool = not ok and old.has("full") and old.full == true
+	music = clampf(float(read.call("music", 0.5)), 0.0, 1.0)
 	mode = clampi(int(read.call("mode", 0 if was_full else WINDOW)), 0, WINDOW)
 	screen = clampi(int(read.call("screen", 1)), 0, SCREENS.size() - 1)
 	fps = int(read.call("fps", 60))
@@ -108,7 +109,7 @@ func load_settings() -> void:
 
 func save_settings() -> void:
 	var c := ConfigFile.new()
-	for key in ["volume", "mode", "screen", "fps"]:
+	for key in ["volume", "music", "mode", "screen", "fps"]:
 		c.set_value("settings", key, get(key))
 	c.set_value("display", "window/size/mode", [4, 3, 0][mode])  # 전체화면, 전체화면(창), 창
 	c.set_value("display", "window/size/window_width_override", SCREENS[screen].x)
