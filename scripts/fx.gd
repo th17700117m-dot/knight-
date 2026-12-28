@@ -743,7 +743,7 @@ func _draw_glow() -> void:
 		c = Color(c.r * c.a * k, c.g * c.a * k, c.b * c.a * k)
 		glow.draw_texture_rect(light_tex, Rect2(l.p - Vector2(l.r, l.r), Vector2(l.r, l.r) * 2.0), false, c)
 	for x: int in Backdrop.LAMPS:
-		var c: Color = [Color(0.24, 0.18, 0.09), Color(0.1, 0.17, 0.15), Color(0.13, 0.17, 0.2)][g.backdrop.stage]
-		if x == 640 and fmod(g.time_played, 5.0) < 0.5 and fmod(g.time_played, 0.12) < 0.06:
+		if not g.backdrop.lamp_on(x):
 			continue  # 고장 난 등이 깜빡인다
+		var c: Color = [Color(0.24, 0.18, 0.09), Color(0.1, 0.17, 0.15), Color(0.13, 0.17, 0.2)][g.backdrop.stage]
 		glow.draw_texture_rect(light_tex, Rect2(x - 120, Data.GROUND - 190, 240, 300), false, c)

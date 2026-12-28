@@ -337,7 +337,7 @@ func _final_intro() -> void:
 	phase = "final"
 	final_t = 0.0
 	hud.quiet()
-	backdrop.set_stage(Data.stage(night))
+	backdrop.set_stage(Backdrop.LAB)
 
 
 func _final_begins() -> void:
