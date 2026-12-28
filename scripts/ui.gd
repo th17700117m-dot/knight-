@@ -194,16 +194,22 @@ static func _setting(parent: Node, at: Vector2, all: Array[Callable], text: Call
 const CODEX_PAGE := 6
 
 
+## 도감의 바탕: 은신처 앞에 세운 큰 금속판
+static func book(parent: Node) -> void:
+	Hideout.behind(parent, 0.45)
+	(panel(parent, Rect2(16, 12, 608, 340), Color(PANEL, 0.93)).get_theme_stylebox("panel") as Plate).gore = true
+
+
 ## 조합 도감. 만들어 본 조합만 보이고 나머지는 물음표다. 메뉴와 상점에서 같이 쓴다
 static func codex(parent: Node, back: Callable, page := 0) -> void:
 	var pages := ceili(Data.SYNERGIES.size() / float(CODEX_PAGE))
-	panel(parent, FULL, Color("0f1114"), Color("0f1114"))
+	book(parent)
 	label(parent, Rect2(40, 24, 300, 24), "조합 도감  %d / %d" % [Save.codex.size(), Data.SYNERGIES.size()], TEXT, BOLD)
 	var y := 58
 	for id in Data.SYNERGIES.keys().slice(page * CODEX_PAGE, (page + 1) * CODEX_PAGE):
 		var it: Dictionary = Data.SYNERGIES[id]
 		var known: bool = Save.codex.has(id)
-		panel(parent, Rect2(40, y, 560, 36), PANEL, GOLD if known else LINE)
+		Slab.lay(parent, Rect2(40, y, 560, 36), 0.42 if known else 0.3, GOLD if known else Color(0, 0, 0, 0))
 		var parts: Array = it.need.map(func(p): return (Data.PERKS[p] if Data.PERKS.has(p) else Data.ACTIVES[p]).name)
 		label(parent, Rect2(52, y, 90, 36), it.name if known else "???", GOLD if known else DIM, BOLD)
 		label(parent, Rect2(142, y, 190, 36), " + ".join(parts) if known else "??? + ???", TEXT if known else DIM)
