@@ -20,7 +20,6 @@ var melees: Array[String] = []
 var melee_id := ""  ## 3번에 든 근접 무기
 var perks := {}
 var offers: Array[Dictionary] = []  ## {kind, id, tier, price}, 산 자리는 빈 사전
-var tiers := {"pistol": 0}  ## 가진 무기의 등급
 var ranks := {}  ## 능력치와 스킬을 산 등급 가운데 가장 높은 것
 var rerolls := 0
 var revived := false
@@ -426,7 +425,7 @@ func _state(at: String) -> Dictionary:
 	return {"version": Save.RUN_VERSION, "phase": at, "level": level, "curses": curses.duplicate(), "next_event": next_event, "streak": streak,
 		"night": night, "dollars": dollars, "bosses": bosses, "kills": kills,
 		"time": time_played, "weapons": weapons.duplicate(), "slots": slots.duplicate(), "gear": gear.duplicate(), "bought": bought.duplicate(), "melees": melees.duplicate(), "melee": melee_id, "pets": pets.duplicate(), "pet": pet_id, "ally_gun": ally_gun, "ally_melee": ally_melee, "perks": perks.duplicate(),
-		"tiers": tiers.duplicate(), "ranks": ranks.duplicate(), "offers": offers.duplicate(true), "rerolls": rerolls, "revived": revived, "actives": actives.duplicate(true), "hp": player.hp, "weapon": player.weapon}
+		"ranks": ranks.duplicate(), "offers": offers.duplicate(true), "rerolls": rerolls, "revived": revived, "actives": actives.duplicate(true), "hp": player.hp, "weapon": player.weapon}
 
 
 func _load_run(r: Dictionary) -> void:
@@ -456,8 +455,6 @@ func _load_run(r: Dictionary) -> void:
 	offers.assign(r.offers)
 	for id in r.perks:
 		perks[id] = float(r.perks[id])
-	for id in r.tiers:
-		tiers[id] = int(r.tiers[id])
 	for id in r.get("ranks", {}):
 		ranks[id] = int(r.ranks[id])
 	rerolls = int(r.rerolls)
@@ -465,7 +462,7 @@ func _load_run(r: Dictionary) -> void:
 	actives.assign(r.actives)
 	for i in offers.size():  # 이제 진열에 안 나오는 물건이 옛 저장에 있으면 다시 뽑는다
 		var o := offers[i]
-		if o.get("kind", "") == "gear" and Data.GEAR[o.id].has("daily") or o.get("kind", "") == "perk" and Data.PERKS[o.id].has("off"):
+		if o.get("kind", "") in ["weapon", "melee", "gear", "pet"] or o.get("kind", "") == "perk" and Data.PERKS[o.id].has("off"):
 			offers[i] = _roll_offer(offers.map(func(q): return q.get("id", "")))
 	for id in weapons:
 		player.ammo[id] = mag_size(id)
@@ -575,10 +572,6 @@ func damage_mult() -> float:
 	return v
 
 
-func weapon_mult(id: String) -> float:
-	return 1.0 + 0.2 * (int(tiers[id]) - int(Data.WEAPONS[id].tier))
-
-
 func rate_mult() -> float:
 	return 1.0 + bonus("rate")
 
@@ -601,16 +594,27 @@ func item(kind: String, id: String) -> Dictionary:
 	return ({"weapon": Data.WEAPONS, "melee": Data.MELEE, "pet": Data.PETS}.get(kind, Data.GEAR) as Dictionary)[id]
 
 
-func weapon_price(id: String, tier: int) -> int:
-	var w: Dictionary = Data.WEAPONS[id]
-	return int(maxi(120, w.price) * (1.0 + 0.35 * (tier - int(w.tier))) / 10.0) * 10
+## 달러로 사려면 목록에서 앞에 있는 걸 전부 가지고 있어야 한다. 장비는 순서가 없다
+func unlocked(kind: String, id: String) -> bool:
+	if kind == "gear":
+		return true
+	var order: Array = {"weapon": Data.WEAPON_ORDER, "melee": Data.MELEE_ORDER, "pet": Data.PET_ORDER}[kind]
+	return order.slice(0, order.find(id)).all(func(before): return owns(kind, before))
 
 
-## 골드는 진열을 무시하고 원하는 물건을 바로 산다. 산 물건은 이 판에서만 쓴다.
+func buy_with_cash(kind: String, id: String) -> bool:
+	if owns(kind, id) or not item(kind, id).has("gold") or not unlocked(kind, id) or dollars < int(item(kind, id).price):
+		return false
+	dollars -= int(item(kind, id).price)
+	_gain(kind, id)
+	return true
+
+
+## 골드는 순서를 무시하고 원하는 물건을 바로 산다. 산 물건은 이 판에서만 쓴다.
 func buy_with_gold(kind: String, id: String) -> bool:
 	if owns(kind, id) or not item(kind, id).has("gold") or not Save.spend_gold(item(kind, id).gold):
 		return false
-	_gain(kind, id, item(kind, id).tier)
+	_gain(kind, id)
 	return true
 
 
@@ -629,13 +633,12 @@ func buy_daily(id: String) -> bool:
 	return true
 
 
-func _gain(kind: String, id: String, tier: int) -> void:
+func _gain(kind: String, id: String, tier := 0) -> void:
 	if kind == "perk" or kind == "active":
 		ranks[id] = maxi(tier, int(ranks.get(id, 0)))
 	match kind:
 		"weapon":
 			var fresh := not weapons.has(id)
-			tiers[id] = tier
 			if fresh:
 				weapons.append(id)
 				var i := slots.find("")
@@ -732,40 +735,17 @@ func roll_offers() -> void:
 		offers[-1] = {"kind": "curse", "id": left.pick_random(), "tier": 0, "price": 0}
 
 
+## 진열에는 능력치, 스킬, 액티브만 나온다. 물건은 왼쪽 목록에서 직접 산다
 func _roll_offer(used: Array) -> Dictionary:
 	var tier := Data.roll_tier(night)
 	var r := randf()
 	var open := func(id): return not used.has(id)
-	if r < 0.28:
-		var list := Data.WEAPON_ORDER.filter(func(id):
-			return open.call(id) and Data.WEAPONS[id].tier <= tier and int(tiers.get(id, -1)) < tier)
-		if list.size():
-			var id: String = list.pick_random()
-			return {"kind": "weapon", "id": id, "tier": tier, "price": weapon_price(id, tier)}
-	elif r < 0.42:
+	if r < 0.2:
 		var list := Data.ACTIVES.keys().filter(func(id):
 			var lv := active_level(id)
 			return open.call(id) and Data.ACTIVES[id].tier <= tier and lv < Data.ACTIVES[id].max and (lv > 0 or actives.size() < 2))
 		if list.size():
 			return {"kind": "active", "id": list.pick_random(), "tier": tier, "price": Data.TIER_PRICE[tier]}
-	elif r < 0.51:
-		var list := Data.MELEE_ORDER.filter(func(id):
-			return open.call(id) and Data.MELEE[id].tier == tier and not melees.has(id))
-		if list.size():
-			var id: String = list.pick_random()
-			return {"kind": "melee", "id": id, "tier": tier, "price": Data.MELEE[id].price}
-	elif r < 0.57:
-		var list := Data.PET_ORDER.filter(func(id):
-			return open.call(id) and Data.PETS[id].tier == tier and not pets.has(id))
-		if list.size():
-			var id: String = list.pick_random()
-			return {"kind": "pet", "id": id, "tier": tier, "price": Data.PETS[id].price}
-	elif r < 0.66:
-		var list := Data.GEAR_ORDER.filter(func(id):
-			return open.call(id) and Data.GEAR[id].tier == tier and not Data.GEAR[id].has("daily") and not gear.has(id))
-		if list.size():
-			var id: String = list.pick_random()
-			return {"kind": "gear", "id": id, "tier": tier, "price": Data.GEAR[id].price}
 	var room := Data.PERKS.keys().filter(func(id): return open.call(id) and not Data.PERKS[id].has("off") and perk(id) < Data.PERKS[id].get("max", 999.0))
 	var skills := room.filter(func(id): return Data.PERKS[id].get("tier", -1) == tier)
 	var plain := room.filter(func(id): return not Data.PERKS[id].has("tier"))
@@ -792,13 +772,8 @@ func buy_offer(i: int) -> bool:
 	var o := offers[i]
 	if o.is_empty() or dollars < int(o.price):
 		return false
-	# 진열된 뒤 골드로 같은 장비를 샀을 수 있다
 	if o.kind == "active" and active_level(o.id) == 0 and actives.size() >= 2:
 		return false  # 한 번에 두 장을 사서 칸이 찬 경우
-	if o.kind in ["gear", "melee", "pet"] and owns(o.kind, o.id):
-		return false
-	if o.kind == "weapon" and int(tiers.get(o.id, -1)) >= int(o.tier):
-		return false
 	dollars -= int(o.price)
 	_gain(o.kind, o.id, int(o.tier))
 	offers[i] = {}

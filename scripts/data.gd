@@ -35,43 +35,43 @@ const OFFERS := 4
 
 ## len: 어깨에서 총구까지의 거리(그림과 같다)
 ## kick: 한 발마다 벌어지는 각도(도), kick_max: 최대로 벌어지는 각도
-## 무기의 tier는 처음 나올 수 있는 등급. 더 높은 등급으로 나오면 한 단계마다 피해 +20%
+## 목록 순서가 곧 달러로 여는 순서다. 앞의 것을 다 사야 다음 것을 달러로 살 수 있다
 const WEAPON_ORDER := ["pistol", "smg", "bow", "shotgun", "rifle", "flame", "sniper", "tesla", "breaker", "rpg", "lmg", "laser"]
 const WEAPONS := {
-	"pistol": {"tier": 0, "kick": 2.4, "kick_max": 8.0, "name": "권총", "desc": "장전 속도가 가장 빠르다", "price": 0, "gold": 0,
+	"pistol": {"kick": 2.4, "kick_max": 8.0, "name": "권총", "desc": "장전 속도가 가장 빠르다", "price": 0, "gold": 0,
 		"dmg": 13.0, "rate": 5.0, "mag": 12, "reload": 0.8, "spread": 1.5, "pellets": 1,
 		"speed": 720.0, "knock": 70.0, "shake": 1.6, "recoil": 3.0, "pierce": 0, "len": 25, "life": 0.7, "fall": [220.0, 480.0, 0.7]},
-	"smg": {"tier": 0, "kick": 1.6, "kick_max": 13.0, "name": "기관단총", "desc": "공격 속도가 빠르지만 탄 퍼짐이 심하다", "price": 250, "gold": 8,
+	"smg": {"kick": 1.6, "kick_max": 13.0, "name": "기관단총", "desc": "공격 속도가 빠르지만 탄 퍼짐이 심하다", "price": 250, "gold": 8,
 		"dmg": 8.0, "rate": 14.0, "mag": 32, "reload": 1.2, "spread": 6.0, "pellets": 1,
 		"speed": 700.0, "knock": 35.0, "shake": 1.0, "recoil": 2.0, "pierce": 0, "len": 28, "life": 0.6, "fall": [160.0, 400.0, 0.6]},
-	"shotgun": {"tier": 1, "kick": 6.0, "kick_max": 9.0, "name": "샷건", "desc": "가까울수록 공격력이 높다. 한 발씩 장전한다", "price": 500, "gold": 15,
+	"shotgun": {"kick": 6.0, "kick_max": 9.0, "name": "샷건", "desc": "가까울수록 공격력이 높다. 한 발씩 장전한다", "price": 500, "gold": 15,
 		"dmg": 11.0, "rate": 1.5, "mag": 6, "reload": 0.42, "shell": true, "spread": 11.0, "pellets": 8,
 		"speed": 720.0, "knock": 120.0, "shake": 5.0, "recoil": 7.0, "pierce": 0, "len": 38, "life": 0.3, "fall": [70.0, 210.0, 0.5]},
-	"rifle": {"tier": 2, "kick": 1.6, "kick_max": 12.0, "name": "돌격소총", "desc": "거리에 따른 피해 감소가 없다", "price": 900, "gold": 25,
+	"rifle": {"kick": 1.6, "kick_max": 12.0, "name": "돌격소총", "desc": "거리에 따른 피해 감소가 없다", "price": 900, "gold": 25,
 		"dmg": 18.0, "rate": 9.0, "mag": 30, "reload": 1.4, "spread": 2.5, "pellets": 1,
 		"speed": 850.0, "knock": 65.0, "shake": 1.8, "recoil": 3.0, "pierce": 1, "len": 36, "life": 0.8},
-	"sniper": {"tier": 3, "kick": 9.0, "kick_max": 12.0, "name": "저격총", "desc": "공격력이 높고 여러 적을 관통한다", "price": 1400, "gold": 35,
+	"sniper": {"kick": 9.0, "kick_max": 12.0, "name": "저격총", "desc": "공격력이 높고 여러 적을 관통한다", "price": 1400, "gold": 35,
 		"dmg": 130.0, "rate": 1.2, "mag": 5, "reload": 1.8, "spread": 0.0, "pellets": 1,
 		"speed": 1500.0, "knock": 220.0, "shake": 6.0, "recoil": 9.0, "pierce": 6, "len": 46, "life": 0.8},
-	"rpg": {"tier": 4, "kick": 0.0, "kick_max": 0.0, "name": "RPG", "desc": "넓은 범위에 폭발 피해를 준다. 장전 속도가 느리다", "price": 1800, "gold": 42,
+	"rpg": {"kick": 0.0, "kick_max": 0.0, "name": "RPG", "desc": "넓은 범위에 폭발 피해를 준다. 장전 속도가 느리다", "price": 1800, "gold": 42,
 		"dmg": 150.0, "rate": 1.2, "mag": 1, "reload": 2.1, "spread": 0.0, "pellets": 1,
 		"speed": 420.0, "knock": 0.0, "shake": 6.0, "recoil": 9.0, "pierce": 0, "len": 36, "life": 1.6, "blast": 82.0},
-	"bow": {"tier": 1, "kick": 0.0, "kick_max": 0.0, "name": "활", "desc": "중갑을 관통한다. 한 발씩 장전한다", "price": 400, "gold": 12,
+	"bow": {"kick": 0.0, "kick_max": 0.0, "name": "활", "desc": "중갑을 관통한다. 한 발씩 장전한다", "price": 400, "gold": 12,
 		"dmg": 62.0, "rate": 3.0, "mag": 1, "reload": 1.05, "spread": 0.3, "pellets": 1,
 		"speed": 780.0, "knock": 110.0, "shake": 1.0, "recoil": 2.0, "pierce": 2, "len": 26, "life": 0.8, "arrow": true},
-	"flame": {"tier": 2, "kick": 0.0, "kick_max": 0.0, "name": "화염방사기", "desc": "적을 불태워 지속 피해를 준다", "price": 1000, "gold": 28,
+	"flame": {"kick": 0.0, "kick_max": 0.0, "name": "화염방사기", "desc": "적을 불태워 지속 피해를 준다", "price": 1000, "gold": 28,
 		"dmg": 5.0, "rate": 22.0, "mag": 90, "reload": 2.3, "spread": 9.0, "pellets": 1,
 		"speed": 360.0, "knock": 12.0, "shake": 0.6, "recoil": 1.0, "pierce": 99, "len": 37, "life": 0.42, "flame": true},
-	"lmg": {"tier": 4, "kick": 0.7, "kick_max": 9.0, "name": "경기관총", "desc": "탄창 용량이 크지만 장전 속도가 매우 느리다", "price": 2000, "gold": 46,
+	"lmg": {"kick": 0.7, "kick_max": 9.0, "name": "경기관총", "desc": "탄창 용량이 크지만 장전 속도가 매우 느리다", "price": 2000, "gold": 46,
 		"dmg": 21.0, "rate": 13.0, "mag": 110, "reload": 4.6, "spread": 3.0, "pellets": 1,
 		"speed": 850.0, "knock": 60.0, "shake": 2.2, "recoil": 3.0, "pierce": 1, "len": 43, "life": 0.8, "slow": 0.65, "fall": [260.0, 540.0, 0.75]},
-	"tesla": {"tier": 3, "kick": 0.8, "kick_max": 5.0, "name": "테슬라 건", "desc": "맞은 적 주변으로 전기가 옮겨붙는다", "price": 1500, "gold": 38,
+	"tesla": {"kick": 0.8, "kick_max": 5.0, "name": "테슬라 건", "desc": "맞은 적 주변으로 전기가 옮겨붙는다", "price": 1500, "gold": 38,
 		"dmg": 26.0, "rate": 5.5, "mag": 24, "reload": 1.7, "spread": 1.0, "pellets": 1,
 		"speed": 1300.0, "knock": 40.0, "shake": 1.4, "recoil": 2.0, "pierce": 0, "len": 39, "life": 0.5, "arc": 3},
-	"breaker": {"tier": 4, "kick": 9.0, "kick_max": 10.0, "name": "브레이커", "desc": "단일 공격력이 가장 높다. 관통하지 않는다", "price": 1700, "gold": 40,
+	"breaker": {"kick": 9.0, "kick_max": 10.0, "name": "브레이커", "desc": "단일 공격력이 가장 높다. 관통하지 않는다", "price": 1700, "gold": 40,
 		"dmg": 380.0, "rate": 1.0, "mag": 2, "reload": 2.4, "spread": 0.4, "pellets": 1,
 		"speed": 1200.0, "knock": 380.0, "shake": 9.0, "recoil": 12.0, "pierce": 0, "len": 41, "life": 0.8},
-	"laser": {"tier": 4, "kick": 0.0, "kick_max": 0.0, "name": "레이저", "desc": "일직선의 적을 모두 공격한다. 과열되면 못 쏜다", "price": 2300, "gold": 50,
+	"laser": {"kick": 0.0, "kick_max": 0.0, "name": "레이저", "desc": "일직선의 적을 모두 공격한다. 과열되면 못 쏜다", "price": 2300, "gold": 50,
 		"dmg": 13.0, "rate": 14.0, "mag": 1, "reload": 2.4, "spread": 0.0, "pellets": 1,
 		"speed": 900.0, "knock": 14.0, "shake": 0.8, "recoil": 1.0, "pierce": 0, "len": 38, "life": 0.6, "heat": 0.032},
 }
@@ -79,14 +79,14 @@ const WEAPONS := {
 ## 앞의 넷은 한 번 사면 그 판 내내 쓴다. 뒤의 넷(daily)은 소모품이라 아침마다 한 번씩만 살 수 있고 달러로만 산다
 const GEAR_ORDER := ["roll", "vest", "mag", "turret", "wire", "barricade", "mine", "medkit"]
 const GEAR := {
-	"roll": {"tier": 1, "name": "전술 부츠", "desc": "Ctrl 키로 구를 수 있다. 구르는 동안 무적이다", "price": 120, "gold": 5},
-	"mine": {"tier": 1, "name": "지뢰", "desc": "3개를 설치한다. 적이 밟으면 폭발한다", "price": 30, "daily": true},
-	"medkit": {"tier": 1, "name": "구급상자", "desc": "체력이 30% 아래가 되면 35% 회복한다", "price": 40, "daily": true},
-	"vest": {"tier": 2, "name": "방탄조끼", "desc": "받는 피해가 25% 줄어든다", "price": 350, "gold": 10},
-	"mag": {"tier": 2, "name": "전술 탄창", "desc": "헤드샷을 맞히면 30% 확률로 탄약이 충전된다", "price": 450, "gold": 14},
-	"barricade": {"tier": 3, "name": "바리케이드", "desc": "길을 막고 적의 공격을 먼저 받는다", "price": 70, "daily": true},
-	"wire": {"tier": 2, "name": "철조망", "desc": "밟은 적에게 피해를 주고 느려지게 한다", "price": 50, "daily": true},
-	"turret": {"tier": 3, "name": "전투 드론", "desc": "머리 위를 따라다니며 적을 자동으로 공격한다", "price": 850, "gold": 22},
+	"roll": {"name": "전술 부츠", "desc": "Ctrl 키로 구를 수 있다. 구르는 동안 무적이다", "price": 120, "gold": 5},
+	"mine": {"name": "지뢰", "desc": "3개를 설치한다. 적이 밟으면 폭발한다", "price": 30, "daily": true},
+	"medkit": {"name": "구급상자", "desc": "체력이 30% 아래가 되면 35% 회복한다", "price": 40, "daily": true},
+	"vest": {"name": "방탄조끼", "desc": "받는 피해가 25% 줄어든다", "price": 350, "gold": 10},
+	"mag": {"name": "전술 탄창", "desc": "헤드샷을 맞히면 30% 확률로 탄약이 충전된다", "price": 450, "gold": 14},
+	"barricade": {"name": "바리케이드", "desc": "길을 막고 적의 공격을 먼저 받는다", "price": 70, "daily": true},
+	"wire": {"name": "철조망", "desc": "밟은 적에게 피해를 주고 느려지게 한다", "price": 50, "daily": true},
+	"turret": {"name": "전투 드론", "desc": "머리 위를 따라다니며 적을 자동으로 공격한다", "price": 850, "gold": 22},
 }
 ## 근접은 3번으로 무기를 들어야만 쓸 수 있다. 바꿔 들면 하던 장전은 취소된다.
 const GRIP := Vector2(5, 9)  ## 창을 쥔 자리. 어깨에서 잰다 (tools/gen_sprites.py 의 GRIP)
@@ -95,21 +95,21 @@ const MELEE_ORDER := ["knife", "bat", "spear", "axe", "shield", "katana", "hamme
 ## style: spear는 마우스 쪽으로 찌르고, 창끝이 지나간 자리에 있는 적이 맞는다. around: 등 뒤까지 치고 넘어뜨린다
 ## hits: 한 번에 맞는 수, wide: 앞뒤(깊이)로 닿는 폭, down: 넘어진 적에게 곱하는 피해, block: 정면에서 막는 비율
 const MELEE := {
-	"knife": {"tier": 0, "name": "단검", "desc": "공격 속도가 빠르다. 넘어진 적에게 공격력이 3배", "price": 100, "gold": 4,
+	"knife": {"name": "단검", "desc": "공격 속도가 빠르다. 넘어진 적에게 공격력이 3배", "price": 100, "gold": 4,
 		"dmg": 20.0, "reach": 38.0, "knock": 60.0, "cd": 0.28, "hits": 1, "wide": 0.0, "style": "thrust", "down": 3.0},
-	"bat": {"tier": 1, "name": "야구 배트", "desc": "적을 멀리 밀쳐 낸다", "price": 150, "gold": 5,
+	"bat": {"name": "야구 배트", "desc": "적을 멀리 밀쳐 낸다", "price": 150, "gold": 5,
 		"dmg": 28.0, "reach": 50.0, "knock": 420.0, "cd": 0.6, "hits": 3, "wide": 6.0, "style": "swing"},
-	"spear": {"tier": 1, "name": "창", "desc": "공격 범위가 가장 길다", "price": 200, "gold": 7,
+	"spear": {"name": "창", "desc": "공격 범위가 가장 길다", "price": 200, "gold": 7,
 		"dmg": 38.0, "reach": 82.0, "knock": 120.0, "cd": 0.65, "hits": 2, "wide": 0.0, "style": "spear"},
-	"hammer": {"tier": 3, "name": "대형 망치", "desc": "주변의 적을 한꺼번에 넘어뜨린다", "price": 800, "gold": 20,
+	"hammer": {"name": "대형 망치", "desc": "주변의 적을 한꺼번에 넘어뜨린다", "price": 800, "gold": 20,
 		"dmg": 60.0, "reach": 54.0, "knock": 180.0, "cd": 1.2, "hits": 99, "wide": 18.0, "style": "swing", "around": true},
-	"axe": {"tier": 2, "name": "소방 도끼", "desc": "공격 속도가 느리지만 공격력이 높다. 중갑도 쪼갠다", "price": 300, "gold": 9,
+	"axe": {"name": "소방 도끼", "desc": "공격 속도가 느리지만 공격력이 높다. 중갑도 쪼갠다", "price": 300, "gold": 9,
 		"dmg": 85.0, "reach": 52.0, "knock": 250.0, "cd": 0.95, "hits": 2, "wide": 6.0, "style": "swing", "armor": true},
-	"shield": {"tier": 2, "name": "방패", "desc": "정면에서 받는 피해를 80% 막는다. 공격력이 낮다", "price": 350, "gold": 10,
+	"shield": {"name": "방패", "desc": "정면에서 받는 피해를 80% 막는다. 공격력이 낮다", "price": 350, "gold": 10,
 		"dmg": 10.0, "reach": 38.0, "knock": 330.0, "cd": 0.6, "hits": 3, "wide": 10.0, "style": "thrust", "block": 0.8},
-	"katana": {"tier": 3, "name": "일본도", "desc": "넓게 베어 닿는 적을 모두 공격한다", "price": 700, "gold": 18,
+	"katana": {"name": "일본도", "desc": "넓게 베어 닿는 적을 모두 공격한다", "price": 700, "gold": 18,
 		"dmg": 45.0, "reach": 66.0, "knock": 90.0, "cd": 0.5, "hits": 99, "wide": 18.0, "style": "swing"},
-	"saw": {"tier": 4, "name": "전기톱", "desc": "누르는 동안 계속 공격한다. 이동 속도가 느려진다", "price": 1100, "gold": 26,
+	"saw": {"name": "전기톱", "desc": "누르는 동안 계속 공격한다. 이동 속도가 느려진다", "price": 1100, "gold": 26,
 		"dmg": 13.0, "reach": 48.0, "knock": 8.0, "cd": 0.1, "hits": 2, "wide": 6.0, "style": "saw", "slow": 0.6},
 }
 ## 액티브 스킬: Q, E 두 칸. 같은 걸 또 사면 단계가 올라 대기 시간이 줄고 세진다.
@@ -128,10 +128,10 @@ const WIRE_HALF := 34.0
 const WIRE_X := [430.0, 640.0]
 const PET_ORDER := ["crow", "boar", "owl", "survivor"]
 const PETS := {
-	"crow": {"tier": 1, "name": "까마귀", "desc": "달러 획득 범위가 증가하고, 달러를 2% 더 얻는다", "price": 300, "gold": 10},
-	"boar": {"tier": 2, "name": "멧돼지", "desc": "적이 6마리 이상 뭉치면 돌진해 넘어뜨린다", "price": 500, "gold": 15},
-	"owl": {"tier": 2, "name": "부엉이", "desc": "위험한 적을 표시해 받는 피해를 15% 증가시킨다", "price": 550, "gold": 16},
-	"survivor": {"tier": 3, "name": "생존자", "desc": "지급한 무기로 함께 싸운다. 쓰러지면 다음 날 회복한다", "price": 900, "gold": 24},
+	"crow": {"name": "까마귀", "desc": "달러 획득 범위가 증가하고, 달러를 2% 더 얻는다", "price": 300, "gold": 10},
+	"boar": {"name": "멧돼지", "desc": "적이 6마리 이상 뭉치면 돌진해 넘어뜨린다", "price": 500, "gold": 15},
+	"owl": {"name": "부엉이", "desc": "위험한 적을 표시해 받는 피해를 15% 증가시킨다", "price": 550, "gold": 16},
+	"survivor": {"name": "생존자", "desc": "지급한 무기로 함께 싸운다. 쓰러지면 다음 날 회복한다", "price": 900, "gold": 24},
 }
 const PICKUP_RANGE := 95.0
 ## 안 주운 달러(초): 그대로 있다가, 천천히 깜빡이고, 빠르게 깜빡이고, 가라앉는다
@@ -179,7 +179,7 @@ const PERKS := {
 	"legs": {"name": "무릎 부수기", "desc": "다리 피해 +50%", "tier": 1, "max": 3.0},
 	"last": {"name": "마지막 발", "desc": "탄창의 마지막 총알은 피해 3배", "tier": 1, "max": 3.0},
 	"wall": {"name": "배수진", "desc": "왼쪽 벽 가까이서 피해 +40%", "tier": 1, "max": 3.0},
-	"stomp": {"name": "짓밟기", "desc": "넘어진 적에게 근접무기 피해 3배", "tier": 1, "max": 2.0},
+	"stomp": {"name": "짓밟기", "desc": "넘어진 적에게 근접 무기 피해 3배", "tier": 1, "max": 2.0},
 	"exec": {"name": "처형인", "desc": "헤드샷으로 처치하면 3초간 장전 속도 2배", "tier": 2, "max": 2.0},
 	"demo": {"name": "데몰리셔", "desc": "공격당하면 앞으로 수류탄을 던진다", "tier": 3, "max": 3.0},
 	"fire": {"name": "소이탄", "desc": "맞은 적이 불타며 지속 피해를 받는다", "tier": 2, "max": 3.0},

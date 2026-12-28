@@ -5,7 +5,7 @@ extends CanvasLayer
 var g: Game
 var root := Control.new()
 ## 왼쪽 목록: 이름, 종류, 물건들
-const TABS := [["총", "weapon", Data.WEAPON_ORDER], ["근접무기", "melee", Data.MELEE_ORDER], ["장비", "gear", Data.GEAR_ORDER], ["펫", "pet", Data.PET_ORDER]]
+const TABS := [["총기", "weapon", Data.WEAPON_ORDER], ["근접 무기", "melee", Data.MELEE_ORDER], ["장비", "gear", Data.GEAR_ORDER], ["동료", "pet", Data.PET_ORDER]]
 const PER_PAGE := 4
 var tab := 0
 var page := 0
@@ -111,8 +111,8 @@ func _survivor_tip(r: Rect2) -> void:
 	root.add_child(tip)
 	Ui.panel(tip, Rect2(0, 0, 210, 54), Color("1b1a2b"), Ui.GOLD)
 	Ui.label(tip, Rect2(8, 5, 194, 14), "체력 %d / %d" % [Data.ALLY_HP, Data.ALLY_HP], Color("6fd08a"), Ui.SMALL, 10)
-	Ui.label(tip, Rect2(8, 20, 194, 14), "총: " + _held("weapon"), Ui.TEXT, Ui.SMALL, 10)
-	Ui.label(tip, Rect2(8, 35, 194, 14), "근접무기: " + _held("melee"), Ui.TEXT, Ui.SMALL, 10)
+	Ui.label(tip, Rect2(8, 20, 194, 14), "총기: " + _held("weapon"), Ui.TEXT, Ui.SMALL, 10)
+	Ui.label(tip, Rect2(8, 35, 194, 14), "근접 무기: " + _held("melee"), Ui.TEXT, Ui.SMALL, 10)
 	tip.z_index = 5
 	var area := Control.new()
 	area.position = r.position
@@ -165,9 +165,9 @@ func _arm_window() -> void:
 		Ui.panel(root, Rect2(76, y, 96, 60), Color("3a3954") if id != "" else Color("201f30"), Ui.GOLD if id != "" else Ui.LINE)
 		if id != "":
 			_icon(root, id, Vector2(92, y - 2))
-		Ui.label(root, Rect2(76, y + (45 if id != "" else 22), 96, 14), _held(kind) if id != "" else ["총 없음", "근접무기 없음"][i], Ui.TEXT if id != "" else Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
+		Ui.label(root, Rect2(76, y + (45 if id != "" else 22), 96, 14), _held(kind) if id != "" else ["총기 없음", "근접 무기 없음"][i], Ui.TEXT if id != "" else Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
 	var y := 66
-	for part in [["총", "weapon", Data.WEAPON_ORDER, g.ally_gun], ["근접무기", "melee", Data.MELEE_ORDER, g.ally_melee]]:
+	for part in [["총기", "weapon", Data.WEAPON_ORDER, g.ally_gun], ["근접 무기", "melee", Data.MELEE_ORDER, g.ally_melee]]:
 		Ui.label(root, Rect2(188, y, 100, 14), part[0], Ui.TEXT, Ui.BOLD)
 		y += 18
 		var have: Array = part[2].filter(func(id): return g.owns(part[1], id))
@@ -200,9 +200,8 @@ func _odds() -> void:
 func _row(y: int, kind: String, id: String) -> void:
 	var it := g.item(kind, id)
 	var have := g.owns(kind, id)
-	var tier: int = g.tiers[id] if have and kind == "weapon" else it.tier
-	Ui.panel(root, Rect2(10, y, 304, 66), Color("26263c") if have else Ui.PANEL, Data.TIER_COLORS[tier] if have else Ui.LINE)
-	Ui.label(root, Rect2(88, y + 9, 170, 14), it.name, Data.TIER_COLORS[tier] if have else Ui.TEXT, Ui.BOLD)
+	Ui.panel(root, Rect2(10, y, 304, 66), Color("26263c") if have else Ui.PANEL, Color("8f8ba8") if have else Ui.LINE)
+	Ui.label(root, Rect2(88, y + 9, 170, 14), it.name, Ui.TEXT if have else Color("b8b4c8"), Ui.BOLD)
 	Ui.label(root, Rect2(88, y + 26, 172, 30), it.desc, Ui.TEXT if have else Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_LEFT, true)
 	Ui.panel(root, Rect2(14, y + 4, 68, 58), Color("3a3954"), Color("4a4866"))
 	_icon(root, id, Vector2(16, y + 5)).modulate = Color.WHITE if have else Color(0.72, 0.72, 0.8)
@@ -232,8 +231,24 @@ func _row(y: int, kind: String, id: String) -> void:
 	elif have:
 		Ui.label(root, Rect2(210, y, 98, 66), "보유 중", Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 	else:
-		Ui.button(root, Rect2(266, y + 23, 42, 19), "%dG" % it.gold,
+		var open := g.unlocked(kind, id)
+		Ui.button(root, Rect2(260, y + 12, 48, 19), ("%d$" if open else "   %d$") % it.price,
+			func(): _try(g.buy_with_cash(kind, id)), Ui.CASH, open and g.dollars >= it.price, true)
+		if not open:
+			_lock(Vector2(264, y + 17))
+		Ui.button(root, Rect2(260, y + 34, 48, 19), "%dG" % it.gold,
 			func(): _try(g.buy_with_gold(kind, id), true), Ui.GOLD, Save.gold >= it.gold, true)
+
+
+## 앞의 물건을 아직 안 사서 잠긴 표시
+func _lock(at: Vector2) -> void:
+	for r in [Rect2(0, 4, 7, 5), Rect2(1, 0, 1, 4), Rect2(5, 0, 1, 4), Rect2(2, 0, 3, 1)]:
+		var c := ColorRect.new()
+		c.color = Color("8f8ba8")
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.position = at + r.position
+		c.size = r.size
+		root.add_child(c)
 
 
 ## 소모품 칸: 달러로 사고, 사면 다음 아침까지 닫힌다
@@ -284,23 +299,12 @@ func _card(i: int) -> void:
 		return
 	var tier := int(o.tier)
 	var col: Color = Data.TIER_COLORS[tier]
-	var it: Dictionary = Data.PERKS[id] if o.kind == "perk" else (Data.ACTIVES[id] if o.kind == "active" else g.item(o.kind, id))
-	var kind: String = {"melee": "근접무기", "pet": "펫"}.get(o.kind, "장비")
+	var it: Dictionary = Data.PERKS[id] if o.kind == "perk" else Data.ACTIVES[id]
+	var kind := "스킬" if it.has("tier") else "능력치"
 	var desc: String = it.desc
-	var sold: bool = o.kind in ["gear", "melee", "pet"] and g.owns(o.kind, id)
-	if o.kind == "weapon":
-		kind = "총"
-		var up := 20 * (tier - int(it.tier))
-		if g.weapons.has(id):
-			sold = int(g.tiers[id]) >= tier
-			desc = "가진 총을 %s 등급으로 올린다" % Data.TIERS[tier]
-			kind = "공격력 +%d%%" % up
-		elif up > 0:
-			kind = "공격력 +%d%%" % up
-	elif o.kind == "perk":
-		kind = "스킬" if it.has("tier") else "능력치"
-		if not it.has("tier"):
-			desc = it.desc % roundi(it.show * Data.TIER_POWER[tier])
+	var sold := false
+	if not it.has("tier"):
+		desc = it.desc % roundi(it.show * Data.TIER_POWER[tier])
 	elif o.kind == "active":
 		var lv := g.active_level(id)
 		kind = "액티브" if lv == 0 else "액티브 %d단계" % (lv + 1)
@@ -317,7 +321,7 @@ func _card(i: int) -> void:
 	Ui.label(root, Rect2(x + 84, y + 3, 60, 16), Data.TIERS[tier], col, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 	Ui.label(root, Rect2(x + 6, y + 20, 138, 26), desc, Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_LEFT, true)
 	Ui.label(root, Rect2(x + 6, y + 49, 76, 18), kind, Ui.GOLD if kind.begins_with("조합") else Ui.DIM, Ui.SMALL, 10)
-	Ui.button(root, Rect2(x + 84, y + 48, 60, 19), ("칸 없음" if o.kind == "active" else "보유 중") if sold else "%d$" % o.price,
+	Ui.button(root, Rect2(x + 84, y + 48, 60, 19), "칸 없음" if sold else "%d$" % o.price,
 		func(): _try(g.buy_offer(i)), Ui.CASH, not sold and g.dollars >= int(o.price))
 
 

@@ -38,6 +38,7 @@ func _ready() -> void:
 	_cash_rules()
 	_spear_rules()
 	_rank_rules()
+	_order_rules()
 	_full_runs()
 	for spare in ["", ".bak", ".tmp", ".broken"]:
 		DirAccess.remove_absolute(Save.path + spare)
@@ -104,13 +105,13 @@ func _shop_rules() -> void:
 	g.dollars = 10000
 	g.player.hp = 100.0
 	g.night = 1
-	g.offers.assign([{"kind": "perk", "id": "hp", "tier": 5, "price": 520}, {"kind": "weapon", "id": "rifle", "tier": 4, "price": 900},
-		{"kind": "melee", "id": "axe", "tier": 1, "price": 99999}, {"kind": "perk", "id": "fire", "tier": 2, "price": 140}])
+	g.offers.assign([{"kind": "perk", "id": "hp", "tier": 5, "price": 520}, {"kind": "perk", "id": "dmg", "tier": 4, "price": 340},
+		{"kind": "perk", "id": "boom", "tier": 3, "price": 99999}, {"kind": "perk", "id": "fire", "tier": 2, "price": 140}])
 	var hp := g.max_hp()
 	check(g.buy_offer(0) and g.max_hp() == hp + 72.0 and g.dollars == 9480, "신화 능력치는 6칸이 오른다")
 	check(not g.buy_offer(0), "같은 카드를 두 번 못 산다")
-	check(g.buy_offer(1) and is_equal_approx(g.weapon_mult("rifle"), 1.4), "높은 등급 총이 나오면 가진 총이 강해진다")
-	check(not g.buy_offer(2) and not g.melees.has("axe"), "달러가 모자라면 못 산다")
+	check(g.buy_offer(1) and g.perk("dmg") == 4.0, "전설 능력치는 4칸이 오른다")
+	check(not g.buy_offer(2) and g.perk("boom") == 0.0, "달러가 모자라면 못 산다")
 	for day in [1, 15, 30]:
 		var c := Data.tier_chances(day)
 		check(is_equal_approx(c.reduce(func(m, v): return m + v), 100.0), "%d일째 확률의 합은 100%%" % day)
@@ -122,7 +123,7 @@ func _shop_rules() -> void:
 	g.save_run()
 	Save.load_game()
 	var g3 := new_game(true)
-	check(g3.phase == "shop" and g3.weapons == g.weapons and g3.perk("hp") == 6.0 and g3.tiers.rifle == 4 and g3.offers.size() == 4 and g3.dollars == g.dollars, "저장한 판을 이어서 한다")
+	check(g3.phase == "shop" and g3.weapons == g.weapons and g3.perk("hp") == 6.0 and g3.offers.size() == 4 and g3.dollars == g.dollars, "저장한 판을 이어서 한다")
 	g3.leave_shop()
 	Save.load_game()
 	check(Save.run.is_empty(), "밤이 시작되면 저장이 지워진다")
@@ -222,7 +223,6 @@ func _combat_rules() -> void:
 	m.player.reload_t = 0.0
 	m.slots.assign(["pistol", "smg"])
 	m.weapons.append("smg")
-	m.tiers.smg = 0
 	m.player.ammo.smg = 0
 	m.player.ammo.pistol = 5
 	m.player.start_reload(m)
@@ -690,7 +690,7 @@ func _pets() -> void:
 	for gun: String in Data.WEAPON_ORDER:
 		g.ally_gun = gun
 		if not g.weapons.has(gun):
-			g._gain("weapon", gun, Data.WEAPONS[gun].tier)
+			g._gain("weapon", gun)
 		g.ally_gun = gun
 		g.phase = "shop"
 		g.night = 0
@@ -788,15 +788,15 @@ func _daily_rules() -> void:
 	Save.save_game()
 	Save.load_game()
 	var d := new_game(true)
-	check(d.phase == "shop" and d.gear.size() == 3 and d.offers[0].get("id", "") != "barricade" and not d.can_buy_daily("wire"), "v0.3 저장이 이어진다")
+	check(d.phase == "shop" and d.gear.size() == 3 and d.offers[0].kind in ["perk", "active", "curse"] and not d.can_buy_daily("wire"), "v0.3 저장이 이어진다")
 	d.leave_shop()
 	d._open_shop()
 	check(d.gear == (["medkit", "roll"] as Array[String]) and d.can_buy_daily("wire"), "옛 저장의 철조망도 한 밤 쓰고 없어진다")
 	for i in 300:
 		d.night = 20
 		d.roll_offers()
-		if d.offers.any(func(o): return o.get("kind", "") == "gear" and Data.GEAR[o.id].has("daily")):
-			check(false, "소모품은 진열에 안 나온다")
+		if d.offers.any(func(o): return not o.get("kind", "perk") in ["perk", "active", "curse"]):
+			check(false, "물건은 진열에 안 나온다")
 			break
 	for n in [g, b, c, d]:
 		n.free()
@@ -834,6 +834,40 @@ func _cash_rules() -> void:
 	g._open_shop()
 	check(g.dollars == before + 10, "밤이 끝날 때 남은 달러는 들어온다")
 	g.free()
+	Save.run = {}
+
+
+## 달러는 순서대로, 골드는 아무거나
+func _order_rules() -> void:
+	var g := new_game()
+	g.night = 5
+	g._open_shop()
+	g.dollars = 100000
+	Save.gold = 50
+	for part in [["weapon", Data.WEAPON_ORDER, "smg", "bow"], ["melee", Data.MELEE_ORDER, "knife", "bat"], ["pet", Data.PET_ORDER, "crow", "boar"]]:
+		var last: String = part[1][-1]
+		check(not g.buy_with_cash(part[0], last) and not g.owns(part[0], last), "%s 은 앞의 것 없이 달러로 못 산다" % last)
+		check(not g.buy_with_cash(part[0], part[3]) and g.buy_with_cash(part[0], part[2]) and g.buy_with_cash(part[0], part[3]), "%s 다음에 %s 이 열린다" % [part[2], part[3]])
+	check(g.buy_with_gold("weapon", "laser") and Save.gold == 0, "골드는 순서를 무시한다")
+	check(not g.unlocked("weapon", "rifle"), "골드로 뒤엣것을 사도 중간은 안 열린다")
+	for id in Data.WEAPON_ORDER:
+		g.buy_with_cash("weapon", id)
+	check(g.weapons.size() == 12 and not g.buy_with_cash("weapon", "rifle"), "차례로 다 살 수 있고 두 번은 못 산다")
+	check(g.buy_with_cash("gear", "turret") and not g.buy_with_cash("gear", "wire"), "장비는 순서가 없고 소모품은 따로 산다")
+	for order in [Data.WEAPON_ORDER, Data.MELEE_ORDER, Data.PET_ORDER]:
+		var all: Dictionary = {Data.WEAPON_ORDER: Data.WEAPONS, Data.MELEE_ORDER: Data.MELEE, Data.PET_ORDER: Data.PETS}[order]
+		for i in range(1, order.size()):
+			check(all[order[i]].price > all[order[i - 1]].price and all[order[i]].gold > all[order[i - 1]].gold, "%s 이 앞의 것보다 비싸다" % order[i])
+	# v0.4 저장: 진열에 총이 있고 총에 등급이 있다
+	g.save_run()
+	Save.run.offers[1] = {"kind": "weapon", "id": "rifle", "tier": 5, "price": 1840}
+	Save.run.tiers = {"pistol": 0, "smg": 5}
+	Save.save_game()
+	Save.load_game()
+	var b := new_game(true)
+	check(b.phase == "shop" and b.weapons.size() == 12 and b.offers[1].kind != "weapon", "v0.4 저장이 이어진다")
+	g.free()
+	b.free()
 	Save.run = {}
 
 
@@ -909,7 +943,6 @@ func _review_rules() -> void:
 	g.tick(0.016)
 	check(g.player.weapon == "pistol", "빈 칸으로는 못 바꾼다")
 	g.weapons = ["pistol", "breaker"]
-	g.tiers.breaker = 4
 	g.slots = ["pistol", "breaker"]
 	g.player.ammo.breaker = 2
 	g.player.equip("breaker", g)
@@ -960,16 +993,24 @@ func _full_runs() -> void:
 			var result := {}
 			g.run_ended.connect(func(r): result.merge(r))
 			var steps := 0
+			var earned := 0
+			var got := {}
 			while result.is_empty() and steps < 30 * 60 * 40:
 				steps += 1
 				if g.phase == "shop":
 					TestBot.buy(g)
+					for id in g.weapons:
+						if not got.has(id):
+							got[id] = g.night
 					g.leave_shop()
 				else:
 					TestBot.play(g)
 				if mode == "무적":
 					g.player.hp = g.max_hp()
+				var had := g.dollars
 				g.tick(1.0 / 30.0)
+				earned += g.dollars - had
+			print("  번 달러 %d, 남은 달러 %d, 총을 산 날 %s" % [earned, g.dollars, got])
 			check(not result.is_empty(), "%s 판이 끝난다 (밤 %d, 남은 %d)" % [mode, g.night, g.zombies.size()])
 			if not result.is_empty():
 				check(result.gold == Save.gold, "정산 골드와 저장 골드가 같다")

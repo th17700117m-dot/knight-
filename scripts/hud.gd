@@ -141,7 +141,7 @@ func _paint() -> void:
 			text = "%d %s %d" % [i + 1, Data.WEAPONS[id].name, p.ammo[id]]
 			if id == "laser":
 				text = "%d 레이저 %d%%" % [i + 1, roundi(p.heat * 100)]
-		view.draw_string(Ui.SMALL, r.position + Vector2(5, 11), text, HORIZONTAL_ALIGNMENT_LEFT, 78, 10, (Ui.RED if int(p.ammo[id]) == 0 or (id == "laser" and p.overheated) else (Data.TIER_COLORS[g.tiers[id]] as Color).lightened(0.3)) if id != "" else Color("55527a"))
+		view.draw_string(Ui.SMALL, r.position + Vector2(5, 11), text, HORIZONTAL_ALIGNMENT_LEFT, 78, 10, (Ui.RED if int(p.ammo[id]) == 0 or (id == "laser" and p.overheated) else Ui.TEXT) if id != "" else Color("55527a"))
 	var none := g.melee_id == ""
 	_slot(Rect2(186, 340, 62, 14), "3 비었음" if none else "3 " + g.melee().name, p.melee_out, Color("55527a") if none else Ui.TEXT)
 	for i in 2:

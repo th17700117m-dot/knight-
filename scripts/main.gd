@@ -139,7 +139,7 @@ func show_menu() -> void:
 		rec += " (최고 난이도 %d단계)" % Save.cleared
 	Ui.label(root, Rect2(26, 153 if Save.top_level > 0 else 132, 270, 18), rec, Ui.DIM)
 	var keys := [["W A S D", "이동"], ["Shift", "달리기 (사격, 장전 불가)"], ["Space / Ctrl", "점프 / 구르기 (해금 시)"],
-		["왼쪽 클릭", "공격"], ["1 / 2 / 3", "무기 1 / 무기 2 / 근접무기"], ["R / Q, E", "장전 / 액티브 스킬"], ["Esc / F11", "일시정지 / 전체화면"]]
+		["왼쪽 클릭", "공격"], ["1 / 2 / 3", "무기 1 / 무기 2 / 근접 무기"], ["R / Q, E", "장전 / 액티브 스킬"], ["Esc / F11", "일시정지 / 전체화면"]]
 	for i in keys.size():
 		Ui.label(root, Rect2(26, 180 + i * 17, 80, 16), keys[i][0], Ui.TEXT, Ui.FONT)
 		Ui.label(root, Rect2(116, 180 + i * 17, 176, 16), keys[i][1], Ui.DIM, Ui.FONT)

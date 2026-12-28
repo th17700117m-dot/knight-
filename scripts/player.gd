@@ -179,7 +179,7 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 	fire_cd = minf(0.0, fire_cd) + 1.0 / (float(w.rate) * g.rate_mult())
 	ammo[weapon] = int(ammo[weapon]) - 1
 	var last: bool = ammo[weapon] == 0 and g.perk("last") > 0.0
-	var dmg: float = w.dmg * g.damage_mult() * g.weapon_mult(weapon)
+	var dmg: float = w.dmg * g.damage_mult()
 	if last:
 		dmg *= 2.0 + g.perk("last")
 	var m := muzzle()
@@ -214,7 +214,7 @@ func _laser(g: Game, w: Dictionary) -> void:
 	rest = 0.0
 	recoil = w.recoil
 	g.shake(w.shake)
-	g.fire_laser(pivot(), aim, w, w.dmg * g.damage_mult() * g.weapon_mult(weapon))
+	g.fire_laser(pivot(), aim, w, w.dmg * g.damage_mult())
 	Sfx.play("laser", 0.7)
 	if heat >= 1.0:
 		heat = 1.0

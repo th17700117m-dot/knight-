@@ -54,6 +54,13 @@ static func play(g: Game) -> void:
 static func buy(g: Game) -> void:
 	while g.player.hp < g.max_hp() * 0.8 and g.buy_heal():
 		pass
+	# 총을 순서대로 모으고, 남는 돈으로 능력치를 산다
+	for id in Data.WEAPON_ORDER:
+		g.buy_with_cash("weapon", id)
+	for id in ["knife", "bat"]:
+		g.buy_with_cash("melee", id)
+	for id in ["roll", "vest"]:
+		g.buy_with_cash("gear", id)
 	for round in 3:
 		for i in g.offers.size():
 			if not g.offers[i].is_empty():

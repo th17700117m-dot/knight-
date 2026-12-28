@@ -228,7 +228,7 @@ func _survivor(dt: float, g: Game) -> void:
 	ammo[g.ally_gun] = int(ammo[g.ally_gun]) - 1
 	recoil = w.recoil
 	var a := aim + deg_to_rad(randf_range(-3.0, 3.0))
-	var dmg: float = w.dmg * g.damage_mult() * g.weapon_mult(g.ally_gun) * Data.ALLY_POWER
+	var dmg: float = w.dmg * g.damage_mult() * Data.ALLY_POWER
 	var from := pivot() + Vector2.from_angle(aim) * minf(float(w.len), dist * 0.5)
 	if w.has("heat"):
 		g.fire_laser(pivot(), a, w, dmg, true)
