@@ -2293,6 +2293,7 @@ func kill_zombie(z: Zombie, opt := {}) -> void:
 	var fused: bool = opt.has("fuse")
 	if not fused:
 		kills += 1
+		Bestiary.note(z)
 		streak += 1
 		hunt_n += 1
 		hunt_t = Data.HUNT_TIME

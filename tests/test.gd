@@ -41,7 +41,7 @@ func _ready() -> void:
 	Save.load_game()
 	# ONLY=_evo_rules,_wave_rules 처럼 고르면 그것만 돌린다. 여러 개를 나눠 한꺼번에 돌릴 때 쓴다
 	var only := OS.get_environment("ONLY")
-	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_full_runs"]:
+	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_bestiary_rules", "_full_runs"]:
 		if only == "" or only.split(",").has(rule):
 			call(rule)
 	for spare in ["", ".bak", ".tmp", ".broken"]:
@@ -166,6 +166,73 @@ func _shop_rules() -> void:
 	check(Save.gold == 15, "골드는 다음 판에도 남는다")
 	g2.free()
 	check(Data.settle_total(Data.settle(20, 200, 2, false)) > Data.settle_total(Data.settle(5, 50, 0, false)), "오래 버틸수록 골드를 더 받는다")
+
+
+func _bestiary_rules() -> void:
+	Save.beasts = {}
+	var g := new_game()
+	_quiet(g)
+	var n := g.kills
+	for tint: float in [0.0, 0.0, 0.999]:
+		var z := g.add_zombie("walker", g.player.x + 200.0)
+		z.tint = tint
+		g.kill_zombie(z)
+		g.kill_zombie(z)  # 이미 죽은 놈은 또 안 센다
+	check(Bestiary.count("walker") == 3 and g.kills == n + 3, "처치하면 도감에 한 마리씩 적힌다")
+	check(Bestiary.looks("walker") == [0, Art.rows("walker") - 1], "서로 다른 모습만 모인다")
+	var low := g.add_zombie("runner", g.player.x + 200.0)
+	low.tint = 0.999
+	low.cripple()
+	g.kill_zombie(low)
+	check(Bestiary.count("runner") == 1 and Bestiary.looks("runner") == [Art.rows("runner") - 1], "기어 다녀도 같은 좀비로 친다")
+	var bomb := g.add_zombie("bomber", g.player.x + 900.0)
+	g.kill_zombie(bomb, {"fuse": true, "quiet_end": true})
+	check(Bestiary.count("bomber") == 0, "스스로 터진 놈은 처치가 아니다")
+	for day in [10, 20]:
+		g.night = day
+		g.kill_zombie(g.add_zombie("boss", g.player.x + 300.0))
+	check(Bestiary.count("boss10") == 1 and Bestiary.count("boss20") == 1, "보스는 날마다 따로 적힌다")
+	g.night = 30
+	var last := g.add_zombie("final", g.player.x + 300.0)
+	check(Bestiary.count("final1") == 0, "의사는 쓰러뜨리기 전까지 안 열린다")
+	last.stage = 3
+	g.kill_zombie(last)
+	check(range(1, 4).all(func(i): return Bestiary.count("final%d" % i) == 1), "의사를 쓰러뜨리면 세 단계가 다 열린다")
+	g.free()
+	# 저장
+	var was: Dictionary = Save.beasts.duplicate(true)
+	Save.save_game()
+	Save.beasts = {}
+	Save.load_game()
+	check(Save.beasts == was and Save.beasts.walker.looks[0] is int, "도감은 저장했다 불러와도 그대로다")
+	Bestiary._add("walker", 0)
+	check(Bestiary.count("walker") == 4 and Bestiary.looks("walker").size() == 2, "불러온 뒤에도 이어서 센다")
+	var f := FileAccess.open(Save.path, FileAccess.WRITE)
+	f.store_string('{"gold": 40, "wins": 2, "codex": ["inferno"]}')
+	f.close()
+	Save.load_game()
+	check(Save.gold == 40 and Save.wins == 2 and Save.codex == ["inferno"] and Save.beasts.is_empty(), "도감이 없던 옛 저장도 읽힌다")
+	f = FileAccess.open(Save.path, FileAccess.WRITE)
+	f.store_string('{"gold": 41, "beasts": {"walker": {"n": 5, "looks": [0, 99, "x", -1]}, "ghost": {"n": 3}, "dog": 7, "bird": {"n": "a"}, "armor": {"n": 2}}}')
+	f.close()
+	Save.load_game()
+	check(Save.gold == 41 and Save.beasts.keys() == ["walker", "armor"] and Bestiary.looks("walker") == [0] and Bestiary.looks("armor") == [], "이상한 기록은 거르고 읽는다")
+	# 빠진 좀비가 없고, 적어 둔 숫자가 실제와 같다
+	check(Data.ZOMBIES.keys().all(func(id): return id in ["boss", "final"] or Bestiary.FOES.has(id)) and Data.BOSS_CUT.keys() == Bestiary.BOSSES.keys(), "모든 좀비와 보스가 도감에 있다")
+	check(Bestiary.FOES.armor[2].contains("%d%%" % roundi(100.0 - Data.ARMOR_MULT * 100.0)) and Bestiary.FOES.brute[1].contains("%d초" % Data.KNEEL_TIME) and Bestiary.FOES.bomber[2].contains("%d초" % Data.FUSE), "도감의 숫자가 규칙과 같다")
+	check(Bestiary.grade("armor") == "중갑  (피해 -30%)" and Bestiary.grade("runner") == "경갑" and Bestiary.grade("final2") == "피해 -20%", "방어구 등급을 그대로 보여 준다")
+	var page := Control.new()
+	add_child(page)
+	for id: String in Bestiary.FOES.keys() + Bestiary.BOSSES.keys():
+		Bestiary.picked = id
+		Ui.clear(page)
+		Bestiary.open(page, func(): pass)
+	check(page.get_child_count() > 20, "모든 쪽이 열린다")
+	page.free()
+	Bestiary.picked = "walker"
+	Save.beasts = {}
+	Save.save_game()
+	Save.load_game()
 
 
 func _combat_rules() -> void:

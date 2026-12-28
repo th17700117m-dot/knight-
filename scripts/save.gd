@@ -24,6 +24,7 @@ var screen := 1  ## 창일 때의 크기 (SCREENS의 몇 번째)
 var recovered := false  ## 저장이 깨져서 예비 저장을 읽었다
 var seen_final := false  ## 마지막 밤의 연출을 본 적이 있는가. 두 번째부터 건너뛸 수 있다
 var codex := []  ## 한 번이라도 만들어 본 조합
+var beasts := {}  ## 좀비 도감: 이름 -> {"n": 처치 수, "looks": 잡아 본 모습들}
 var run := {}  ## 상점에서 멈춘 판. 비어 있으면 이어할 판이 없다
 
 
@@ -135,6 +136,7 @@ func load_game() -> void:
 	run = {}
 	seen_final = false
 	codex = []
+	beasts = {}
 	for id in Data.STAT_ORDER:
 		stats[id] = 0
 	recovered = false
@@ -158,6 +160,7 @@ func load_game() -> void:
 	var c = d.get("codex", [])
 	if c is Array:
 		codex = c.filter(func(id): return Data.SYNERGIES.has(id))
+	beasts = Bestiary.clean(d.get("beasts", {}))
 	var r = d.get("run", {})
 	if r is Dictionary and r.has("night"):
 		if r.has("version") and int(r.version) == RUN_VERSION:
@@ -180,7 +183,7 @@ func save_game() -> void:
 		return
 	f.store_string(JSON.stringify({
 		"gold": gold, "stats": stats, "best_night": best_night,
-		"wins": wins, "runs": runs, "run": run, "codex": codex, "seen_final": seen_final,
+		"wins": wins, "runs": runs, "run": run, "codex": codex, "beasts": beasts, "seen_final": seen_final,
 	}, "\t"))
 	f.close()
 	if _read(tmp).is_empty():
