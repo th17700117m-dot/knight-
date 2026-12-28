@@ -69,15 +69,78 @@ func gore(z: Zombie, dir: Vector2) -> void:
 			skin if i % 2 == 0 else Actors.CLOTH[z.type], randf_range(3, 5), 2.6, {"bounce": true, "floor": Data.GROUND + z.d})
 
 
-## 쓰러진 몸은 잠깐 바닥에 남는다
-func corpse(z: Zombie, dir: int) -> void:
+## 쓰러지는 모습과 바닥에 남는 몸. 맞은 방향과 자리, 무기에 따라 넘어지는 모습이 다르다
+func corpse(z: Zombie, opt := {}) -> void:
 	if corpses.size() >= MAX_CORPSES:
 		corpses.pop_front()
-	if z.crawl:  # 엎드린 채로 죽는다
-		corpses.append({"id": z.sheet(), "row": z.row(), "x": z.x, "y": z.y, "d": z.d, "face": z.face, "t": 1.0, "low": true})
-		return
-	corpses.append({"id": z.sheet(), "row": z.row(), "x": z.x, "y": z.y, "d": z.d, "face": z.face,
-		"dir": z.fall_dir if z.down > 0.0 else dir, "h": z.tall, "t": 1.0 if z.down > 0.0 else 0.0})
+	var dir: int = 1 if opt.get("dir", Vector2.RIGHT).x >= 0.0 else -1
+	var c := {"id": z.sheet(), "row": z.row(), "x": z.x, "y": z.y, "d": z.d, "face": z.face, "t": 0.0, "vx": clampf(z.knock * 0.7, -140.0, 140.0), "vy": 0.0, "seq": []}
+	corpses.append(c)
+	var s: Dictionary = Hitbox.SETS[z.sheet()]
+	if z.is_boss():
+		c.dir = dir
+		c.h = z.tall
+		c.lie = s.lie
+		c.vx = 0.0
+	elif z.type == "bird":  # 빙글 돌며 떨어진다
+		c.vy = -70.0
+		c.vx = dir * randf_range(20.0, 70.0)
+		c.spin = true
+		for i in 8:
+			part(z.center(), Vector2(randf_range(-60, 60), randf_range(-70, 10)), Actors.CLOTH.bird, 2.0, randf_range(0.8, 1.6), {"grav": 60.0, "drag": 2.5})
+	elif z.type == "dog":
+		for i in range(mini(int(z.fall_t / 0.07), 7) if z.down > 0.0 else 0, 8):
+			c.seq.append([s.tumble + i, z.face])
+		c.vy = -90.0
+	elif z.crawl:
+		c.seq = [[s.dead, z.face]]
+		c.vx = 0.0
+	else:
+		c.id = z.type + "_low"
+		s = Hitbox.SETS[c.id]
+		var blown: bool = opt.has("chain")
+		var behind := dir == z.face
+		var kind: String = ["back", "back", "fold", "spin"].pick_random()
+		if blown:
+			kind = "back"
+			c.vx = dir * randf_range(90.0, 190.0)
+			c.vy = -randf_range(120.0, 210.0)
+		elif opt.has("dot"):
+			kind = "fold"
+		elif behind:
+			kind = "front"
+		elif opt.get("head", false):
+			kind = ["back", "back", "spin"].pick_random()
+		if z.down > 0.0:
+			kind = "still_front" if z.fall_dir == z.face else "still_back"
+		if blown and behind:
+			kind = "front"
+		var turned := -z.face
+		match kind:
+			"back": c.seq = range(8).map(func(i): return [s.back + i, z.face])
+			"fold": c.seq = range(8).map(func(i): return [s.fold + i, z.face])
+			"front": c.seq = range(6).map(func(i): return [s.fall + i, z.face]) + [[s.dead, z.face]]
+			"spin": c.seq = [[s.back, z.face], [s.back + 1, z.face], [s.fold, turned], [s.fall + 1, turned], [s.fall + 2, turned], [s.fall + 4, turned], [s.fall + 5, turned], [s.dead, turned]]
+			"still_front": c.seq = [[s.dead, z.face]]
+			"still_back": c.seq = [[s.back + 7, z.face]]
+
+
+## 폭발 좀비가 터진다: 불꽃 없이 검붉은 피와 살점이 사방으로 튄다
+func burst(at: Vector2, r: float) -> void:
+	var floor_y := Data.GROUND + at.y
+	var mid := Vector2(at.x, floor_y - 26.0)
+	rings.append({"p": Vector2(at.x, floor_y), "r": r, "life": 0.26, "max": 0.26, "c": Color("b01c24"), "flat": true})
+	for i in int(r * 1.7):  # 핏빛 안개
+		var a := randf() * TAU
+		var v := Vector2(cos(a), sin(a) * 0.75) * randf_range(30.0, r * 5.5)
+		part(mid + v * 0.03, v, [Color("7a0c16"), Color("a01820"), Color("5a0810"), Color("c43038")].pick_random(), randf_range(2, 6), randf_range(0.25, 0.6), {"grav": 260.0, "drag": 3.0, "floor": floor_y + randf_range(-10, 12)})
+	for i in int(r * 0.45):  # 살점과 뼛조각은 바닥에 튕겨 남는다
+		var v := Vector2(randf_range(-1.0, 1.0) * r * 3.4, randf_range(-310.0, -60.0))
+		part(mid, v, [Color("8c2f35"), Color("a0484a"), Color("6d1019"), Color("93765e"), Color("cfc3a2")].pick_random(), randf_range(3, 7), 3.2, {"bounce": true, "floor": floor_y + randf_range(-14, 16)})
+	for i in int(r * 0.4):
+		var a := randf() * TAU
+		var far := sqrt(randf()) * r * 0.95
+		_stain(Vector2(at.x + cos(a) * far, floor_y + sin(a) * far * 0.45), Color(0.32, 0.03, 0.05, 0.7), Vector2(randf_range(4, 20), randf_range(2, 5)))
 
 
 func gore_player(p: Player) -> void:
@@ -256,7 +319,17 @@ func tick(dt: float) -> void:
 				p.v = Vector2.ZERO
 	for c in corpses:
 		c.t += dt
-		c.y = minf(Data.GROUND, c.y + 260.0 * dt)
+		if c.has("arm"):
+			c.y = minf(Data.GROUND, c.y + 260.0 * dt)
+			continue
+		c.vy += 620.0 * dt
+		if c.y >= Data.GROUND and c.vy >= 0.0:
+			c.y = Data.GROUND
+			c.vy = 0.0
+			c.vx = move_toward(c.vx, 0.0, 420.0 * dt)
+		else:
+			c.y = minf(Data.GROUND, c.y + c.vy * dt)
+		c.x = clampf(c.x + c.vx * dt, Data.WALL_X + 20.0, Data.WORLD_W + 40.0)
 	corpses = corpses.filter(func(c): return c.t < CORPSE_TIME)
 	parts = parts.filter(func(p): return p.life > 0.0)
 	for n in nums:
@@ -295,14 +368,14 @@ func _draw_ground() -> void:
 			var fallen: bool = c.y >= Data.GROUND
 			Art.draw_held(ground, c.arm, at + Vector2(0, -2), 0.12 if fallen else c.rot + c.t * 14.0, c.face, tint)
 			continue
-		if c.has("low"):
-			Art.draw(ground, c.id, c.row, 14, at, c.face, 0.0, tint)
-			continue
-		var lying := 8 if c.id == "final1" else 10
-		if c.id == "dog":  # 배를 보이고 눕는다
-			Art.draw(ground, c.id, c.row, lying, at - Vector2(0, 24.0 * k), c.face, PI * k * c.dir, tint)
+		if c.has("dir"):
+			Art.draw(ground, c.id, c.row, c.lie, at + Vector2(-c.dir * c.h * 0.4 * k, -5.0 * k), c.face, k * k * PI / 2.0 * c.dir, tint)
+		elif c.has("spin"):
+			var s: Dictionary = Hitbox.SETS.bird
+			Art.draw(ground, c.id, c.row, s.lie if c.y >= Data.GROUND else s.tumble + int(c.t / 0.05) % 8, at, c.face, 0.0, tint)
 		else:
-			Art.draw(ground, c.id, c.row, lying, at + Vector2(-c.dir * c.h * 0.4 * k, -5.0 * k), c.face, k * k * PI / 2.0 * c.dir, tint)
+			var step: Array = c.seq[mini(int(c.t / 0.06), c.seq.size() - 1)]
+			Art.draw(ground, c.id, c.row, step[0], at, step[1], 0.0, tint)
 
 
 func _draw() -> void:
@@ -320,7 +393,7 @@ func _draw() -> void:
 			draw_set_transform(b.p.round(), 0.0, Vector2(side, 1.0))
 			var fade := clampf(b.life * 5.0, 0.0, 1.0)
 			for i in 3:
-				draw_arc(Vector2(-20 - i * 5, 0) * b.slash, 30.0 * b.slash, -1.15, 1.15, 16, [Color(0.95, 0.9, 1.0, fade), Color(0.6, 0.35, 0.95, 0.8 * fade), Color(0.2, 0.08, 0.35, 0.7 * fade)][i], [2.0, 5.0, 6.0][i])
+				draw_arc(Vector2(-20 - i * 5, 0) * b.slash, 30.0 * b.slash, -1.15, 1.15, 16, [Color(0.95, 0.93, 1.0, fade), Color(0.05, 0.04, 0.07, 0.95 * fade), Color(0.03, 0.02, 0.05, 0.7 * fade)][i], [2.0, 5.0, 6.0][i])
 			draw_set_transform(Vector2.ZERO)
 			continue
 		if b.flame:
@@ -330,8 +403,10 @@ func _draw() -> void:
 			continue
 		if b.has("shell"):  # 유탄
 			draw_set_transform(b.p.round(), b.v.angle())
-			draw_rect(Rect2(-4, -2, 7, 4), Color("8a9060"))
-			draw_rect(Rect2(3, -1, 2, 2), Color("ffb040"))
+			draw_circle(Vector2(0, 0), 4.0, Color("14101c"))
+			draw_circle(Vector2(0, 0), 3.0, Color("6e7450"))
+			draw_rect(Rect2(-4, -3, 3, 6), Color("b89a50"))
+			draw_rect(Rect2(0, -2, 2, 1), Color("c4c89a"))
 			draw_set_transform(Vector2.ZERO)
 			continue
 		if b.arrow and b.has("piercing"):  # 대물 저격총
@@ -456,7 +531,7 @@ func _draw() -> void:
 		var at: Vector2 = a.lerp(land, c.t) - Vector2(0, sin(c.t * PI) * 80.0)
 		Art.draw(self, "car", 0, 0, at, 1, c.t * 5.0)
 	for f in g.flyers:
-		Art.draw(self, f.id, f.row, 14 if f.low else 10, Vector2(f.x, Data.GROUND + f.d - 22.0 - sin(minf(1.0, f.t / 0.42) * PI) * 16.0), 1, f.t * 17.0 * f.face, Color(1.5, 0.9, 0.7))
+		Art.draw(self, f.id, f.row, Hitbox.SETS[f.id].lie, Vector2(f.x, Data.GROUND + f.d - 22.0 - sin(minf(1.0, f.t / 0.42) * PI) * 16.0), 1, f.t * 17.0 * f.face, Color(1.5, 0.9, 0.7))
 	for w in g.waves:
 		# 바닥 전체를 훑고 지나가니 점프로 넘어야 한다
 		for i in 8:

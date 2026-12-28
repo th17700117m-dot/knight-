@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dhl17grrrh2xy"
-path="res://.godot/imported/spear.png-cb86eae821f6923f4289190f8bd8d912.ctex"
+uid="uid://dyhnxqbr76h80"
+path="res://.godot/imported/limbs.png-c637fcb3336322acf777d70e9fe15e46.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/spear.png"
-dest_files=["res://.godot/imported/spear.png-cb86eae821f6923f4289190f8bd8d912.ctex"]
+source_file="res://art/limbs.png"
+dest_files=["res://.godot/imported/limbs.png-c637fcb3336322acf777d70e9fe15e46.ctex"]
 
 [params]
 

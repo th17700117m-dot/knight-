@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ca4rohau0rpoi"
-path="res://.godot/imported/spear2.png-55f3f2987c7115d94dc410c99b03ec92.ctex"
+uid="uid://d2m2fco0g1kwk"
+path="res://.godot/imported/city_front.png-1bdc71ec67ee29683b0c43b5b3c9e7c1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/spear2.png"
-dest_files=["res://.godot/imported/spear2.png-55f3f2987c7115d94dc410c99b03ec92.ctex"]
+source_file="res://art/city_front.png"
+dest_files=["res://.godot/imported/city_front.png-1bdc71ec67ee29683b0c43b5b3c9e7c1.ctex"]
 
 [params]
 

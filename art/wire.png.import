@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://xejatul52aiq"
-path="res://.godot/imported/spear_cop.png-b0ed4492cac07b019b46f34e9d924416.ctex"
+uid="uid://b5blw13idhcu7"
+path="res://.godot/imported/wire.png-3808f1f2ef89e179dbd7a649b939ae9d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/spear_cop.png"
-dest_files=["res://.godot/imported/spear_cop.png-b0ed4492cac07b019b46f34e9d924416.ctex"]
+source_file="res://art/wire.png"
+dest_files=["res://.godot/imported/wire.png-3808f1f2ef89e179dbd7a649b939ae9d.ctex"]
 
 [params]
 

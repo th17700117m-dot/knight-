@@ -30,9 +30,16 @@ var melee_out := false  ## 3번: 근접 무기를 들고 있다
 var running := false
 var moving := false
 var bloom := 0.0  ## 연사로 벌어진 각도(도)
+var burst := 0  ## 쉬지 않고 이어 쏜 발 수
 var rest := 0.0
 var melee_cd := 0.0
 var swing := 0.0
+var swung := 9.0  ## 휘두르기 시작한 뒤 지난 시간
+var tilt := 0.0  ## 장전하려고 총을 세운 정도
+var shot_t := 9.0  ## 마지막으로 쏜 뒤 지난 시간
+var racked := true  ## 쏜 뒤 펌프를 당겼는가
+var loads := 0  ## 이어서 넣은 탄 수
+var clicked := true  ## 이번 장전에서 넣는 소리가 났는가
 var holster_t := 0.0
 var heat := 0.0  ## 레이저 열기. 1이 되면 과열
 var overheated := false
@@ -103,6 +110,9 @@ func tick(dt: float, g: Game) -> void:
 	fire_cd = maxf(-dt, fire_cd - dt)
 	melee_cd = maxf(-dt, melee_cd - dt)
 	swing = maxf(0.0, swing - dt)
+	swung += dt
+	shot_t += dt
+	tilt = move_toward(tilt, 1.0 if reload_t > 0.0 and not melee_out else 0.0, dt / 0.13)
 	rolled_t = maxf(0.0, rolled_t - dt)
 	recoil = move_toward(recoil, 0.0, 45.0 * dt)
 	push = move_toward(push, 0.0, 500.0 * dt)
@@ -178,6 +188,11 @@ func tick(dt: float, g: Game) -> void:
 	_cool(dt, g)
 	if g.perk("holster") > 0.0:
 		_holster(dt, g)
+	if not racked and shot_t > rack_wait(w):  # 펌프를 당길 때 빈 탄피가 튀어나온다
+		racked = true
+		if not melee_out:
+			g.fx.casing(pivot() + Vector2.from_angle(aim) * 13.0, face, w.base, Data.GROUND + d)
+			Sfx.play("click", 0.8)
 	if not melee_out and not running:
 		if w.has("heat"):
 			_laser(g, w)
@@ -186,7 +201,21 @@ func tick(dt: float, g: Game) -> void:
 	if melee_out and inp.fire and not running and melee_cd <= 0.0 and spin_t <= 0.0 and (held <= Data.TAP or not g.melee().has("charge")):
 		melee_cd = minf(0.0, melee_cd) + float(g.melee().cd) / g.melee_rate()
 		swing = Data.SWING
+		swung = 0.0
 		g.melee_hit()
+
+
+## 쏜 뒤 펌프를 당기기까지. 공격 속도가 빠르면 그만큼 빨리 당긴다
+func rack_wait(w: Dictionary) -> float:
+	return 0.12 * 1.5 / maxf(1.5, float(w.rate))
+
+
+## 펌프를 당기는 중이면 1에서 0으로
+func rack() -> float:
+	var w: Dictionary = Data.WEAPONS[weapon]
+	if not w.has("shell") or tilt > 0.5:
+		return 0.0
+	return clampf(1.0 - (shot_t - rack_wait(w)) / Holds.RACK, 0.0, 1.0) if shot_t > rack_wait(w) else 0.0
 
 
 ## 꾹 누르기. 짧게 누르면 보통 공격이고, 더 누르고 있으면 모았다가 놓을 때 나간다
@@ -230,6 +259,7 @@ func _release(g: Game, c: Dictionary) -> void:
 		return
 	var best: float = Data.CHARGE_POWER[grade()]
 	swing = Data.SWING
+	swung = 0.0
 	melee_cd = maxf(melee_cd, 0.3)
 	match c.kind:
 		"slice":
@@ -271,18 +301,26 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 		reload_t = 0.0  # 한 발씩 넣는 총은 넣다 말고 쏠 수 있다
 	if reload_t > 0.0:
 		reload_t -= dt
+		if not clicked and reload_t < reload_total * 0.24:  # 탄이 들어가는 순간
+			clicked = true
+			Sfx.play("reload")
 		if reload_t <= 0.0:
 			if w.has("shell") and int(ammo[weapon]) + 1 < g.mag_size(weapon):
 				ammo[weapon] = int(ammo[weapon]) + 1
 				var late := reload_t
 				start_reload(g)
+				loads += 1
 				reload_t += late
 			else:
 				ammo[weapon] = g.mag_size(weapon)
 				opening = Data.OPENING_SHOTS
 				Sfx.play("ready")
+				if w.has("shell"):  # 다 넣고 펌프를 한 번 당긴다
+					shot_t = 0.1
+					racked = true
 		return
 	if int(ammo[weapon]) <= 0 or (g.input.reload and int(ammo[weapon]) < g.mag_size(weapon)):
+		loads = 0
 		start_reload(g)
 		return
 	if not g.input.fire and volley == 0:
@@ -299,7 +337,7 @@ func _shoot(g: Game, w: Dictionary, power := 0.0) -> void:
 	if w.has("volley"):  # 세 발이 짧은 간격으로 이어진다
 		volley = (volley + 1) % int(w.volley)
 		if volley > 0 and int(ammo[weapon]) > 0:
-			fire_cd = 0.18
+			fire_cd = 0.4
 		else:
 			volley = 0
 	var last: bool = ammo[weapon] == 0 and g.perk("last") > 0.0
@@ -309,15 +347,16 @@ func _shoot(g: Game, w: Dictionary, power := 0.0) -> void:
 			ammo[weapon] = maxi(0, int(ammo[weapon]) - int(4.0 * power))
 			if power >= 1.0:
 				_kickback(g, w)
-				g.storm(pivot(), aim, w, dmg * 7.0)
+				g.storm(pivot(), aim, w, dmg * Data.THUNDER)
 				return
 			w = w.merged({"arc": w.arc + int(power * 5.0)}, true)
-			dmg *= 1.0 + 3.0 * power
+			dmg *= 1.0 + (Data.THUNDER * 0.6 - 1.0) * power
 		else:
 			w = w.merged({"burst": w.burst * (1.0 + 0.7 * power)}, true)
 			dmg *= 1.0 + power
-	if w.has("volley"):  # 첫 발은 적을 따라가고, 둘째 발은 바닥을 얼린다
-		w = w.merged({"home": null} if volley == 1 else {"ice": true}, true)
+	if w.has("volley"):  # 첫 발은 바닥을 얼리고, 더 강한 둘째 발은 적을 따라간다
+		w = w.merged({"ice": true} if volley == 1 else {"home": null}, true)
+		dmg *= 0.6 if volley == 1 else 1.4
 	if last:
 		dmg *= 2.0 + g.perk("last")
 	var m := muzzle()
@@ -342,20 +381,27 @@ func _shoot(g: Game, w: Dictionary, power := 0.0) -> void:
 	if w.has("grenade"):
 		count += 1
 		if count % int(w.grenade) == 0:
-			g.add_bullet(m, aim, {"speed": 460.0, "knock": 0.0, "life": 1.2, "pierce": 0, "blast": 62.0}, dmg * 5.0, {"bounced": true})
+			# 총열 아래에서 나가 포물선으로 떨어지는 둥근 유탄
+			g.add_bullet(m + Vector2(0, 4), aim, {"speed": 400.0, "knock": 0.0, "life": 2.5, "pierce": 0, "blast": 62.0}, dmg * 5.0, {"bounced": true})
 			g.bullets[-1].shell = true
+			g.bullets[-1].v.y -= 90.0
+			g.bullets[-1].floor = Data.GROUND + d
 			Sfx.play("rpg", 0.6)
 	_kickback(g, w)
 	if not w.has("arrow"):
 		g.fx.muzzle(muzzle(), aim, w.recoil)
-	if Fx.CASINGS.has(w.base):
+	shot_t = 0.0
+	racked = not w.has("shell")
+	if racked and Fx.CASINGS.has(w.base):
 		g.fx.casing(pivot() + Vector2.from_angle(aim) * 13.0, face, w.base, Data.GROUND + d)
 	Sfx.play(w.base)
 
 
 func _kickback(g: Game, w: Dictionary) -> void:
 	recoil = w.recoil
-	bloom = minf(bloom + float(w.kick), w.kick_max)
+	burst = 1 if rest > 0.25 else burst + 1
+	if burst > int(w.get("steady", 0)):
+		bloom = minf(bloom + float(w.kick), w.kick_max)
 	rest = 0.0
 	push -= cos(aim) * float(w.recoil) * 5.0
 	g.shake(w.shake)
@@ -423,7 +469,7 @@ func start_reload(g: Game) -> void:
 	volley = 0
 	reload_total = float(Data.WEAPONS[weapon].reload) * g.reload_mult()
 	reload_t = reload_total
-	Sfx.play("reload")
+	clicked = false
 
 
 func equip(id: String, g: Game) -> void:

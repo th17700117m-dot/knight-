@@ -26,6 +26,7 @@ func new_game(resume := false) -> Game:
 
 func _ready() -> void:
 	Save.path = "user://test_save.json"
+	Save.settings_path = "user://test_settings.cfg"
 	DirAccess.remove_absolute(Save.path)
 	Save.load_game()
 	_save_rules()
@@ -71,7 +72,6 @@ func _save_rules() -> void:
 		DirAccess.remove_absolute(Save.path + spare)
 	Save.load_game()
 	check(Save.gold == 0 and Save.stats.atk == 0, "저장이 하나도 없으면 새로 시작한다")
-	Save.fps = 144
 	for i in 3000:  # 오래 해도 파일이 안 커지고 숫자가 안 어긋난다
 		Save.wins += 1
 		Save.gold += 7
@@ -79,8 +79,36 @@ func _save_rules() -> void:
 			Save.save_game()
 	Save.save_game()
 	Save.load_game()
-	check(Save.wins == 3000 and Save.gold == 21000 and Save.fps == 144 and FileAccess.get_file_as_bytes(Save.path).size() < 2000, "오래 해도 기록이 그대로다")
+	check(Save.wins == 3000 and Save.gold == 21000 and FileAccess.get_file_as_bytes(Save.path).size() < 2000, "오래 해도 기록이 그대로다")
+	# 설정: 처음에는 창모드 1600 x 900, 60 FPS. 바꾼 것은 남고, 깨지면 처음 값으로 돌아간다
+	var was := [Save.mode, Save.screen, Save.fps, Save.volume]
+	DirAccess.remove_absolute(Save.settings_path)
+	Save.load_settings()
+	check(Save.mode == Save.WINDOW and Save.SCREENS[Save.screen] == Vector2i(1600, 900) and Save.fps == 60, "처음 켜면 창모드 1600 x 900, 60 FPS다")
+	Save.fps = 200
+	Save.mode = 1
+	Save.volume = 0.3
+	Save.save_settings()
 	Save.fps = 60
+	Save.load_settings()
+	check(Save.fps == 200 and Save.mode == 1 and is_equal_approx(Save.volume, 0.3), "바꾼 설정이 다음에도 남는다")
+	f = FileAccess.open(Save.settings_path, FileAccess.WRITE)
+	f.store_string("[settings
+fps=")
+	f.close()
+	Save.load_settings()
+	check(Save.mode == Save.WINDOW and Save.fps == 60, "설정 파일이 깨지면 처음 값으로 켜진다")
+	DirAccess.remove_absolute(Save.settings_path)
+	f = FileAccess.open(Save.path, FileAccess.WRITE)
+	f.store_string('{"gold": 115, "volume": 0.5, "fps": 240, "mode": 2, "screen": 3}')
+	f.close()
+	Save.load_settings()
+	check(Save.fps == 240 and Save.mode == 2 and Save.screen == 3 and is_equal_approx(Save.volume, 0.5), "옛 버전의 설정을 이어받는다")
+	Save.mode = was[0]
+	Save.screen = was[1]
+	Save.fps = was[2]
+	Save.volume = was[3]
+	DirAccess.remove_absolute(Save.settings_path)
 	DirAccess.remove_absolute(Save.path + ".bak")
 	f = FileAccess.open(Save.path, FileAccess.WRITE)
 	f.store_string('{"gold": 50, "stats": {"atk": 2}, "run": {"night": 8, "kills": 100, "bosses": 0, "weapons": ["minigun"]}}')
@@ -221,7 +249,12 @@ func _combat_rules() -> void:
 	check(m.actives.size() == 2 and m.next_tier("grenade") == 1, "액티브는 두 칸이다")
 	m.input.q = true
 	m.tick(1.0 / 60.0)
-	check(m.nades.size() == 3 and m.actives[0].cd > 0.0, "Q로 수류탄을 던진다")
+	check(m.nades.is_empty() and m.aiming == 0, "Q를 누르면 겨눈다")
+	m.tick(1.0 / 60.0)
+	m.input.fire = true
+	m.tick(1.0 / 60.0)
+	m.input.fire = false
+	check(m.nades.size() == 3 and m.actives[0].cd > 0.0, "눌러서 수류탄을 던진다")
 	m._gain("perk", "demo", 3)
 	check(m.discover() == ["carpet"] and Save.codex.has("carpet") and m.discover().is_empty(), "만든 조합은 도감에 한 번 오른다")
 	m.zombies.clear()
@@ -431,12 +464,12 @@ func _v3_rules() -> void:
 				check(p.size() == 3 and p.all(func(r): return r.size.x >= 1.5 and r.size.y >= 1.5), id + " 부위 크기 %s" % [p])
 				if id.ends_with("_low") and row.find(p) >= 3:
 					check(p[0].get_center().x > p[1].get_center().x and p[1].get_center().x > p[2].get_center().x, id + " 엎드리면 머리가 앞")
-				else:
+				elif id != "bird":
 					check(p[0].get_center().y < p[2].get_center().y, id + " 머리가 다리보다 위")
 	# 상점 설명이 실제 성능과 맞는지
 	for id in Data.WEAPONS:
 		var w: Dictionary = Data.WEAPONS[id]
-		check(id == "pistol" or w.has("shell") or w.reload > Data.WEAPONS.pistol.reload, id + "보다 권총 장전이 빠르다")
+		check(id == "pistol" or w.get("evolved", false) or w.has("shell") or w.reload > Data.WEAPONS.pistol.reload, id + "보다 권총 장전이 빠르다")
 		check(id == "smg" or w.has("shell") or w.spread < Data.WEAPONS.smg.spread or w.has("flame"), id + "보다 기관단총이 퍼진다")
 		check(id == "lmg" or w.reload < Data.WEAPONS.lmg.reload, id + "보다 경기관총 장전이 느리다")
 	check(Data.falloff(Data.WEAPONS.rifle, 600.0) == 1.0, "돌격소총은 멀어도 피해가 그대로다")
@@ -1159,7 +1192,7 @@ func _skill_rules() -> void:
 		var a: Dictionary = Data.ACTIVES[id]
 		for i in range(1, 6):
 			check(a.power[i] > a.power[i - 1] and a.count[i] >= a.count[i - 1] and a.cd[i] < a.cd[i - 1], id + " 등급이 높으면 더 세다")
-	check(Data.active_desc("grenade", 0) == "앞쪽 넓은 범위에 수류탄 3개, 피해 100%" and Data.active_desc("grenade", 2, 1).contains("3 → 4개, 피해 130 → 150%"), "카드에 지금과 다음 수치가 나온다")
+	check(Data.active_desc("grenade", 0) == "조준한 넓은 범위에 수류탄 3개, 피해 100%" and Data.active_desc("grenade", 2, 1).contains("3 → 4개, 피해 130 → 150%"), "카드에 지금과 다음 수치가 나온다")
 	check(Data.perk_desc("exec", 2, 0).contains("체력이 3%") and Data.perk_desc("exec", 2, 1).contains("3 → 5%"), "스킬 카드의 단계별 수치")
 	# 액티브는 한 등급씩만
 	var q := new_game()
@@ -1826,7 +1859,7 @@ func _evo_rules() -> void:
 			var two := g.item(kind, id + "2")
 			check(one.base == id and two.base == id and two.evolved and one.name != two.name and one.desc != two.desc, id + " 진화")
 			check(two.dmg * (two.rate * (1.0 + float(two.get("ramp", 0.0))) / one.rate if kind == "weapon" else 1.0) > one.dmg, id + " 진화하면 더 세다")
-			check(Hitbox.ARMS.has(id + "2") and Hitbox.ICONS.has(id + "2"), id + " 그림")
+			check(Hitbox.ITEMS.has(id + "2") and (kind == "weapon" or Holds.TRAILS.has(id + "2")) and Hitbox.ICONS.has(id + "2"), id + " 그림")
 	# 달러: 전부 모은 뒤 앞에서부터
 	g.dollars = 99999
 	check(not g.evo_open("weapon", "pistol"), "다 모으기 전엔 진화 칸이 없다")
@@ -1902,7 +1935,7 @@ func _evo_rules() -> void:
 				for i in 420:
 					p.iframe = 1.0
 					g.input.aim = list[0].center()
-					g.input.fire = true
+					g.input.fire = not g.item(kind, g.current(kind, id)).has("charge") or i % 84 < 80
 					for z in list:
 						z.knock = 0.0
 						z.state = "walk"

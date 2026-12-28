@@ -136,3 +136,10 @@ if __name__ == "__main__":
     rise = sum(np.sin(2 * np.pi * np.cumsum(f * 2 ** (x / 1.9)) / SR) for f in (110, 165, 220)) * (x / 1.9) ** 2 * (0.75 + 0.25 * np.sin(2 * np.pi * (4 + 9 * x) * x))
     bells = [at(1.9 + i * 0.05, np.sin(2 * np.pi * f * t(1.5)) * env(1.5, 3.2)) for i, f in enumerate((440, 660, 880, 1109, 1760))]
     save("evolve", mix(rise * 0.35, at(1.88, noise(0.8, 6) * env(0.8, 7) * 0.9), at(1.88, sweep(0.8, 170, 40) * env(0.8, 6)), *[b * 0.4 for b in bells]), 0.6)
+    # 폭발 좀비: 화약이 아니라 젖은 것이 터지는 소리
+    x = t(0.8)
+    slap = noise(0.3, 2) * env(0.3, 26)
+    gush = noise(0.8, 5) * env(0.8, 6) * (0.55 + 0.45 * np.sin(2 * np.pi * (26 - 18 * x) * x))
+    drips = [at(0.22 + i * 0.07, sweep(0.09, 420 - i * 40, 160) * env(0.09, 40) * 0.35) for i in range(6)]
+    save("burst", mix(sweep(0.4, 150, 32) * env(0.4, 9) * 1.3, slap * 0.8, gush * 0.8, *drips), 0.8)
+    save("rifle", gun(0.32, 1.0, 18, 230, 42, 0.42, 5), 0.68)  # 기관단총보다 낮고 묵직하게

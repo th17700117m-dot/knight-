@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bscajwnjhou0h"
-path="res://.godot/imported/spear2_cop.png-8327d7bb4e255592497d8e7a28e91480.ctex"
+uid="uid://2qiawfrm1cl3"
+path="res://.godot/imported/barricade.png-bd6d7c61fcf4cfb3919b0bce537c5f07.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/spear2_cop.png"
-dest_files=["res://.godot/imported/spear2_cop.png-8327d7bb4e255592497d8e7a28e91480.ctex"]
+source_file="res://art/barricade.png"
+dest_files=["res://.godot/imported/barricade.png-bd6d7c61fcf4cfb3919b0bce537c5f07.ctex"]
 
 [params]
 

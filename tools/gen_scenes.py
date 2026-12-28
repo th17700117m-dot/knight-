@@ -12,7 +12,9 @@ from PIL import Image, ImageDraw, ImageFont
 from pixel import ART, blotch, noise, rgb
 
 FONTS = Path(__file__).resolve().parent.parent / "fonts"
-WORLD, GY, DEPTH, WALL = 2000, 238, 72, 34  # scripts/data.gd 와 같은 값
+WORLD, DEPTH, WALL = 2000, 100, 34  # scripts/data.gd 와 같은 값
+UP = 28  # 저장할 때 위에서 잘라 내는 높이. 벽을 줄이고 바닥을 넓힌다
+GY = 210 + UP  # 210 이 data.gd 의 GROUND
 LAMPS = list(range(140, WORLD, 250))
 OFF = 100
 
@@ -23,7 +25,7 @@ def shade(c, k):
 
 
 class Scene:
-    def __init__(self, w, h=360, off=0, seed=1):
+    def __init__(self, w, h=360 + UP, off=0, seed=1):
         self.im = Image.new("RGBA", (w, h))
         self.d = ImageDraw.Draw(self.im)
         self.d.fontmode = "1"
@@ -47,8 +49,8 @@ class Scene:
     def oval(self, x, y, rx, ry, c):
         self.d.ellipse([x + self.off - rx, y - ry, x + self.off + rx, y + ry], fill=(rgb(c) if isinstance(c, str) else tuple(c)) + (255,))
 
-    def text(self, x, y, s, c, size=11, bold=True):
-        f = ImageFont.truetype(str(FONTS / ("Galmuri11-Bold.ttf" if bold else "Galmuri9.ttf")), 12 if bold else 10)
+    def text(self, x, y, s, c):
+        f = ImageFont.truetype(str(FONTS / "Galmuri11-Bold.ttf"), 12)
         self.d.text((x + self.off, y), s, font=f, fill=(rgb(c) if isinstance(c, str) else tuple(c)) + (255,))
 
     def box(self, x, y, w, h, c, hi=1.35, lo=0.6):
@@ -100,7 +102,7 @@ class Scene:
             self.line(x, y, nx, ny, c)
             x, y = nx, ny
 
-    def save(self, name, grain=0.10, lights=None, base=1.0, dirt=0.22):
+    def save(self, name, grain=0.10, lights=None, base=1.0, dirt=0.22, cut=UP):
         """낟알과 때, 그리고 등 아래 밝은 자리를 입혀 저장한다"""
         a = np.array(self.im)
         h, w = a.shape[:2]
@@ -118,7 +120,7 @@ class Scene:
         out = a[..., :3] * (k * light)[..., None]
         a[..., :3] = np.clip(out, 0, 255).astype(np.uint8)
         ART.mkdir(exist_ok=True)
-        Image.fromarray(a, "RGBA").save(ART / name)
+        Image.fromarray(a[cut:], "RGBA").save(ART / name)
 
 
 # --- 소품 -------------------------------------------------------------
@@ -372,13 +374,13 @@ def city():
     s.rect(-OFF, GY + 9, WORLD + 200, 1, "#2e2e37")
     s.rect(-OFF, GY + 17, WORLD + 200, 3, "#62626c")
     s.rect(-OFF, GY + 20, WORLD + 200, 4, "#1c1c24")
-    s.rect(-OFF, GY + 24, WORLD + 200, 100, "#272831")
+    s.rect(-OFF, GY + 24, WORLD + 200, 140, "#272831")
     for k in range(-OFF, WORLD + 100, 84):
-        s.poly([(k, GY + 52), (k + 40, GY + 52), (k + 38, GY + 55), (k - 2, GY + 55)], shade("#8a8260", r.uniform(0.6, 0.85)))
-    for _ in range(70):
-        s.crack(r.randint(0, WORLD), GY + r.randint(26, 74), r.randint(4, 10), "#17171e", 0.5)
-    for _ in range(16):  # 물웅덩이
-        px, py, pw = r.randint(60, WORLD), GY + r.randint(30, 72), r.randint(16, 46)
+        s.poly([(k, GY + 62), (k + 40, GY + 62), (k + 38, GY + 65), (k - 2, GY + 65)], shade("#8a8260", r.uniform(0.6, 0.85)))
+    for _ in range(100):
+        s.crack(r.randint(0, WORLD), GY + r.randint(26, 102), r.randint(4, 10), "#17171e", 0.5)
+    for _ in range(22):  # 물웅덩이
+        px, py, pw = r.randint(60, WORLD), GY + r.randint(30, 100), r.randint(16, 46)
         s.oval(px, py, pw, 4, "#1c2130")
         s.oval(px - 3, py - 1, pw * 0.7, 2, "#2c3448")
         s.rect(px - pw * 0.4, py - 2, pw * 0.3, 1, "#58627c")
@@ -387,10 +389,10 @@ def city():
         s.oval(k, GY + 39, 14, 4, "#3a3b44")
         for q in range(-10, 11, 5):
             s.rect(k + q, GY + 38, 3, 1, "#22232b")
-    for _ in range(320):
-        s.rect(r.randint(-60, WORLD + 60), GY + r.randint(2, 78), r.randint(1, 4), r.choice([1, 1, 2]), r.choice(["#4a4a54", "#5a5a62", "#1a1a20", "#6a6250"]))
-    for _ in range(26):
-        s.splat(r.randint(60, WORLD), GY + r.randint(8, 74), r.randint(4, 12), "#3a1218", False)
+    for _ in range(430):
+        s.rect(r.randint(-60, WORLD + 60), GY + r.randint(2, 106), r.randint(1, 4), r.choice([1, 1, 2]), r.choice(["#4a4a54", "#5a5a62", "#1a1a20", "#6a6250"]))
+    for _ in range(34):
+        s.splat(r.randint(60, WORLD), GY + r.randint(8, 102), r.randint(4, 12), "#3a1218", False)
     for cx, c, b in ((330, "#5a6470", 0), (690, "#6a3a34", 1), (1080, "#4a5a4c", 0), (1550, "#6a6250", 0), (1810, "#3c4660", 1)):
         car(s, cx, GY + 5, c, b)
     for bx in (560, 940, 1330, 1640):
@@ -456,7 +458,7 @@ def subway():
                 s.splat(wx + r.randint(10, 40), y + r.randint(36, 60), 12)
             if r.random() < 0.4:
                 s.hand(wx + 24, y + 46)
-        s.text(car_x + 90 + 60, y + 78, r.choice(["1013", "2047", "3305"]), "#b0a890", bold=False)
+        s.text(car_x + 90 + 60, y + 78, r.choice(["1013", "2047", "3305"]), "#b0a890")
         for _ in range(60):
             s.rect(car_x + r.randint(0, w), y + r.randint(0, 158), r.randint(2, 8), r.randint(1, 3), r.choice(["#4a3428", "#3a4246", "#6a4a34"]))
     s.save("subway_mid.png", 0.10, base=0.62)
@@ -501,7 +503,7 @@ def subway():
             s.crack(a + 280 + r.randint(0, 200), 60 + r.randint(0, 30), 10, "#4a544c", 1.4)
     # 바닥
     s.rect(-OFF, GY, WORLD + 200, 200, "#34393a")
-    ys = [0, 10, 21, 34, 49, 65, 82]
+    ys = [0, 10, 21, 34, 49, 66, 86, 110]
     for j, (a, b) in enumerate(zip(ys, ys[1:])):
         for x in range(-OFF - 20, WORLD + 120, 26):
             o = (j % 2) * 13
@@ -513,16 +515,16 @@ def subway():
         s.rect(x + 2, GY + 6, 2, 2, "#b89c48")
     for _ in range(14):
         s.rect(r.randint(0, WORLD), GY + 2, r.randint(8, 30), 7, "#4a4a40")
-    for _ in range(36):
-        s.crack(r.randint(0, WORLD), GY + r.randint(12, 74), r.randint(4, 9), "#1c2020", 0.5)
+    for _ in range(50):
+        s.crack(r.randint(0, WORLD), GY + r.randint(12, 102), r.randint(4, 9), "#1c2020", 0.5)
     for _ in range(12):
-        px, py, pw = r.randint(60, WORLD), GY + r.randint(20, 74), r.randint(14, 40)
+        px, py, pw = r.randint(60, WORLD), GY + r.randint(20, 100), r.randint(14, 40)
         s.oval(px, py, pw, 3, "#262e30")
         s.rect(px - pw * 0.5, py - 1, pw * 0.5, 1, "#6a7c80")
     for _ in range(260):
-        s.rect(r.randint(-60, WORLD + 60), GY + r.randint(2, 78), r.randint(1, 5), r.choice([1, 1, 2]), r.choice(["#6a7270", "#2a2e2e", "#8a8470", "#a8a08c"]))
-    for _ in range(26):
-        s.splat(r.randint(60, WORLD), GY + r.randint(8, 74), r.randint(5, 13), "#401418", False)
+        s.rect(r.randint(-60, WORLD + 60), GY + r.randint(2, 106), r.randint(1, 5), r.choice([1, 1, 2]), r.choice(["#6a7270", "#2a2e2e", "#8a8470", "#a8a08c"]))
+    for _ in range(34):
+        s.splat(r.randint(60, WORLD), GY + r.randint(8, 102), r.randint(5, 13), "#401418", False)
     for x in pillars:
         s.tiles(x - 14, 44, 28, GY - 40, "#7a8682", 9)
         s.rect(x - 14, 44, 3, GY - 40, "#a8b4ae")
@@ -686,21 +688,21 @@ def hospital():
         s.hand(px - 4, GY - 54)
     # 바닥
     s.rect(-OFF, GY, WORLD + 200, 200, "#4a5654")
-    ys = [0, 9, 20, 33, 48, 64, 82]
+    ys = [0, 9, 20, 33, 48, 66, 86, 110]
     for j, (a, b) in enumerate(zip(ys, ys[1:])):
         for k, x in enumerate(range(-OFF, WORLD + 120, 24)):
             c = "#7c8c88" if (j + k) % 2 else "#5e706c"
             s.rect(x, GY + a, 23, b - a - 1, shade(c, r.uniform(0.86, 1.0) if r.random() > 0.05 else 0.5))
             s.rect(x, GY + a, 23, 1, shade(c, 1.12))
-    for x0, y0 in ((240, 40), (800, 58), (1290, 30), (1700, 62)):  # 끌린 핏자국
+    for x0, y0 in ((240, 48), (800, 78), (1290, 34), (1700, 84)):  # 끌린 핏자국
         for k in range(46):
             s.rect(x0 + k * 4, GY + y0 + math.sin(k / 7) * 5, 6, r.choice([3, 4, 5]), shade("#5a1a20", r.uniform(0.75, 1.1)))
-    for _ in range(30):
-        s.splat(r.randint(60, WORLD), GY + r.randint(8, 74), r.randint(5, 14), "#4c161c", False)
     for _ in range(40):
-        s.crack(r.randint(0, WORLD), GY + r.randint(8, 74), r.randint(3, 8), "#2e3836", 0.5)
-    for _ in range(70):  # 흩어진 차트와 약
-        px, py = r.randint(50, WORLD), GY + r.randint(6, 76)
+        s.splat(r.randint(60, WORLD), GY + r.randint(8, 102), r.randint(5, 14), "#4c161c", False)
+    for _ in range(56):
+        s.crack(r.randint(0, WORLD), GY + r.randint(8, 102), r.randint(3, 8), "#2e3836", 0.5)
+    for _ in range(96):  # 흩어진 차트와 약
+        px, py = r.randint(50, WORLD), GY + r.randint(6, 102)
         if r.random() < 0.5:
             s.poly([(px, py), (px + 9, py - 1), (px + 11, py + 4), (px + 2, py + 5)], "#b0b4a4")
             s.rect(px + 3, py + 1, 5, 1, "#6a7068")
@@ -729,8 +731,8 @@ def hospital():
         s.box(x - 3, 47, 66, 4, "#5a6664")
     sandbags(s, 44, GY + 6, 3, 4)
     for x in LAMPS:
-        s.box(x - 34, 26, 68, 7, "#8a9a98")
-        s.rect(x - 30, 33, 60, 2, "#f0fff8")
+        s.box(x - 34, 31, 68, 7, "#8a9a98")
+        s.rect(x - 30, 38, 60, 2, "#f0fff8")
     ground_front(s, "#101617")
     left_wall(s, "#5c6a68", "#6a6a60")
     s.save("hospital_near.png", 0.09, [(x, 110, 165, 0.55) for x in LAMPS], 0.40)
@@ -739,11 +741,14 @@ def hospital():
 def thrown_car():
     s = Scene(134, 48, seed=2)
     car(s, 2, 46, "#5c4640")
-    s.save("car.png", 0.12, base=0.9)
+    s.save("car.png", 0.12, base=0.9, cut=0)
 
 
 if __name__ == "__main__":
-    city()
+    import scene_city
+    import scene_props
+    scene_city.build()
+    scene_props.build()
     subway()
     hospital()
     thrown_car()

@@ -69,6 +69,7 @@ var pools: Array[Dictionary] = []  ## 불타는 바닥 {at, t, dps}
 var decoys: Array[Dictionary] = []  ## 유인 장치 {x, d, t, r}
 var sentries: Array[Dictionary] = []  ## 고정 포탑 {x, d, t, cd, aim, flash, dmg}
 var swept: Array[Zombie] = []  ## 방금 근접 공격에 맞은 적
+var dog_gap := 0.0  ## 다음 개가 덮치기까지
 var flyers: Array[Dictionary] = []  ## 헤비 브레이커에 맞아 날아가는 시체
 var bombs: Array[Dictionary] = []  ## 떨어지는 폭탄 {to, t, dmg}
 var guard := 0  ## 보호막이 오늘 밤 더 막아 줄 수
@@ -122,6 +123,7 @@ func _ready() -> void:
 	add_child(fx)
 	add_child(fx.glow)
 	add_child(backdrop.rain)
+	add_child(backdrop.front)
 	camera = Camera2D.new()
 	camera.position = Vector2(cam_x, 180)
 	add_child(camera)
@@ -269,7 +271,7 @@ func start_night() -> void:
 		hud.radio(Data.RADIO[night])
 	backdrop.set_stage(Data.stage(night))
 	if event != "":
-		hud.banner("%d일째 밤: %s" % [night, Data.EVENTS[event].name], Data.EVENTS[event].desc)
+		hud.banner("%d일째 밤: %s" % [night, Data.EVENTS[event].name], Data.EVENTS[event].desc, "", 3.0)
 	else:
 		hud.banner("%d일째 밤" % night, "%s 등장" % Data.BOSS_NAMES[night] if Data.is_boss_night(night) else Data.STAGES[Data.stage(night)])
 	if Data.is_boss_night(night):
@@ -306,6 +308,7 @@ func _world(dt: float) -> void:
 
 
 func _spawn(dt: float) -> void:
+	dog_gap = maxf(0.0, dog_gap - dt)
 	if phase != "fight" or to_spawn <= 0:
 		return
 	spawn_t -= dt
@@ -313,7 +316,19 @@ func _spawn(dt: float) -> void:
 		return
 	spawn_t = Data.spawn_gap(night) * randf_range(0.5, 1.5) * (0.55 if event == "blood" else 1.0)
 	to_spawn -= 1
-	add_zombie(pick_zombie(night), Data.WORLD_W + 25.0)
+	var id := pick_zombie(night)
+	var one := add_zombie(id, Data.WORLD_W + 25.0)
+	# 개와 비둘기는 가끔 무리로 온다. 그날 나오는 수는 그대로다
+	if to_spawn > 0 and randf() < Data.PACK and (id == "dog" or id == "bird" and one.row() == Data.PIGEON):
+		for i in mini(to_spawn, randi_range(1, 2)):
+			var pal := add_zombie(id, Data.WORLD_W + 45.0 + i * 24.0)
+			to_spawn -= 1
+			pal.mutant = false
+			pal.bomb = false
+			if id == "bird":
+				pal.tint = one.tint
+				pal._fit()
+				pal.pick_alt()
 
 
 static func pick_zombie(n: int) -> String:
@@ -1394,6 +1409,17 @@ func _stabbed(reach: float, who: RefCounted) -> Array:
 	return out
 
 
+## 겨눈 쪽에서 위아래로 80도 안에 몸의 어딘가가 걸리는가
+func _in_arc(who: RefCounted, z: Zombie) -> bool:
+	var from: Vector2 = who.pivot()
+	var dir := Vector2.from_angle(who.stab())
+	for r: Rect2 in z.parts():
+		var v := from.clamp(r.position, r.end) - from
+		if v.length() < 16.0 or absf(dir.angle_to(v)) < 1.4:
+			return true
+	return false
+
+
 ## who(주인공이나 생존자)가 앞에 있는 적을 친다. 맞은 적이 있으면 true
 func melee_sweep(m: Dictionary, who: RefCounted, power: float) -> bool:
 	var saw: bool = m.style == "saw"
@@ -1416,6 +1442,9 @@ func melee_sweep(m: Dictionary, who: RefCounted, power: float) -> bool:
 			break
 		var d: float = (z.x - who.x) * who.face
 		if not z.dead and d >= (-reach if m.has("around") else -10.0) and d <= reach + z.w / 2.0 and absf(z.y - who.y) <= 80.0 and absf(z.d - who.d) <= Data.LANE + wide:
+			# 휘두르는 무기는 마우스가 가리키는 쪽에 있는 적만 맞는다
+			if m.style == "swing" and not m.has("around") and not _in_arc(who, z):
+				continue
 			near.append(z)
 	if stabs.is_empty():
 		near.sort_custom(func(a, b): return absf(a.x - who.x) < absf(b.x - who.x))
@@ -1438,7 +1467,7 @@ func melee_sweep(m: Dictionary, who: RefCounted, power: float) -> bool:
 		if m.has("around") and not m.has("spin") and not z.dead and not z.is_boss() and z.type != "bird" and z.down <= 0.0:
 			z.topple(who.face)
 		# 맞은 놈은 하던 공격이 끊긴다
-		if not z.is_boss() and z.type != "bomber" and z.state == "windup":
+		if not z.is_boss() and z.state == "windup":
 			z.set_state("walk", 0.0)
 			z.cooldown = maxf(z.cooldown, 0.4)
 	return near.size() > 0
@@ -1452,7 +1481,7 @@ func add_bullet(from: Vector2, angle: float, w: Dictionary, dmg: float, opt := {
 		"arrow": w.has("arrow") or w.has("piercing"), "flame": w.has("flame")})
 	if opt.has("crit"):
 		bullets[-1].crit = true
-	for k in ["fall", "arc", "burst", "blue", "piercing", "fling", "home", "ice"]:
+	for k in ["fall", "arc", "burst", "blue", "piercing", "armor_stop", "fling", "home", "ice"]:
 		if w.has(k):
 			bullets[-1][k] = w[k]
 
@@ -1510,12 +1539,12 @@ static func chord(a: Vector2, b: Vector2, r: Rect2) -> float:
 	return 0.0 if k < 0.0 else a.distance_to(b) * maxf(0.0, 1.0 - k - segment_hit(b, a, r))
 
 
-## 유도 미사일: 조준점에 가장 가까운 적 쪽으로 방향을 튼다
+## 유도 미사일: 얼어서 느려진 적 중 체력이 가장 높은 적, 없으면 조준점에 가장 가까운 적을 따라간다
 func _home(b: Dictionary, dt: float) -> void:
 	if b.home == null or b.home.dead:
 		b.home = null
 		for z in zombies:
-			if not z.dead and z.entered and (b.home == null or z.center().distance_to(input.aim) < b.home.center().distance_to(input.aim)):
+			if not z.dead and z.entered and (b.home == null or _home_rank(z) > _home_rank(b.home)):
 				b.home = z
 		if b.home == null:
 			b.home = null
@@ -1525,17 +1554,25 @@ func _home(b: Dictionary, dt: float) -> void:
 	b.stop = 99999.0
 
 
+func _home_rank(z: Zombie) -> float:
+	var iced := pools.any(func(p): return p.has("ice") and floor_dist(p.at, z.x, z.d) < p.r + z.w / 2.0)
+	return 100000.0 + z.hp if iced or z.ice_t > 0.0 else -z.center().distance_to(input.aim)
+
+
 func _bullets(dt: float) -> void:
 	var keep: Array[Dictionary] = []
 	var floor_end := Data.GROUND + Data.DEPTH + 6.0
 	for b: Dictionary in bullets.duplicate():
 		if b.has("home"):
 			_home(b, dt)
+		if b.has("shell"):
+			b.v.y += 520.0 * dt
 		var a: Vector2 = b.p
 		var e: Vector2 = a + b.v * dt
 		var alive := true
-		if e.y >= floor_end:
-			var k := (floor_end - a.y) / maxf(0.001, e.y - a.y)
+		var bottom: float = b.get("floor", floor_end)
+		if e.y >= bottom:
+			var k := (bottom - a.y) / maxf(0.001, e.y - a.y)
 			e = a.lerp(e, clampf(k, 0.0, 1.0))
 			alive = false
 		var blast_d := clampf(e.y - Data.GROUND, 0.0, Data.DEPTH)
@@ -1562,6 +1599,9 @@ func _bullets(dt: float) -> void:
 				alive = false
 				break
 			_bullet_hit(b, z, a.lerp(e, h[0]), h[2])
+			if z.type == "armor" and b.has("armor_stop") and b.hit.is_empty() or z.type == "armor" and b.get("armor_stop", 1) == 0:
+				if not synergy("sabot"):  # 저격총은 중갑에서 멈추고, 대물 저격총은 첫 대상이 중갑일 때만 약해진다
+					b.pierce = mini(b.pierce, int(b.armor_stop))
 			if b.pierce <= 0:
 				e = a.lerp(e, h[0])
 				stopped = true
@@ -1569,7 +1609,7 @@ func _bullets(dt: float) -> void:
 					_burst(b, Vector2(e.x, z.d))
 				break
 			if not (z.type == "armor" and synergy("sabot")):
-				b.pierce -= int(b.get("piercing", 1)) if z.type == "armor" else 1
+				b.pierce -= 1
 			b.hit = b.hit + [z]
 			if synergy("train"):
 				b.dmg *= 1.3
@@ -1651,7 +1691,7 @@ func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2, part: String) -> void:
 		z.ignite(3.0 + Data.FIRE_FLAME_TIME * fire, maxf(b.dmg * 3.0 * b.get("blue", 1.0), fire_dps) * (1.0 + Data.FIRE_FLAME_DMG * fire), b.has("blue"))
 	elif fire > 0.0:
 		z.ignite(Data.FIRE_TIME, fire_dps)
-	damage_zombie(z, dmg, signf(b.v.x) * b.knock * (1.0 + share("shove") if direct else 1.0), at, {"head": head, "crit": crit,
+	damage_zombie(z, dmg, signf(b.v.x) * b.knock * (1.0 + share("shove") if direct else 1.0), at, {"head": head, "part": part, "crit": crit,
 		"block": armored and part != "legs" and not through, "dir": b.v.normalized(), "soft": b.has("beam") or b.flame}.merged({"fling": {"n": 1, "dmg": b.dmg * 0.5}} if b.has("fling") else {}))
 	if mine:
 		hud.mark_hit(head, z.dead)
@@ -1738,6 +1778,8 @@ func damage_zombie(z: Zombie, dmg: float, knock: float, at: Vector2, opt := {}) 
 	z.shove(dmg, knock)
 	if not opt.has("quiet"):
 		if not opt.has("dot"):
+			if not opt.get("block", false):
+				z.flinch(dmg, opt.get("head", false))
 			z.flash = 0.02 if opt.get("soft", false) else 0.07  # 계속 지지는 무기는 덜 번쩍인다
 			if opt.get("block", false):
 				fx.spark(at)
@@ -1776,8 +1818,8 @@ func kill_zombie(z: Zombie, opt := {}) -> void:
 	fx.gore(z, opt.get("dir", Vector2.UP))
 	if opt.has("fling") and not z.is_boss():
 		flyers.append({"id": z.sheet(), "row": z.row(), "x": z.x, "from": z.x, "d": z.d, "face": 1 if z.x >= player.x else -1, "t": 0.0, "n": opt.fling.n, "dmg": opt.fling.dmg, "low": z.crawl})
-	elif z.is_boss() or not (fused or opt.has("chain") or z.type in ["bomber", "bird"]):
-		fx.corpse(z, 1 if opt.get("dir", Vector2.RIGHT).x >= 0.0 else -1)
+	elif z.type != "bomber":
+		fx.corpse(z, opt)
 	Sfx.play("die", 0.7)
 	match z.type:
 		"boss", "final":
@@ -1797,7 +1839,11 @@ func kill_zombie(z: Zombie, opt := {}) -> void:
 	if opt.has("quiet_end"):
 		return
 	if z.type == "bomber":
-		explode(Vector2(z.x, z.d), 62.0, 55.0 * Data.hp_mult(night), z.dmg if fused else z.dmg * 0.6)
+		# 부푸는 중에 머리나 다리를 맞아 죽으면 바람이 빠지고, 몸통을 맞으면 그 자리에서 크게 터진다
+		var weak: bool = z.fuse > 0.0 and opt.get("part", "body") != "body"
+		var full := fused or z.fuse > 0.0 and not weak
+		explode(Vector2(z.x, z.d), 38.0 if weak else Data.BURST_RADIUS if full else 56.0, (18.0 if weak else 60.0 if full else 45.0) * Data.hp_mult(night),
+			z.dmg * (0.25 if weak else 1.0 if full else 0.6), {"gore": true})
 	elif not opt.has("chain") or randf() < 0.5:
 		var inferno := synergy("inferno") and z.burn > 0.0
 		if inferno or randf() < 0.18 * perk("boom"):
@@ -1806,10 +1852,14 @@ func kill_zombie(z: Zombie, opt := {}) -> void:
 
 ## at은 바닥 위치(x, 깊이). player_dmg가 0이면 플레이어는 안 다친다
 func explode(at: Vector2, radius: float, dmg: float, player_dmg := 0.0, extra := {}) -> void:
-	fx.explosion(Vector2(at.x, Data.GROUND + at.y - 10.0), radius, at.y)
+	if extra.has("gore"):
+		fx.burst(at, radius)
+		Sfx.play("burst", 0.6 + radius / 175.0)
+	else:
+		fx.explosion(Vector2(at.x, Data.GROUND + at.y - 10.0), radius, at.y)
+		Sfx.play("explode", 0.8)
 	shake(radius * 0.12)
 	freeze = maxf(freeze, 0.035)
-	Sfx.play("explode", 0.8)
 	for z: Zombie in zombies.duplicate():
 		if z.dead:
 			continue
@@ -2060,7 +2110,7 @@ func _acid_lands(a: Dictionary) -> void:
 func drop_grenade(z: Zombie, to: Vector2, hostile := true) -> void:
 	var from := Vector2(z.x, z.y + 12.0)
 	var time := sqrt(2.0 * maxf(1.0, Data.GROUND - from.y) / SPIT_GRAVITY)
-	nades.append({"p": from, "v": Vector2((to.x - from.x) / time, 0.0), "d": z.d, "vd": (to.y - z.d) / time, "t": Data.BIRD_FALL, "rot": 0.0, "dmg": 1.0,
+	nades.append({"p": from, "v": Vector2((to.x - from.x) / time, 0.0), "d": z.d, "vd": (to.y - z.d) / time, "t": time + 0.55, "rot": 0.0, "dmg": 1.0,
 		"foe": z.dmg * 2.4 if hostile else 0.0, "to": to})
 
 

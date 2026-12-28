@@ -23,6 +23,9 @@ var reload_t := 0.0
 var fire_cd := 0.0
 var melee_cd := 0.0
 var swing := 0.0
+var swung := 9.0
+var tilt := 0.0
+var reload_len := 1.0
 var recoil := 0.0
 var think := 0.0
 var close := false  ## 적이 붙어 근접 무기를 꺼내 들었다
@@ -72,6 +75,8 @@ func tick(dt: float, g: Game) -> void:
 	flash = maxf(0.0, flash - dt)
 	iframe = maxf(0.0, iframe - dt)
 	swing = maxf(0.0, swing - dt)
+	swung += dt
+	tilt = move_toward(tilt, 1.0 if reload_t > 0.0 and not close else 0.0, dt / 0.15)
 	recoil = move_toward(recoil, 0.0, 45.0 * dt)
 	match id:
 		"crow": _crow(dt, g)
@@ -239,6 +244,7 @@ func _survivor(dt: float, g: Game) -> void:
 		if melee_cd <= 0.0 and dist < far and absf(near.d - d) < Data.LANE + float(m.wide):
 			melee_cd = float(m.cd) * 1.3
 			swing = Data.SWING
+			swung = 0.0
 			g.melee_sweep(m, self, Data.ALLY_POWER * g.ally_mult())
 		return
 	if _reload(dt, g):
@@ -281,6 +287,7 @@ func _reload(dt: float, g: Game) -> bool:
 			ammo[g.ally_gun] = full
 	elif int(ammo[g.ally_gun]) <= 0:
 		reload_t = float(w.reload) * (full if w.has("shell") else 1) * 1.3
+		reload_len = float(w.reload) * 1.3
 	return reload_t > 0.0
 
 

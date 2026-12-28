@@ -5,11 +5,12 @@ extends RefCounted
 const WORLD_W := 2000.0  ## 왼쪽 끝은 벽, 좀비는 오른쪽에서만 온다
 const WALL_X := 34.0
 const START_X := 170.0
-const GROUND := 238.0  ## 바닥이 시작되는 화면 높이(가장 안쪽)
-const DEPTH := 72.0  ## 바닥의 깊이. W는 안쪽(0), S는 앞쪽(72)
-const DEPTH_SPEED := 0.62  ## 위아래 이동은 좌우보다 느리다
+const GROUND := 210.0  ## 바닥이 시작되는 화면 높이(가장 안쪽)
+const DEPTH := 100.0  ## 바닥의 깊이. W는 안쪽(0), S는 앞쪽(100)
+const DEPTH_SPEED := 0.72  ## 위아래 이동은 좌우보다 느리다
 const RUN_MULT := 1.6  ## 달리는 동안엔 쏘지도 장전하지도 못한다
 const KICK_REST := 0.13  ## 이만큼 쉬면 반동이 가라앉기 시작한다
+const THUNDER := 10.0  ## 썬더 캐논을 다 모았을 때의 공격력 배수. 같은 시간 짧게 쏜 것과 한 명에게는 비슷하다
 const KICK_RECOVER := 20.0  ## 1초에 모이는 각도
 const HURRY_DIST := 480.0  ## 이보다 먼 좀비는 걸음이 빠르다. 화면 가까이 오면 제 속도가 된다
 const HURRY := 2.8
@@ -34,7 +35,7 @@ const TIER_PRICE := [60, 90, 140, 220, 340, 520]
 const OFFERS := 4
 
 ## len: 어깨에서 총구까지의 거리(그림과 같다)
-## kick: 한 발마다 벌어지는 각도(도), kick_max: 최대로 벌어지는 각도
+## kick: 한 발마다 벌어지는 각도(도), kick_max: 최대로 벌어지는 각도, steady: 벌어지지 않는 처음 몇 발
 ## 목록 순서가 곧 달러로 여는 순서다. 앞의 것을 다 사야 다음 것을 달러로 살 수 있다
 const WEAPON_ORDER := ["pistol", "smg", "bow", "shotgun", "rifle", "flame", "sniper", "tesla", "breaker", "rpg", "lmg", "laser"]
 const GUNS := {
@@ -47,12 +48,12 @@ const GUNS := {
 	"shotgun": {"kick": 6.0, "kick_max": 9.0, "name": "샷건", "desc": "가까울수록 공격력이 높다. 한 발씩 장전한다", "price": 420, "gold": 15,
 		"dmg": 11.0, "rate": 1.5, "mag": 6, "reload": 0.42, "shell": true, "spread": 11.0, "pellets": 8,
 		"speed": 720.0, "knock": 120.0, "shake": 5.0, "recoil": 7.0, "pierce": 0, "len": 38, "life": 0.3, "fall": [70.0, 210.0, 0.5]},
-	"rifle": {"kick": 1.6, "kick_max": 12.0, "name": "돌격소총", "desc": "거리에 따른 피해 감소가 없다", "price": 620, "gold": 25,
-		"dmg": 18.0, "rate": 9.0, "mag": 30, "reload": 1.4, "spread": 2.5, "pellets": 1,
-		"speed": 850.0, "knock": 65.0, "shake": 1.8, "recoil": 3.0, "pierce": 1, "len": 36, "life": 0.8},
+	"rifle": {"kick": 0.7, "kick_max": 8.0, "steady": 3, "name": "돌격소총", "desc": "거리에 따른 피해 감소가 없다", "price": 620, "gold": 25,
+		"dmg": 18.0, "rate": 9.0, "mag": 30, "reload": 1.4, "spread": 1.2, "pellets": 1,
+		"speed": 850.0, "knock": 65.0, "shake": 2.3, "recoil": 4.0, "pierce": 1, "len": 36, "life": 0.8},
 	"sniper": {"kick": 9.0, "kick_max": 12.0, "name": "저격총", "desc": "공격력이 높고 여러 적을 관통한다", "price": 850, "gold": 35,
 		"dmg": 130.0, "rate": 1.2, "mag": 5, "reload": 1.8, "spread": 0.0, "pellets": 1,
-		"speed": 1500.0, "knock": 220.0, "shake": 6.0, "recoil": 9.0, "pierce": 6, "len": 46, "life": 0.8},
+		"speed": 1500.0, "knock": 220.0, "shake": 6.0, "recoil": 9.0, "pierce": 6, "armor_stop": 0, "len": 46, "life": 0.8},
 	"rpg": {"kick": 0.0, "kick_max": 0.0, "name": "RPG", "desc": "넓은 범위에 폭발 피해를 준다. 장전 속도가 느리다", "price": 1150, "gold": 42,
 		"dmg": 150.0, "rate": 1.2, "mag": 1, "reload": 2.1, "spread": 0.0, "pellets": 1,
 		"speed": 420.0, "knock": 0.0, "shake": 6.0, "recoil": 9.0, "pierce": 0, "len": 36, "life": 1.6, "blast": 82.0},
@@ -92,13 +93,13 @@ const GUNS_2 := {
 		"dmg": 36.0, "rate": 9.5, "mag": 40, "len": 40, "grenade": 10},
 	"flame": {"name": "백린 방사기", "desc": "희푸른 불꽃. 사거리와 지속 피해가 증가한다", "evo": 660,
 		"dmg": 13.0, "mag": 120, "len": 43, "life": 0.62, "speed": 400.0, "blue": 2.0},
-	"sniper": {"name": "대물 저격총", "desc": "중갑을 관통한다. 중갑을 뚫으면 관통력이 크게 줄어든다", "evo": 730,
-		"dmg": 420.0, "mag": 7, "len": 50, "pierce": 9, "piercing": 3},
-	"tesla": {"name": "썬더 캐논", "desc": "꾹 누르면 전기를 모은다. 다 모으면 굵은 번개가 뚫고 나간다", "evo": 800,
-		"dmg": 58.0, "mag": 30, "len": 45, "arc": 4, "charge": {"kind": "thunder", "time": 2.0}},
+	"sniper": {"name": "대물 저격총", "desc": "중갑을 관통한다. 첫 대상이 중갑이면 관통력이 줄어든다", "evo": 730,
+		"dmg": 420.0, "mag": 7, "len": 50, "pierce": 8, "armor_stop": 2, "piercing": true},
+	"tesla": {"name": "썬더 캐논", "desc": "모을수록 공격력이 증가한다. 다 모으면 굵은 번개가 뚫고 나간다", "evo": 800,
+		"dmg": 58.0, "mag": 30, "len": 45, "arc": 4, "charge": {"kind": "thunder", "time": 1.7}},
 	"breaker": {"name": "헤비 브레이커", "desc": "처치한 적이 뒤로 날아가 폭발한다. 폭발은 연쇄로 이어진다", "evo": 870,
 		"dmg": 900.0, "mag": 3, "len": 47, "fling": true},
-	"rpg": {"name": "유도 미사일", "desc": "2발을 연달아 쏜다. 첫 발은 적을 따라가고 둘째 발은 바닥을 얼린다", "evo": 950,
+	"rpg": {"name": "유도 미사일", "desc": "2발을 연달아 쏜다. 첫 발은 바닥을 얼리고, 더 강한 둘째 발은 적을 따라간다", "evo": 950,
 		"dmg": 260.0, "mag": 2, "rate": 1.0, "reload": 2.0, "len": 33, "volley": 2},
 	"lmg": {"name": "미니건", "desc": "공격력, 공격 속도, 탄창 용량이 크게 증가한다", "evo": 1030,
 		"dmg": 32.0, "rate": 19.0, "mag": 240, "reload": 4.2, "spread": 2.6, "len": 46, "knock": 70.0, "pierce": 2},
@@ -358,6 +359,10 @@ const SYNERGIES := {
 ## 맞은 부위마다 곱하는 피해. 부위의 자리는 그림에서 뽑은 hitbox.gd 에 있다
 const HEAD_MULT := 1.6
 const LEGS_MULT := 0.6
+const FUSE := 1.0  ## 폭발 좀비가 부풀다 터지기까지
+const BURST_RADIUS := 70.0
+const FLINCH := 0.06  ## 최대 체력의 이만큼을 한 번에 깎이면 움찔한다
+const PACK := 0.35  ## 개와 비둘기가 무리로 나올 확률
 const LEG_SHARE := 0.35  ## 다리에 최대 체력의 이만큼 맞으면 넘어진다
 const DOWN_TIME := 2.2
 const DOWN_MULT := 1.5
@@ -390,9 +395,9 @@ const FINAL_LINES := ["\"총은 이제 필요 없겠군.\"", "\"전부. 내 것�
 
 ## 특수한 밤. 보스 밤에는 안 나온다
 const EVENTS := {
-	"fog": {"name": "안개", "desc": "멀리 보이지 않는다"},
-	"dark": {"name": "정전", "desc": "손전등과 총구 불빛뿐이다"},
-	"blood": {"name": "피의 달", "desc": "좀비 두 배, 달러 두 배"},
+	"fog": {"name": "안개", "desc": "시야가 줄어든다"},
+	"dark": {"name": "정전", "desc": "손전등이 닿는 곳만 보인다"},
+	"blood": {"name": "피의 달", "desc": "좀비와 달러 획득량이 2배로 증가한다"},
 }
 const EVENT_FROM := 4
 const EVENT_CHANCE := 0.3
@@ -410,10 +415,10 @@ const CURSE_FROM := 3
 const CURSE_CHANCE := 0.12
 const CURSE_REST := 5  ## 한 번 뜨면 이만큼은 안 뜬다
 
-## 연속 처치: 안 맞고 5마리 잡을 때마다 달러 +3%, 최대 +60%
+## 연속 처치: 안 맞고 5마리 잡을 때마다 달러 +2%, 최대 +40%
 const STREAK_STEP := 5
-const STREAK_GAIN := 0.03
-const STREAK_MAX := 0.6
+const STREAK_GAIN := 0.02
+const STREAK_MAX := 0.4
 
 ## 난이도 단계: 30일을 깨면 다음 단계가 열린다
 const MAX_LEVEL := 10
@@ -439,7 +444,7 @@ const ZOMBIES := {
 	"bomber": {"hp": 40.0, "speed": 58.0, "dmg": 26.0, "cash": 13, "mass": 1.2, "from": 6, "weight": 2.5},
 	"spitter": {"hp": 38.0, "speed": 43.0, "dmg": 10.0, "cash": 14, "mass": 1.0, "from": 9, "weight": 3.0},
 	"armor": {"hp": 85.0, "speed": 32.0, "dmg": 15.0, "cash": 24, "mass": 2.5, "from": 7, "weight": 2.0},
-	"dog": {"hp": 20.0, "speed": 114.0, "dmg": 8.0, "cash": 12, "mass": 0.7, "from": 5, "weight": 3.0},
+	"dog": {"hp": 20.0, "speed": 114.0, "dmg": 10.0, "cash": 12, "mass": 0.7, "from": 5, "weight": 3.0},
 	"bird": {"hp": 13.0, "speed": 80.0, "dmg": 8.0, "cash": 13, "mass": 0.4, "from": 11, "weight": 2.5},
 	"boss": {"hp": 1100.0, "speed": 46.0, "dmg": 26.0, "cash": 260, "mass": 30.0, "from": 99, "weight": 0.0},
 	"final": {"hp": 2600.0, "speed": 54.0, "dmg": 28.0, "cash": 0, "mass": 60.0, "from": 99, "weight": 0.0},
@@ -468,7 +473,10 @@ const BOMBER_BIRD := 0.1
 const BIRD_LOOKS := 3
 const BIRD_BLAST := 62.0
 const BIRD_FALL := 0.95
-const BIRD_UP := 74.0  ## 새가 나는 높이
+const BIRD_UPS := [66.0, 104.0, 138.0]  ## 새가 나는 높이: 머리 위, 가로등, 건물 위
+const PIGEON := 1
+const BIRD_TOP := 62.0  ## 새는 화면의 이 높이보다 위로 안 간다
+const BIRD_LIKES := [1, 0, 2, 2]  ## 까마귀는 중간, 비둘기는 낮게, 독수리와 돌연변이는 높게
 const MAX_ALIVE := 60
 
 

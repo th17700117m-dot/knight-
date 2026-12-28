@@ -127,7 +127,7 @@ static func _setting(parent: Node, at: Vector2, all: Array[Callable], text: Call
 	var l := label(parent, Rect2(at.x + 22, at.y, 104, 20), "", TEXT, FONT, 12, HORIZONTAL_ALIGNMENT_CENTER)
 	var press := func(d: int):
 		step.call(d)
-		Save.save_game()
+		Save.save_settings()
 		Sfx.play("click")
 		for f in all:
 			f.call()

@@ -38,7 +38,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		return
 	if e.keycode == KEY_F11:
 		Save.toggle_full()
-		Save.save_game()
+		Save.save_settings()
 	elif e.keycode == KEY_ESCAPE and game and game.phase != "over":
 		if get_tree().paused:
 			resume()

@@ -52,11 +52,11 @@ func _ready() -> void:
 	add_child(view)
 
 
-func banner(title: String, sub: String, cash := "") -> void:
+func banner(title: String, sub: String, cash := "", longer := 0.0) -> void:
 	ban_cash = cash
 	ban_title = title
 	ban_sub = sub
-	ban_t = BANNER_TIME
+	ban_t = BANNER_TIME + longer
 
 
 ## 앞의 무전이 아직 떠 있으면 끝난 뒤에 이어서 나온다
@@ -138,7 +138,7 @@ func _paint() -> void:
 	_text(Vector2(20 + Ui.BOLD.get_string_size("%d$" % g.dollars, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, 40), "%dG" % Save.gold, Ui.GOLD, Ui.BOLD)
 
 	# 밤, 남은 좀비
-	_text(Vector2(630, 22), "%d일째 밤 / %d" % [g.night, Data.LAST_NIGHT], Ui.TEXT, Ui.BOLD, 12, true)
+	_text(Vector2(630, 22), "%d일째 밤" % g.night, Ui.TEXT, Ui.BOLD, 12, true)
 	_text(Vector2(630, 38), "남은 좀비 %d" % (g.to_spawn + g.zombies.size()), Ui.DIM, Ui.FONT, 12, true)
 	if g.boss:
 		view.draw_rect(Rect2(200, 28, 240, 8), Color("0d0c16"))
@@ -149,7 +149,7 @@ func _paint() -> void:
 		for i in [1, 2]:
 			view.draw_rect(Rect2(200 + i * 80, 28, 1, 8), Color("e0b0f0"))
 	if g.streak >= Data.STREAK_STEP:
-		_text(Vector2(630, 54), "연속 %d  달러 +%d%%" % [g.streak, roundi(g.streak_bonus() * 100)], Ui.CASH, Ui.FONT, 12, true)
+		_text(Vector2(630, 54), "연속 처치 %d  달러 +%d%%" % [g.streak, roundi(g.streak_bonus() * 100)], Ui.CASH, Ui.FONT, 12, true)
 	if g.level > 0:
 		_text(Vector2(150, 40), "난이도 %d" % (g.level + 1), Ui.DIM)
 

@@ -1,11 +1,14 @@
 extends Node
-## 판이 끝나도 남는 것: 골드, 영구 스탯, 기록, 소리 크기
+## 판이 끝나도 남는 것: 골드, 영구 스탯, 기록. 소리와 화면 설정은 따로 저장한다
 
 const SCREENS := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3840, 2160)]
 const FPS := [60, 100, 144, 200, 240]
 const RUN_VERSION := 2  ## 한 판의 저장 모양이 바뀌면 올린다
 
 var path := "user://save.json"
+## 설정은 판 기록과 따로 둔다. 엔진이 켜지면서 이 파일의 창 크기를 읽어서(project.godot의 project_settings_override)
+## 창이 처음부터 고른 크기로 뜬다
+var settings_path := "user://settings.cfg"
 var gold := 0
 var stats := {}
 var best_night := 0
@@ -16,8 +19,8 @@ var cleared := 0  ## 깬 가장 높은 난이도 (1부터, 0이면 아직)
 var fps := 60
 const MODES := ["전체화면", "전체화면(창)", "창모드"]
 const WINDOW := 2
-var mode := 0  ## 화면 모드 (MODES의 몇 번째)
-var screen := 2  ## 창일 때의 크기 (SCREENS의 몇 번째)
+var mode := WINDOW  ## 화면 모드 (MODES의 몇 번째)
+var screen := 1  ## 창일 때의 크기 (SCREENS의 몇 번째)
 var recovered := false  ## 저장이 깨져서 예비 저장을 읽었다
 var level := 0  ## 고른 난이도 (0부터)
 var top_level := 0  ## 열린 난이도
@@ -27,6 +30,7 @@ var run := {}  ## 상점에서 멈춘 판. 비어 있으면 이어할 판이 없
 
 func _ready() -> void:
 	load_game()
+	load_settings()
 	apply_fps()
 	apply_screen()
 
@@ -52,6 +56,8 @@ func apply_screen() -> void:
 	while not _fits(screen):
 		screen -= 1
 	var size: Vector2i = SCREENS[screen]
+	if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED and DisplayServer.window_get_size() == size:
+		return  # 엔진이 이미 이 크기로 띄웠다
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_size(size)
 	DisplayServer.window_set_position(DisplayServer.screen_get_position() + (DisplayServer.screen_get_size() - size) / 2)
@@ -80,6 +86,36 @@ func step_mode(d: int) -> void:
 func toggle_full() -> void:
 	mode = 0 if mode == WINDOW else WINDOW
 	apply_screen()
+
+
+## 설정 파일이 없으면 v0.4까지 쓰던 기록 파일 속 설정을 가져온다. 그것도 없으면 창모드, 1600 x 900, 60 FPS
+func load_settings() -> void:
+	var old := _read(path)
+	var c := ConfigFile.new()
+	var ok := c.load(settings_path) == OK and c.has_section("settings")
+	var read := func(key: String, base):
+		var v = c.get_value("settings", key, base) if ok else old.get(key, base)
+		return v if v is float or v is int else base
+	volume = clampf(float(read.call("volume", 0.7)), 0.0, 1.0)
+	var was_full: bool = not ok and old.has("full") and old.full == true
+	mode = clampi(int(read.call("mode", 0 if was_full else WINDOW)), 0, WINDOW)
+	screen = clampi(int(read.call("screen", 1)), 0, SCREENS.size() - 1)
+	fps = int(read.call("fps", 60))
+	if not FPS.has(fps):
+		fps = 60
+	if not ok:
+		save_settings()
+
+
+func save_settings() -> void:
+	var c := ConfigFile.new()
+	for key in ["volume", "mode", "screen", "fps"]:
+		c.set_value("settings", key, get(key))
+	c.set_value("display", "window/size/mode", [4, 3, 0][mode])  # 전체화면, 전체화면(창), 창
+	c.set_value("display", "window/size/window_width_override", SCREENS[screen].x)
+	c.set_value("display", "window/size/window_height_override", SCREENS[screen].y)
+	if c.save(settings_path + ".tmp") == OK:
+		DirAccess.rename_absolute(settings_path + ".tmp", settings_path)
 
 
 func _read(from: String) -> Dictionary:
@@ -121,12 +157,6 @@ func load_game() -> void:
 	best_night = int(d.get("best_night", 0))
 	wins = int(d.get("wins", 0))
 	runs = int(d.get("runs", 0))
-	volume = clampf(float(d.get("volume", 0.7)), 0.0, 1.0)
-	mode = clampi(int(d.get("mode", 0 if d.get("full", true) else WINDOW)), 0, WINDOW)
-	screen = clampi(int(d.get("screen", 2)), 0, SCREENS.size() - 1)
-	fps = int(d.get("fps", 60))
-	if not FPS.has(fps):
-		fps = 60
 	top_level = clampi(int(d.get("top_level", mini(wins, 1))), 0, Data.MAX_LEVEL - 1)
 	level = clampi(int(d.get("level", 0)), 0, top_level)
 	cleared = clampi(int(d.get("cleared", top_level)), 0, Data.MAX_LEVEL)
@@ -155,7 +185,7 @@ func save_game() -> void:
 		return
 	f.store_string(JSON.stringify({
 		"gold": gold, "stats": stats, "best_night": best_night,
-		"wins": wins, "runs": runs, "volume": volume, "run": run, "codex": codex, "fps": fps, "mode": mode, "screen": screen, "cleared": cleared,
+		"wins": wins, "runs": runs, "run": run, "codex": codex, "cleared": cleared,
 		"level": level, "top_level": top_level,
 	}, "\t"))
 	f.close()
