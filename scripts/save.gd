@@ -15,6 +15,7 @@ var best_night := 0
 var wins := 0
 var runs := 0
 var volume := 0.7
+var music := 0.5  ## 음악 크기. 효과음과 따로다
 var fps := 60
 const MODES := ["전체화면", "전체화면(창)", "창모드"]
 const WINDOW := 2

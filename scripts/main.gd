@@ -69,11 +69,10 @@ func _saved_day() -> int:
 
 func _ask_new() -> void:
 	Sfx.play("click")
-	Ui.panel(root, Ui.FULL, Color(0.03, 0.02, 0.06, 0.75), Color(0, 0, 0, 0)).mouse_filter = Control.MOUSE_FILTER_STOP
-	Ui.panel(root, Rect2(180, 122, 280, 98))
-	Ui.label(root, Rect2(180, 138, 280, 20), "저장된 day %d 기록이 지워진다" % _saved_day(), Ui.TEXT, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_CENTER)
-	Ui.button(root, Rect2(200, 174, 116, 30), "새로 시작", new_run, Ui.RED)
-	Ui.button(root, Rect2(324, 174, 116, 30), "취소", show_menu)
+	Ui.panel(root, Ui.FULL, Color(0.02, 0.02, 0.025, 0.75), Color(0, 0, 0, 0)).mouse_filter = Control.MOUSE_FILTER_STOP
+	_window(Rect2(200, 126, 240, 92), "새로 시작")
+	Ui.button(root, Rect2(214, 168, 102, 32), "새로 시작", new_run, Ui.RED)
+	Ui.button(root, Rect2(324, 168, 102, 32), "취소", show_menu)
 
 
 func start_run() -> void:
@@ -90,28 +89,38 @@ func pause() -> void:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Ui.clear(root)
-	Ui.panel(root, Ui.FULL, Color(0.03, 0.02, 0.06, 0.7), Color(0, 0, 0, 0))
-	Ui.panel(root, Rect2(156, 80, 328, 174))
-	Ui.label(root, Rect2(180, 90, 280, 24), "일시정지", Ui.TEXT, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_CENTER)
-	Ui.button(root, Rect2(200, 122, 240, 28), "계속하기", resume)
-	Ui.button(root, Rect2(200, 158, 116, 28), "저장하고 나가기", func():
+	Ui.panel(root, Ui.FULL, Color(0.02, 0.02, 0.025, 0.72), Color(0, 0, 0, 0))
+	_window(Rect2(100, 32, 440, 296), "일시정지")
+	var map := PauseMap.new()
+	map.day = game.night
+	map.position = Vector2(110, 60)
+	root.add_child(map)
+	Ui.button(root, Rect2(334, 66, 194, 44), "계속하기", resume, Ui.HOT)
+	Ui.button(root, Rect2(334, 118, 194, 28), "저장하고 나가기", func():
 		if game.phase in ["fight", "final"]:
 			game.save_day()
 		show_menu(), Ui.TEXT, game.can_save())
-	Ui.button(root, Rect2(324, 158, 116, 28), "포기하기", _ask_give_up, Ui.RED)
-	Ui.settings(root, Vector2(169, 198))
+	Ui.button(root, Rect2(334, 154, 194, 28), "포기하기", _ask_give_up, Ui.RED)
+	Ui.settings(root, Vector2(169, 248), 24.0)
+
+
+## 제목 띠가 위에 붙은 큰 창
+func _window(r: Rect2, title: String) -> void:
+	var p := Ui.panel(root, r)
+	(p.get_theme_stylebox("panel") as Plate).gore = true
+	Ui.panel(root, Rect2(r.position + Vector2(r.size.x / 2.0 - 62, 5), Vector2(124, 20)), Color("3a3f46"), Color("6a717c"))
+	Ui.label(root, Rect2(r.position + Vector2(0, 5), Vector2(r.size.x, 20)), title, Ui.TEXT, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _ask_give_up() -> void:
 	Sfx.play("click")
 	Ui.clear(root)
-	Ui.panel(root, Ui.FULL, Color(0.03, 0.02, 0.06, 0.7), Color(0, 0, 0, 0))
-	Ui.panel(root, Rect2(180, 122, 280, 98))
-	Ui.label(root, Rect2(180, 138, 280, 20), "이 판을 여기서 끝낸다", Ui.TEXT, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_CENTER)
-	Ui.button(root, Rect2(200, 174, 116, 30), "포기하기", func():
+	Ui.panel(root, Ui.FULL, Color(0.02, 0.02, 0.025, 0.72), Color(0, 0, 0, 0))
+	_window(Rect2(200, 126, 240, 92), "포기하기")
+	Ui.button(root, Rect2(214, 168, 102, 32), "포기하기", func():
 		resume()
 		game.give_up(), Ui.RED)
-	Ui.button(root, Rect2(324, 174, 116, 30), "취소", pause)
+	Ui.button(root, Rect2(324, 168, 102, 32), "취소", pause)
 
 
 func resume() -> void:
@@ -124,7 +133,7 @@ func resume() -> void:
 func show_menu() -> void:
 	_drop_game()
 	Ui.clear(root)
-	Ui.panel(root, Ui.FULL, Color("12111e"), Color("12111e"))
+	Ui.panel(root, Ui.FULL, Color("0f1114"), Color("0f1114"))
 	Ui.label(root, Rect2(24, 12, 270, 50), "30days", Ui.TEXT, Ui.BIG, 48)
 	if Save.recovered:
 		Ui.label(root, Rect2(26, 74, 270, 18), "깨진 기록을 예비 저장에서 되살렸다", Ui.RED)
@@ -137,7 +146,7 @@ func show_menu() -> void:
 	for i in keys.size():
 		Ui.label(root, Rect2(26, 176 + i * 17, 80, 16), keys[i][0], Ui.TEXT, Ui.FONT)
 		Ui.label(root, Rect2(116, 176 + i * 17, 176, 16), keys[i][1], Ui.DIM, Ui.FONT)
-	Ui.settings(root, Vector2(317, 302))
+	Ui.settings(root, Vector2(317, 297), 19.0)
 	Ui.button(root, Rect2(26, 314, 122, 26), "조합 도감", show_codex)
 	Ui.button(root, Rect2(154, 314, 122, 26), "게임 종료", func(): get_tree().quit())
 
@@ -165,7 +174,7 @@ func _stat_row(y: int, id: String) -> void:
 	Ui.label(root, Rect2(328, y, 90, 16), it.name, Ui.TEXT, Ui.BOLD)
 	Ui.label(root, Rect2(408, y, 104, 16), _stat_text(id, lv) + (" (최대)" if lv >= it.max else " → " + _stat_text(id, lv + 1)), Ui.GOLD if lv >= it.max else Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in int(it.max):
-		Ui.panel(root, Rect2(328 + i * 18, y + 19, 16, 8), Ui.GOLD if i < lv else Color("201f30"))
+		Ui.panel(root, Rect2(328 + i * 18, y + 19, 16, 8), Ui.GOLD if i < lv else Color("1b1d21"))
 	var maxed: bool = lv >= it.max
 	Ui.button(root, Rect2(536, y + 3, 72, 24), "최대" if maxed else "%dG" % Data.stat_cost(lv), func():
 		Sfx.play("gold" if Save.upgrade(id) else "deny")
@@ -176,7 +185,7 @@ func show_result(r: Dictionary) -> void:
 	if r.won:
 		Sfx.play("win", 1.0, 0.0)
 	Ui.clear(root)
-	Ui.panel(root, Ui.FULL, Color(0.03, 0.02, 0.06, 0.8), Color(0, 0, 0, 0))
+	Ui.panel(root, Ui.FULL, Color(0.02, 0.02, 0.025, 0.8), Color(0, 0, 0, 0))
 	Ui.panel(root, Rect2(180, 40, 280, 280))
 	Ui.label(root, Rect2(180, 50, 280, 34), "%s 완료" % Data.CHAPTER[0] if r.won else "YOU DIED", Ui.GOLD if r.won else Color("b81a20"), Ui.BIG, 24, HORIZONTAL_ALIGNMENT_CENTER)
 	Ui.label(root, Rect2(180, 84, 280, 16), "백신은 없었다. 그래도 살아남았다." if r.won else "%d분 %02d초 동안 싸웠다" % [int(r.time) / 60, int(r.time) % 60],

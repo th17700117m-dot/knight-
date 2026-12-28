@@ -9,21 +9,23 @@ const TINY := preload("res://fonts/Galmuri7.ttf")  ## 단축키처럼 작게 덧
 const BIG := preload("res://fonts/Galmuri11-Bold.ttf")  ## 24보다 큰 제목
 static var BOLD := _bold()
 const TEXT := Color("e8e4f0")
-const DIM := Color("8f8ba8")
+const DIM := Color("979ca5")
 const CASH := Color("7fdc8c")
 const GOLD := Color("ffcf4a")
 const RED := Color("ff6a5a")
-const PANEL := Color("1b1a2b")
-const LINE := Color("3b3956")
+const PANEL := Color("1c1f24")
+const LINE := Color("4a5058")
+const HOT := Color("ff9a3c")  ## 고른 것
+const BLOOD := Color("c8323a")  ## 위험한 것
 
 
-static func box(bg: Color, border: Color, pad := 4) -> StyleBoxFlat:
+static func box(bg: Color, border: Color, pad := 4) -> StyleBox:
+	return Plate.make(bg, border, pad)
+
+
+static func flat(bg: Color) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
-	s.border_color = border
-	s.set_border_width_all(1)
-	s.set_content_margin_all(pad)
-	s.anti_aliasing = false
 	return s
 
 
@@ -51,7 +53,7 @@ static func label(parent: Node, r: Rect2, text: String, col := TEXT, font: Font 
 
 static func panel(parent: Node, r: Rect2, bg := PANEL, border := LINE) -> Panel:
 	var p := Panel.new()
-	p.add_theme_stylebox_override("panel", box(bg, border))
+	p.add_theme_stylebox_override("panel", flat(bg) if r.size.x > 640.0 or r.size.y < 3.0 else box(bg, border))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(p)
 	p.position = r.position
@@ -67,17 +69,42 @@ static func button(parent: Node, r: Rect2, text: String, on_press: Callable, col
 	b.focus_mode = Control.FOCUS_NONE
 	for s in ["font_color", "font_hover_color", "font_pressed_color"]:
 		b.add_theme_color_override(s, col)
-	b.add_theme_color_override("font_disabled_color", Color("5d5a74"))
-	b.add_theme_stylebox_override("normal", box(Color("2b2944"), Color("55527a"), pad))
-	b.add_theme_stylebox_override("hover", box(Color("3d3a60"), col, pad))
-	b.add_theme_stylebox_override("pressed", box(Color("1a1930"), col, pad))
-	b.add_theme_stylebox_override("disabled", box(Color("201f30"), Color("302e46"), pad))
+	b.add_theme_color_override("font_disabled_color", Color("5e636b"))
+	var red := col == RED or col == BLOOD
+	var over := box(Color("4a2226") if red else Color("454b54"), col, pad) as Plate
+	over.smear = r.size.x >= 60.0
+	b.add_theme_stylebox_override("normal", box(Color("34181b") if red else Color("2f343a"), Color("7a2c30") if red else Color("5c636d"), pad))
+	b.add_theme_stylebox_override("hover", over)
+	b.add_theme_stylebox_override("pressed", box(Color("16181b"), col, pad))
+	b.add_theme_stylebox_override("disabled", box(Color("1b1d21"), Color("30343a"), pad))
 	b.text = text
 	b.disabled = not enabled
 	b.pressed.connect(on_press)
 	parent.add_child(b)
 	b.position = r.position
 	b.size = r.size
+	return b
+
+
+## 네모 없이 화살표만 있는 버튼. 누르는 넓이는 그대로다
+static func arrow(parent: Node, r: Rect2, dir: int, on_press: Callable) -> Button:
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	for s in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(s, StyleBoxEmpty.new())
+	b.pressed.connect(on_press)
+	parent.add_child(b)
+	b.position = r.position
+	b.size = r.size
+	b.draw.connect(func():
+		var mid := b.size / 2.0 + Vector2(dir * (1.0 if b.is_hovered() and not b.disabled else 0.0), 0)
+		var col := Color("4a4f57") if b.disabled else HOT if b.is_hovered() else Color("b8bcc4")
+		var pts := PackedVector2Array([mid + Vector2(-3.0 * dir, -5.0), mid + Vector2(3.4 * dir, 0), mid + Vector2(-3.0 * dir, 5.0), mid + Vector2(-1.2 * dir, 0)])
+		b.draw_colored_polygon(Transform2D(0.0, Vector2(0, 1.2)) * pts, Color(0, 0, 0, 0.6))
+		b.draw_colored_polygon(pts, col))
+	b.mouse_entered.connect(b.queue_redraw)
+	b.mouse_exited.connect(b.queue_redraw)
 	return b
 
 
@@ -104,17 +131,20 @@ static func center(layer: CanvasLayer) -> void:
 	layer.offset = (layer.get_viewport().get_visible_rect().size - Vector2(640, 360)) / 2.0
 
 
-## 소리, FPS, 해상도, 전체화면. 메뉴와 일시정지에서 같이 쓴다
-static func settings(parent: Node, at: Vector2) -> void:
+## 소리, 음악, FPS, 화면. 메뉴와 일시정지에서 같이 쓴다. gap: 줄 사이
+static func settings(parent: Node, at: Vector2, gap := 22.0) -> void:
 	var all: Array[Callable] = []  # 하나를 바꾸면 다른 칸도 다시 읽는다
-	_setting(parent, at, all, func(): return "소리 %d%%" % int(round(Save.volume * 100)), func(d: int):
+	_setting(parent, at, all, func(): return "소리", func(d: int):
 		Save.volume = clampf(snappedf(Save.volume + d * 0.1, 0.1), 0.0, 1.0)
-		Sfx.apply_volume())
-	_setting(parent, at + Vector2(154, 0), all, func(): return "FPS %d" % Save.fps, func(d: int):
+		Sfx.apply_volume(), Callable(), func(): return Save.volume)
+	_setting(parent, at + Vector2(154, 0), all, func(): return "음악", func(d: int):
+		Save.music = clampf(snappedf(Save.music + d * 0.1, 0.1), 0.0, 1.0)
+		Sfx.apply_volume(), Callable(), func(): return Save.music)
+	_setting(parent, at + Vector2(0, gap), all, func(): return "FPS %d" % Save.fps, func(d: int):
 		Save.fps = Save.FPS[clampi(Save.FPS.find(Save.fps) + d, 0, Save.FPS.size() - 1)]
 		Save.apply_fps())
-	_setting(parent, at + Vector2(0, 24), all, func(): return Save.MODES[Save.mode], Save.step_mode)
-	_setting(parent, at + Vector2(154, 24), all, Save.screen_text, Save.step_screen, func(): return Save.mode == Save.WINDOW)
+	_setting(parent, at + Vector2(154, gap), all, func(): return Save.MODES[Save.mode], Save.step_mode)
+	_setting(parent, at + Vector2(77, gap * 2.0), all, Save.screen_text, Save.step_screen, func(): return Save.mode == Save.WINDOW)
 	var refresh := func():
 		for f in all:
 			f.call()
@@ -124,22 +154,41 @@ static func settings(parent: Node, at: Vector2) -> void:
 	parent.get_child(-1).tree_exiting.connect(func(): win.size_changed.disconnect(refresh))
 
 
-static func _setting(parent: Node, at: Vector2, all: Array[Callable], text: Callable, step: Callable, usable := Callable()) -> void:
+## bar가 있으면 0~1 값을 숫자와 막대로 보인다
+static func _setting(parent: Node, at: Vector2, all: Array[Callable], text: Callable, step: Callable, usable := Callable(), bar := Callable()) -> void:
 	var l := label(parent, Rect2(at.x + 22, at.y, 104, 20), "", TEXT, FONT, 12, HORIZONTAL_ALIGNMENT_CENTER)
+	var line: Control = null
+	if not bar.is_null():
+		line = Control.new()
+		l.size.x = 30
+		line.position = at + Vector2(54, 0)
+		line.size = Vector2(72, 20)
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		parent.add_child(line)
+		line.draw.connect(func():
+			var v: float = bar.call()
+			for i in 10:
+				var on: bool = i < roundi(v * 10.0)
+				line.draw_rect(Rect2(i * 4.4, 9.0 - i * 0.45, 3.2, 6.0 + i * 0.45), HOT.darkened(0.25 - i * 0.025) if on else Color("30343a"))
+			line.draw_string(SMALL, Vector2(48, 14), "%d%%" % roundi(v * 100.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, TEXT))
 	var press := func(d: int):
 		step.call(d)
 		Save.save_settings()
 		Sfx.play("click")
 		for f in all:
 			f.call()
-	var less := button(parent, Rect2(at.x, at.y, 20, 20), "<", press.bind(-1))
-	var more := button(parent, Rect2(at.x + 128, at.y, 20, 20), ">", press.bind(1))
+	var less := arrow(parent, Rect2(at.x, at.y, 20, 20), -1, press.bind(-1))
+	var more := arrow(parent, Rect2(at.x + 128, at.y, 20, 20), 1, press.bind(1))
 	all.append(func():
 		var ok: bool = usable.is_null() or usable.call()
 		l.text = text.call()
+		if line != null:
+			line.queue_redraw()
 		l.modulate.a = 1.0 if ok else 0.45
 		less.disabled = not ok
-		more.disabled = not ok)
+		more.disabled = not ok
+		less.queue_redraw()
+		more.queue_redraw())
 
 
 const CODEX_PAGE := 6
@@ -148,7 +197,7 @@ const CODEX_PAGE := 6
 ## 조합 도감. 만들어 본 조합만 보이고 나머지는 물음표다. 메뉴와 상점에서 같이 쓴다
 static func codex(parent: Node, back: Callable, page := 0) -> void:
 	var pages := ceili(Data.SYNERGIES.size() / float(CODEX_PAGE))
-	panel(parent, FULL, Color("12111e"), Color("12111e"))
+	panel(parent, FULL, Color("0f1114"), Color("0f1114"))
 	label(parent, Rect2(40, 24, 300, 24), "조합 도감  %d / %d" % [Save.codex.size(), Data.SYNERGIES.size()], TEXT, BOLD)
 	var y := 58
 	for id in Data.SYNERGIES.keys().slice(page * CODEX_PAGE, (page + 1) * CODEX_PAGE):
@@ -164,9 +213,9 @@ static func codex(parent: Node, back: Callable, page := 0) -> void:
 		Sfx.play("click")
 		clear(parent)
 		codex(parent, back, posmod(page + step, pages))
-	button(parent, Rect2(488, 24, 24, 22), "<", turn.bind(-1))
+	arrow(parent, Rect2(488, 24, 24, 22), -1, turn.bind(-1))
 	label(parent, Rect2(512, 24, 64, 22), "%d / %d" % [page + 1, pages], TEXT, BOLD, 12, HORIZONTAL_ALIGNMENT_CENTER)
-	button(parent, Rect2(576, 24, 24, 22), ">", turn.bind(1))
+	arrow(parent, Rect2(576, 24, 24, 22), 1, turn.bind(1))
 	button(parent, Rect2(240, 320, 160, 26), "돌아가기", back)
 
 

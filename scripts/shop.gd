@@ -47,7 +47,7 @@ func _try(ok: bool, gold := false) -> void:
 
 func refresh() -> void:
 	Ui.clear(root)
-	Ui.panel(root, Ui.FULL, Color("12111e"), Color("12111e"))
+	Ui.panel(root, Ui.FULL, Color("0f1114"), Color("0f1114"))
 	Ui.label(root, Rect2(10, 4, 220, 20), "%d일째 아침" % g.night, Ui.TEXT, Ui.BOLD)
 	var gold := "%dG" % Save.gold
 	var left := 630.0 - Ui.BOLD.get_string_size(gold, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
@@ -57,16 +57,16 @@ func refresh() -> void:
 	for i in TABS.size():
 		var on := tab == i
 		if on:
-			Ui.panel(root, Rect2(10 + i * 77, 26, 73, 18), Color("3d3a60"), Ui.GOLD)
-		Ui.button(root, Rect2(10 + i * 77, 26, 73, 18), TABS[i][0], _turn.bind(i, 0), Ui.GOLD if on else Ui.DIM)
+			Ui.panel(root, Rect2(10 + i * 77, 26, 73, 18), Color("3d434b"), Ui.HOT)
+		Ui.button(root, Rect2(10 + i * 77, 26, 73, 18), TABS[i][0], _turn.bind(i, 0), Ui.HOT if on else Ui.DIM)
 	var list: Array = TABS[tab][2]
 	var pages := ceili(list.size() / float(PER_PAGE))
 	for i in mini(PER_PAGE, list.size() - page * PER_PAGE):
 		_row(49 + i * 70, TABS[tab][1], list[page * PER_PAGE + i])
 	if pages > 1:
-		Ui.button(root, Rect2(196, 333, 24, 19), "<", _turn.bind(tab, posmod(page - 1, pages)))
+		Ui.arrow(root, Rect2(196, 333, 24, 19), -1, _turn.bind(tab, posmod(page - 1, pages)))
 		Ui.label(root, Rect2(220, 333, 70, 19), "%d / %d" % [page + 1, pages], Ui.TEXT, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_CENTER)
-		Ui.button(root, Rect2(290, 333, 24, 19), ">", _turn.bind(tab, posmod(page + 1, pages)))
+		Ui.arrow(root, Rect2(290, 333, 24, 19), 1, _turn.bind(tab, posmod(page + 1, pages)))
 
 	Ui.button(root, Rect2(10, 333, 130, 19), "조합 도감  %d / %d" % [Save.codex.size(), Data.SYNERGIES.size()], _codex)
 
@@ -109,7 +109,7 @@ func _survivor_tip(r: Rect2) -> void:
 	tip.position = Vector2(r.end.x - 60, r.position.y - 56)
 	tip.visible = false
 	root.add_child(tip)
-	Ui.panel(tip, Rect2(0, 0, 210, 54), Color("1b1a2b"), Ui.GOLD)
+	Ui.panel(tip, Rect2(0, 0, 210, 54), Color("1c1f24"), Ui.GOLD)
 	Ui.label(tip, Rect2(8, 5, 194, 14), "체력 %d / %d" % [Data.ALLY_HP, Data.ALLY_HP], Color("6fd08a"), Ui.SMALL, 10)
 	Ui.label(tip, Rect2(8, 20, 194, 14), "총기: " + _held("weapon"), Ui.TEXT, Ui.SMALL, 10)
 	Ui.label(tip, Rect2(8, 35, 194, 14), "근접 무기: " + _held("melee"), Ui.TEXT, Ui.SMALL, 10)
@@ -148,7 +148,7 @@ func _arm_window() -> void:
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	Ui.panel(root, Rect2(60, 34, 520, 292))
 	Ui.label(root, Rect2(76, 42, 200, 18), "생존자에게 무기 주기", Ui.TEXT, Ui.BOLD)
-	Ui.panel(root, Rect2(76, 66, 96, 104), Color("3a3954"), Color("4a4866"))
+	Ui.panel(root, Rect2(76, 66, 96, 104), Color("33383e"), Color("4a5058"))
 	var who := TextureRect.new()
 	who.texture = Art.cut("survivor", Hitbox.SETS.survivor.idle, Vector2(72, 72))
 	who.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -161,7 +161,7 @@ func _arm_window() -> void:
 		var kind: String = ["weapon", "melee"][i]
 		var id: String = [g.ally_gun, g.ally_melee][i]
 		var y := 194 + i * 64
-		Ui.panel(root, Rect2(76, y, 96, 60), Color("3a3954") if id != "" else Color("201f30"), Ui.GOLD if id != "" else Ui.LINE)
+		Ui.panel(root, Rect2(76, y, 96, 60), Color("33383e") if id != "" else Color("1b1d21"), Ui.GOLD if id != "" else Ui.LINE)
 		if id != "":
 			_icon(root, id, Vector2(92, y - 2))
 		Ui.label(root, Rect2(76, y + (45 if id != "" else 22), 96, 14), _held(kind) if id != "" else ["총기 없음", "근접 무기 없음"][i], Ui.TEXT if id != "" else Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
@@ -193,7 +193,7 @@ func _odds() -> void:
 	var c := Data.tier_chances(g.night)
 	for i in c.size():
 		Ui.label(root, Rect2(414 + i * 36, 26, 36, 16), "%d%%" % roundi(c[i]),
-			Data.TIER_COLORS[i] if c[i] > 0.0 else Color("3b3956"), Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_RIGHT)
+			Data.TIER_COLORS[i] if c[i] > 0.0 else Color("434850"), Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 func _row(y: int, kind: String, id: String) -> void:
@@ -202,17 +202,17 @@ func _row(y: int, kind: String, id: String) -> void:
 	id = g.current(kind, id)
 	var it := g.item(kind, id)
 	var star := it.has("evolved")
-	Ui.panel(root, Rect2(10, y, 304, 66), Color("26263c") if have else Ui.PANEL, Ui.GOLD if star else Color("8f8ba8") if have else Ui.LINE)
+	Ui.panel(root, Rect2(10, y, 304, 66), Color("272b30") if have else Ui.PANEL, Ui.GOLD if star else Color("858b95") if have else Ui.LINE)
 	var stats := Input.is_key_pressed(KEY_SHIFT) and kind in ["weapon", "melee"]
 	if stats:
 		_stats(Vector2(88, y + 3), g.weapon_stats(kind, id))
 	else:
 		var up := 6 if evo else 0  # 아래에 진화 칸이 들어갈 자리
-		Ui.label(root, Rect2(88, y + 9 - up, 170, 14), it.name, Ui.GOLD if star else Ui.TEXT if have else Color("b8b4c8"), Ui.BOLD)
+		Ui.label(root, Rect2(88, y + 9 - up, 170, 14), it.name, Ui.GOLD if star else Ui.TEXT if have else Color("b9bdc4"), Ui.BOLD)
 		if evo:
 			_evo(y + 46, kind, id)
 		Ui.label(root, Rect2(88, y + 26 - int(up * 1.5), 172, 30), it.desc, Ui.TEXT if have else Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_LEFT, true)
-	Ui.panel(root, Rect2(14, y + 4, 68, 58), Color("3a3954"), Color("4a4866"))
+	Ui.panel(root, Rect2(14, y + 4, 68, 58), Color("33383e"), Color("4a5058"))
 	_icon(root, id, Vector2(16, y + 5)).modulate = Color.WHITE if have else Color(0.72, 0.72, 0.8)
 	if stats:  # 글이 다섯 줄이라 이름은 그림 위에 적는다
 		Ui.label(root, Rect2(14, y + 47, 68, 14), it.name, Ui.GOLD if star else Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
@@ -220,19 +220,19 @@ func _row(y: int, kind: String, id: String) -> void:
 		for i in 2:
 			var on: bool = g.slots[i] == id
 			Ui.button(root, Rect2(266, y + 12 + i * 22, 42, 19), "%d번" % (i + 1),
-				func(): _try(g.set_slot(i, id)), Ui.GOLD if on else Ui.TEXT, true, true)
+				func(): _try(g.set_slot(i, id)), Ui.HOT if on else Ui.TEXT, true, true)
 	elif have and kind == "melee":
 		var on := g.melee_id == id
 		Ui.button(root, Rect2(266, y + 23, 42, 19), "장착 중" if on else "장착", func():
 			g.melee_id = id
 			if g.ally_melee == id:
 				g.ally_melee = ""
-			_try(true), Ui.GOLD if on else Ui.TEXT, not on, true)
+			_try(true), Ui.HOT if on else Ui.TEXT, not on, true)
 	elif have and kind == "pet":
 		var on := g.pet_id == id
 		Ui.button(root, Rect2(266, y + (12 if id == "survivor" else 23), 42, 19), "출전 중" if on else "출전", func():
 			g.call_pet(id)
-			_try(true), Ui.GOLD if on else Ui.TEXT, not on, true)
+			_try(true), Ui.HOT if on else Ui.TEXT, not on, true)
 		if id == "survivor":
 			Ui.button(root, Rect2(266, y + 34, 42, 19), "무기", _arm.bind(true), Ui.TEXT, on, true)
 			if on:
@@ -319,7 +319,7 @@ func _input(e: InputEvent) -> void:
 func _lock(at: Vector2) -> void:
 	for r in [Rect2(0, 4, 7, 5), Rect2(1, 0, 1, 4), Rect2(5, 0, 1, 4), Rect2(2, 0, 3, 1)]:
 		var c := ColorRect.new()
-		c.color = Color("8f8ba8")
+		c.color = Color("858b95")
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		c.position = at + r.position
 		c.size = r.size
@@ -365,8 +365,8 @@ func _card(i: int) -> void:
 	var r := Rect2(326 + (i % 2) * 154, 43 + (i / 2) * 75, 150, 71)
 	var o := g.offers[i]
 	if o.is_empty():
-		Ui.panel(root, r, Color("161524"), Color("24223a"))
-		Ui.label(root, r, "빈 자리", Color("4a4764"), Ui.FONT, 12, HORIZONTAL_ALIGNMENT_CENTER)
+		Ui.panel(root, r, Color("14161a"), Color("262a2f"))
+		Ui.label(root, r, "빈 자리", Color("4f545c"), Ui.FONT, 12, HORIZONTAL_ALIGNMENT_CENTER)
 		return
 	var id: String = o.id
 	if o.kind == "curse":
@@ -501,7 +501,7 @@ func _tip(r: Rect2, lines: Array, edge: Color) -> void:
 	for s in lines:
 		w = maxf(w, s.reduce(func(sum, it): return sum + _width(it[0]), 0.0))
 	var size := Vector2(w + 16, lines.size() * 14 + 8)
-	var tip := Ui.panel(root, Rect2(Vector2(clampf(r.position.x, 326, 630 - size.x), r.position.y - size.y - 3), size), Color("1b1a2b"), edge)
+	var tip := Ui.panel(root, Rect2(Vector2(clampf(r.position.x, 326, 630 - size.x), r.position.y - size.y - 3), size), Color("1c1f24"), edge)
 	tip.z_index = 5
 	tip.visible = false
 	for i in lines.size():

@@ -21,7 +21,6 @@ var radio_t := 0.0
 var radio_next: Array[String] = []
 const BANNER_TIME := 4.6
 const WAVE_TIME := 2.4
-const EMPTY := Color("55527a")
 const CHAPTER_TIME := 3.4
 const RADIO_TIME := 10.0
 const HIT_TIME := 0.16
@@ -168,14 +167,7 @@ func _paint() -> void:
 	for i in 5:
 		view.draw_rect(Rect2(i * 5 + 2, i * 5 + 2, 636 - i * 10, 356 - i * 10), Color(0.8, 0.05, 0.1, red * (1.0 - i * 0.2)), false, 5.0)
 
-	# 체력
-	view.draw_rect(Rect2(10, 10, 134, 14), Color("0d0c16"))
-	view.draw_rect(Rect2(12, 12, 130.0 * hp_lag, 10), Color("f0e0c0"))
-	view.draw_rect(Rect2(12, 12, 130.0 * p.hp / g.max_hp(), 10), Color("d8384a"))
-	view.draw_rect(Rect2(12, 12, 130.0 * p.hp / g.max_hp(), 3), Color("f06a70"))
-	_text(Vector2(150, 22), g.hp_text(), Ui.RED if low else Ui.TEXT, Ui.BOLD)
-	for i in g.guard:  # 보호막이 남은 수
-		view.draw_rect(Rect2(12 + i * 9, 25, 7, 3), Data.GUARD_COLORS[mini(g.guard, 4) - 1])
+	_health(p.hp / g.max_hp(), low)
 	_text(Vector2(10, 40), "%d$" % g.dollars, Ui.CASH, Ui.BOLD)
 	_text(Vector2(20 + Ui.BOLD.get_string_size("%d$" % g.dollars, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, 40), "%dG" % Save.gold, Ui.GOLD, Ui.BOLD)
 
@@ -188,66 +180,21 @@ func _paint() -> void:
 		_key_hint("Tab", "바로 시작 (%d)" % ceili(g.rest_t))
 		Ui.outlined(view, Vector2(320, 48), "다음 웨이브까지 %d" % ceili(g.rest_t) if g.wave > 0 else "첫 웨이브까지 %d" % ceili(g.rest_t), Ui.TEXT, Ui.BOLD, 12)
 	if g.boss:
-		view.draw_rect(Rect2(200, 28, 240, 8), Color("0d0c16"))
-		view.draw_rect(Rect2(201, 29, 238.0 * maxf(0, g.boss.hp) / g.boss.max_hp, 6), Color("b050d0"))
-		Ui.outlined(view, Vector2(320, 24), Data.FINAL_NAMES[g.boss.stage - 1] if g.boss.type == "final" else Data.BOSS_NAMES.get(g.night, ""), Color("e0b0f0"), Ui.BOLD, 12)
+		var bar := Rect2(200, 29, 240, 7)
+		var edge := _lean(bar.grow_individual(2.6, 1.5, 2.6, 1.5), 0, 1)
+		view.draw_colored_polygon(edge, Color("17191d"))
+		Plate.outline(view.get_canvas_item(), edge, Color("666d77"), 0.8)
+		if g.boss.hp > 0.0:
+			Plate.fill(view.get_canvas_item(), _lean(bar, 0, g.boss.hp / g.boss.max_hp), bar, Color("c0303c"), Color("5e0c1a"))
+		Ui.outlined(view, Vector2(320, 24), Data.FINAL_NAMES[g.boss.stage - 1] if g.boss.type == "final" else Data.BOSS_NAMES.get(g.night, ""), Color("f0c8c4"), Ui.BOLD, 12)
 
 	if g.boss and g.boss.type == "final":
 		for i in [1, 2]:
-			view.draw_rect(Rect2(200 + i * 80, 28, 1, 8), Color("e0b0f0"))
+			view.draw_rect(Rect2(200 + i * 80, 28.5, 1, 8), Color("f0c8c4"))
 	if g.streak >= Data.STREAK_STEP:
 		_text(Vector2(630, 70), "연속 처치 %d  달러 +%d%%" % [g.streak, roundi(g.streak_bonus() * 100)], Ui.CASH, Ui.FONT, 12, true)
 
-	# 무기
-	var held_name: String = g.melee().name if p.melee_out else Data.WEAPONS[p.weapon].name
-	_text(Vector2(12, 334), held_name, Ui.TEXT, Ui.BOLD)
-	var ammo := "장전 중" if p.reload_t > 0.0 else "%d / %d" % [p.ammo[p.weapon], g.mag_size(p.weapon)]
-	if Data.WEAPONS[p.weapon].has("heat"):
-		ammo = "과열!" if p.overheated else "열기 %d%%" % roundi(p.heat * 100)
-	if p.melee_out:
-		ammo = ""
-	_text(Vector2(84, 334), ammo, Ui.GOLD if p.reload_t > 0.0 else (Ui.RED if p.overheated and Data.WEAPONS[p.weapon].has("heat") else Ui.TEXT))
-	for i in 2:
-		var id: String = g.slots[i]
-		var r := Rect2(12 + i * 87, 340, 84, 14)
-		var on := id == p.weapon and not p.melee_out
-		if id == "":
-			_slot(r, str(i + 1), "비었음", false, EMPTY)
-			continue
-		var hot: bool = Data.WEAPONS[id].has("heat")
-		_slot(r, str(i + 1), Data.WEAPONS[id].name, on, Ui.TEXT, 0.0, "%d%%" % roundi(p.heat * 100) if hot else str(p.ammo[id]), Ui.RED if int(p.ammo[id]) == 0 or hot and p.overheated else Ui.TEXT)
-	var none := g.melee_id == ""
-	_slot(Rect2(186, 340, 62, 14), "3", "비었음" if none else g.melee().name, p.melee_out, EMPTY if none else Ui.TEXT)
-	for i in 2:
-		var r := Rect2(252 + i * 86, 340, 83, 14)
-		var key := "Q" if i == 0 else "E"
-		if i < g.actives.size():
-			var a := g.actives[i]
-			var name: String = Data.ACTIVES[a.id].name
-			var spent: bool = a.id == "aid" and g.aid_left(a) <= 0
-			_slot(r, key, name, g.active_on(a.id) or g.aiming == i, Ui.TEXT if a.cd <= 0.0 and not spent else Ui.DIM, 0.0 if spent else 1.0 - a.cd / g.active_cd(a.id), str(g.aid_left(a)) if a.id == "aid" else "")
-		else:
-			_slot(r, key, "비었음", false, EMPTY)
-	if g.gear.has("roll"):
-		_slot(Rect2(424, 340, 70, 14), "Ctrl", "구르기", false, Ui.TEXT if p.dash_cd <= 0.0 else Ui.DIM, 1.0 - p.dash_cd / Data.PLAYER.dash_cd)
-	if g.pet != null:
-		var it: Dictionary = Data.PETS[g.pet.id]
-		var text: String = it.name
-		var fill := 1.0
-		if g.pet.id == "survivor":
-			text = "생존자 쓰러짐" if not g.pet.up() else "생존자 %d%%" % ceili(g.pet.hp / Data.ALLY_HP * 100.0)
-			fill = g.pet.hp / Data.ALLY_HP
-		elif g.pet.id == "boar":
-			fill = 1.0 - g.pet.cd / Data.BOAR_CD
-		_slot(Rect2(497 if g.gear.has("roll") else 424, 340, 80, 14), "", text, false, Ui.TEXT if fill > 0.0 else Ui.RED, fill)
-	var right := 630.0
-	for i in range(Data.PLACE_ORDER.size() - 1, -1, -1):  # 아직 안 놓은 설치물
-		var id: String = Data.PLACE_ORDER[i]
-		var n := int(g.kit.get(id, 0))
-		if n > 0:
-			var width := Ui.SMALL.get_string_size(Data.GEAR[id].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 36.0
-			right -= width
-			_slot(Rect2(right, 322, width - 3.0, 14), str(i + 4), Data.GEAR[id].name, g.placing == id, Ui.TEXT, 0.0, str(n))
+	_belt()
 	if g.marked != null:
 		_mark(g.marked)
 
@@ -384,22 +331,152 @@ func _eyes() -> void:
 		view.draw_rect(Rect2(roundf(e.x) - 6 + i * 8, roundf(e.y), 4, 3), Color("ff4040"))
 
 
-## 아래쪽 칸 하나. 단축키는 왼쪽에 작고 흐리게, 이름은 그 옆에, 남은 수는 오른쪽 끝에 적는다
-func _slot(r: Rect2, key: String, text: String, on: bool, col: Color, fill := 0.0, count := "", count_col := Ui.TEXT) -> void:
-	view.draw_rect(r, Color("3d3a60") if on else Color("1b1a2b"))
-	if fill > 0.0:
-		view.draw_rect(Rect2(r.position, Vector2(r.size.x * fill, r.size.y)), Color("3a5a7a") if fill >= 1.0 else Color("28324a"))
-	view.draw_rect(r.grow(-0.5), Ui.GOLD if on else Ui.LINE, false, 1.0)
-	var x := 5.0
+## 비스듬히 잘린 막대의 0~1 구간
+func _lean(r: Rect2, from: float, to: float) -> PackedVector2Array:
+	var s := r.size.y * 0.5
+	var x0 := r.position.x + (r.size.x - s) * from
+	var x1 := r.position.x + (r.size.x - s) * to
+	return PackedVector2Array([Vector2(x0 + s, r.position.y), Vector2(x1 + s, r.position.y), Vector2(x1, r.end.y), Vector2(x0, r.end.y)])
+
+
+## 체력: 양끝이 비스듬한 쇠틀. 잃은 만큼은 밝게 남았다가 줄어든다. 최대 체력이 늘면 틀도 조금 길어진다
+func _health(k: float, low: bool) -> void:
+	var to := view.get_canvas_item()
+	var r := Rect2(12, 11, 126.0 * clampf(g.max_hp() / float(Data.PLAYER.hp), 0.85, 1.2), 11)
+	var frame := _lean(r.grow_individual(3.2, 2, 3.2, 2), 0.0, 1.0)
+	Plate.fill(to, frame, r, Color("3a3f46"), Color("1a1c20"))
+	Plate.outline(to, frame, Color(0.02, 0.02, 0.03, 0.9), 2.0)
+	Plate.outline(to, frame, Color("666d77"), 0.8)
+	Plate.fill(to, _lean(r, 0, 1), r, Color("120b0e"), Color("1d1114"))
+	if hp_lag > k:
+		view.draw_colored_polygon(_lean(r, maxf(0.0, k), hp_lag), Color("ffe2b0"))
+	if k > 0.004:
+		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.0075) if low else 0.0
+		var glow := Color("ff7a6a") * beat * 0.35
+		Plate.fill(to, _lean(r, 0, k), r, Color("e8505a") + glow, Color("8e1626") + glow)
+		var top := _lean(Rect2(r.position + Vector2(r.size.y * 0.36, 1), Vector2(r.size.x - r.size.y * 0.36, 2)), 0, k)
+		view.draw_colored_polygon(top, Color(1, 0.75, 0.72, 0.45))
+	for i in range(1, 10):
+		var at := _lean(r, 0.0, i / 10.0)
+		view.draw_line(at[1].lerp(at[2], 0.45 if i != 5 else 0.0), at[2], Color(0, 0, 0, 0.5), 0.7)
+	for v: Vector4 in [Vector4(20, 0.4, 28, -0.6), Vector4(61, 11.5, 70, 10.4), Vector4(102, 0.5, 107, 2.0), Vector4(88, 11.6, 92, 9.8)]:  # 긁힌 자국
+		view.draw_line(r.position + Vector2(v.x, v.y), r.position + Vector2(v.z, v.w), Color(0.85, 0.88, 0.94, 0.3), 0.6)
+	_text(Vector2(r.end.x + 9, 22), g.hp_text(), Ui.RED if low else Ui.TEXT, Ui.BOLD)
+	for i in g.guard:  # 보호막이 남은 수
+		view.draw_colored_polygon(_lean(Rect2(9.5 + i * 11, 26, 10, 3), 0, 1), Data.GUARD_COLORS[mini(g.guard, 4) - 1])
+
+
+const BELT := 332.0  ## 아래 칸들의 윗변
+const TALL := 24.0
+
+
+## 아래쪽 줄: 총 둘, 근접, 액티브 둘, 구르기, 동료, 오른쪽 끝에 설치물 셋
+func _belt() -> void:
+	var p := g.player
+	for i in 2:
+		var id: String = g.slots[i]
+		var r := Rect2(12 + i * 87, BELT, 85, TALL)
+		if id == "":
+			_hole(r, str(i + 1))
+			continue
+		var on := id == p.weapon and not p.melee_out
+		var hot: bool = Data.WEAPONS[id].has("heat")
+		var n := int(p.ammo[id])
+		var full := g.mag_size(id)
+		var col := Ui.RED if (hot and p.overheated or n == 0) else Ui.HOT if n <= full * 0.25 and full > 4 else Ui.TEXT
+		var load := on and p.reload_t > 0.0
+		_slot(r, str(i + 1), Data.WEAPONS[id].name, on, Ui.TEXT, 1.0 - p.reload_t / p.reload_total if load else p.heat if hot and on else 0.0,
+			"%d%%" % roundi(p.heat * 100) if hot else str(n), col, id, Color("7a4a1c") if load else Color("7a2620"))
+	if g.melee_id == "":
+		_hole(Rect2(186, BELT, 64, TALL), "3")
+	else:
+		_slot(Rect2(186, BELT, 64, TALL), "3", g.melee().name, p.melee_out, Ui.TEXT, 0.0, "", Ui.TEXT, g.melee_id)
+	for i in 2:
+		var r := Rect2(254 + i * 79, BELT, 77, TALL)
+		var key := "Q" if i == 0 else "E"
+		if i >= g.actives.size():
+			_hole(r, key)
+			continue
+		var a := g.actives[i]
+		var spent: bool = a.id == "aid" and g.aid_left(a) <= 0
+		var count := str(g.aid_left(a)) if a.id == "aid" else str(ceili(a.cd)) if a.cd > 0.0 else ""
+		_slot(r, key, Data.ACTIVES[a.id].name, g.active_on(a.id) or g.aiming == i, Ui.TEXT if a.cd <= 0.0 and not spent else Ui.DIM, 0.0 if spent else 1.0 - a.cd / g.active_cd(a.id), count)
+	var x := 414.0
+	if g.gear.has("roll"):
+		_slot(Rect2(x, BELT, 40, TALL), "Ctrl", "", false, Ui.TEXT, 1.0 - p.dash_cd / Data.PLAYER.dash_cd, "", Ui.TEXT, "roll")
+		x += 42.0
+	if g.pet != null:
+		var fill := 1.0
+		var count := ""
+		if g.pet.id == "survivor":
+			fill = g.pet.hp / Data.ALLY_HP
+			count = "%d%%" % ceili(fill * 100.0) if g.pet.up() else "쓰러짐"
+		elif g.pet.id == "boar":
+			fill = 1.0 - g.pet.cd / Data.BOAR_CD
+		_slot(Rect2(x, BELT, 60, TALL), "", Data.PETS[g.pet.id].name if count == "" or count.length() < 3 else "", false, Ui.TEXT if fill > 0.0 else Ui.RED, fill, count, Ui.TEXT if fill > 0.3 else Ui.RED, g.pet.id)
+	for i in Data.PLACE_ORDER.size():
+		var id: String = Data.PLACE_ORDER[i]
+		var r := Rect2(520 + i * 37, BELT, 35, TALL)
+		var n := int(g.kit.get(id, 0))
+		if n > 0:
+			_slot(r, str(i + 4), "", g.placing == id, Ui.TEXT, 0.0, str(n), Ui.TEXT, id)
+		else:
+			_hole(r, str(i + 4))
+
+
+## 빈 칸은 흐린 윤곽과 단축키만 보인다
+func _hole(r: Rect2, key: String) -> void:
+	var to := view.get_canvas_item()
+	var pts := Plate.shape(r, Plate.cut(r))
+	Plate.fill(to, pts, r, Color(0.09, 0.1, 0.115, 0.55), Color(0.05, 0.055, 0.065, 0.55))
+	Plate.outline(to, pts, Color(0.42, 0.45, 0.5, 0.4), 0.8)
+	view.draw_string(Ui.TINY, Vector2(r.position.x + 5.5, r.end.y - 4.0), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.6, 0.63, 0.68, 0.55))
+
+
+## 아래쪽 칸 하나: 위에는 그림, 아래에는 단축키와 이름, 오른쪽 끝에 남은 수. 글자는 모두 한 밑선에 맞춘다
+func _slot(r: Rect2, key: String, text: String, on: bool, col: Color, fill := 0.0, count := "", count_col := Ui.TEXT, art := "", fill_col := Color("2f4a5e")) -> void:
+	var to := view.get_canvas_item()
+	if on:
+		r.position.y -= 2.0
+	var line := r.end.y - 4.0
+	Plate.paint(to, r, Color("4a4238") if on else Color("282c32"), Ui.HOT if on else Color("5a616b"))
+	if fill > 0.0 and fill < 1.0:  # 차오르는 막대는 바닥에 얇게 깔린다
+		var in_ := r.grow(-2.5)
+		view.draw_rect(Rect2(in_.position.x + 3.0, in_.position.y, (in_.size.x - 6.0) * fill, in_.size.y), Color(fill_col, 0.75))
+	var x := r.position.x + 5.5
 	if key != "":
-		view.draw_string(Ui.TINY, r.position + Vector2(3, 7), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("a8a4c4") if on else Color("716d8c"))
-		x = Ui.TINY.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x + 6.0
-	var room := r.size.x - x - 4.0
+		view.draw_string(Ui.TINY, Vector2(x, line), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("ffd9a8") if on else Color("8f959f"))
+		x += Ui.TINY.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x + 2.5
+	var room := r.end.x - 6.0 - x
 	if count != "":
-		var w := Ui.SMALL.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-		view.draw_string(Ui.SMALL, r.position + Vector2(r.size.x - w - 4.0, 11), count, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, count_col)
+		var big := count.length() < 3 and count_col != Ui.DIM
+		var font: Font = Ui.BOLD if big else Ui.SMALL
+		var size := 12 if big else 10
+		var w := font.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		view.draw_string(font, Vector2(r.end.x - w - 6.0, line), count, HORIZONTAL_ALIGNMENT_LEFT, -1, size, count_col)
 		room -= w + 2.0
-	view.draw_string(Ui.SMALL, r.position + Vector2(x, 11), text, HORIZONTAL_ALIGNMENT_LEFT, room, 10, col)
+	if art != "":
+		_art(art, Rect2(r.position + Vector2(5, 2), Vector2(r.size.x - 10, 11)), 1.0 if on else 0.8)
+		view.draw_string(Ui.SMALL, Vector2(x, line), text, HORIZONTAL_ALIGNMENT_LEFT, room, 10, col)
+	else:
+		view.draw_string(Ui.SMALL, Vector2(x, line), text, HORIZONTAL_ALIGNMENT_LEFT, room, 10, col)
+
+
+## 물건 그림을 칸 안에 꽉 차게 그린다. 무기는 손에 든 것과 같은 누운 그림을 쓴다
+func _art(id: String, r: Rect2, bright: float) -> void:
+	var sheet := "items"
+	var k: int = Hitbox.ITEMS.find(id) * 6
+	if k < 0:
+		sheet = "icons"
+		k = Hitbox.ICONS.find(id) * 6
+	if k < 0:
+		return
+	var s := Art.info(sheet)
+	var q: PackedInt32Array = s.cells
+	var size := Vector2(q[k + 2], q[k + 3])
+	var zoom := minf(minf(r.size.x / size.x, r.size.y / size.y), 1.0)
+	var at := r.position + (r.size - size * zoom) / 2.0
+	view.draw_texture_rect_region(s.tex, Rect2(at, size * zoom), Rect2(q[k], q[k + 1], size.x, size.y), Color(bright, bright, bright))
 
 
 ## 부엉이의 표시. 안개와 정전 위에 그리고, 화면 밖이면 가장자리에 붙는다

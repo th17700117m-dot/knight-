@@ -104,66 +104,49 @@ class Forge:
             t = np.clip((k - top) / np.maximum(1, bot - top), 0, 1)
         else:
             t = t[win]
-        g = mat.gloss
+        # 둥근 명암 없이 딱 끊어지는 세 단계와 위쪽 밝은 줄 하나로만 칠한다
         if shade in ("cyl", "given"):
-            level = 2.5 + 1.0 * np.cos((t - 0.24) * 3.4) - 1.5 * t + g * 1.25 * np.exp(-((t - 0.2) / 0.085) ** 2) + 0.55 * np.exp(-((t - 0.95) / 0.05) ** 2)
+            level = np.where(t < 0.62, 3.0, 1.0)
+            level = np.where((t > 0.1) & (t < 0.26) if shade == "cyl" else (t > 0.12) & (t < 0.3), 4.0 + (mat.gloss > 1.2), level)
         else:
-            level = 2.95 - 1.15 * t
-        level = level + lift
-        # 모서리: 위와 왼쪽은 빛을 받고 아래와 오른쪽은 어둡다
+            level = np.where(t < 0.78, 3.0, 2.0)
+
         def moved(dy, dx):
             out = np.zeros_like(m)
             out[max(0, dy):m.shape[0] + min(0, dy), max(0, dx):m.shape[1] + min(0, dx)] = m[max(0, -dy):m.shape[0] + min(0, -dy), max(0, -dx):m.shape[1] + min(0, -dx)]
             return out
-        edge = 4
-        lit = m & ~moved(edge, 1)
-        dim = m & ~moved(-edge, -1)
-        level = level + (1.0 if shade == "flat" else 0.45) * lit - 0.95 * dim
+        lit = m & ~moved(5, 0)
+        dim = m & ~moved(-5, 0)
+        if shade == "flat":
+            level = np.where(lit, 4.0, level)
+        level = np.where(dim, 0.0, level) + np.round(lift)
         n = self.seed
         self.seed += 1
         a, b = (uu, vv) if along is None else (along[win], vv)
         col2 = None
         if mat.kind == "metal":
-            level = level + (noise(np.floor(uu / 7), np.floor(vv * 5), n) - 0.5) * 0.35 + (blotch(uu, vv, 3.5, n) - 0.5) * 0.45
-            worn = lit & (blotch(uu, vv, 1.6, n + 3) > 0.62)
-            level = level + worn * 1.3 * wear
-        elif mat.kind == "wood":
-            wave = np.sin((vv * 4.2 + blotch(uu, vv, 7, n) * 7 + uu * 0.05) * 2.3)
-            level = level + wave * 0.45 + (noise(np.floor(uu / 2.2), np.floor(vv * 6), n) - 0.5) * 0.6
-            level = level - 1.4 * (blotch(uu / 5, vv * 2.5, 1.0, n + 4) > 0.8)
+            level = level + (lit & (blotch(uu, vv, 1.6, n + 3) > 0.66)) * (wear > 0)
+        elif mat.kind == "wood":  # 나뭇결 몇 줄
+            level = level - (np.sin((vv * 3.0 + blotch(uu, vv, 9, n) * 5) * 2.0) > 0.82)
         elif mat.kind == "grip":
-            level = level + 0.75 * (((np.floor(uu * 1.7 + vv * 1.7) + np.floor(uu * 1.7 - vv * 1.7)) % 2) - 0.5)
-        elif mat.kind == "poly":
-            level = level + (noise(np.floor(uu * 4), np.floor(vv * 4), n) - 0.5) * 0.5
-        elif mat.kind == "paint":
-            level = level + (blotch(uu, vv, 4, n) - 0.5) * 0.6
-            chip = lit & (blotch(uu, vv, 1.3, n + 3) > 0.6)
-            level = np.where(chip, 4.6, level) if wear > 0 else level
-            level = level - 1.2 * wear * (blotch(uu, vv * 1.6, 1.7, n + 5) > 0.83)
-        elif mat.kind == "cloth":
-            level = level + 0.35 * ((np.floor(uu * 2.5) + np.floor(vv * 2.5)) % 2 - 0.5) + (blotch(uu, vv, 5, n) - 0.5) * 0.9
+            level = level + ((np.floor(uu * 1.1 + vv * 1.1) + np.floor(uu * 1.1 - vv * 1.1)) % 2)
+        elif mat.kind == "paint" and wear > 0:
+            level = np.where(lit & (blotch(uu, vv, 1.3, n + 3) > 0.6), 5.0, level)
+            level = level - (blotch(uu, vv * 1.6, 1.9, n + 5) > 0.84)
         elif mat.kind == "camo":
             col2 = blotch(uu, vv, 3.2, n) > 0.54
-            level = level + 0.3 * ((np.floor(uu * 2.5) + np.floor(vv * 2.5)) % 2 - 0.5)
         elif mat.kind == "glass":
-            level = level + 0.9 + 0.8 * np.sin(uu * 1.1 + vv * 1.9 + blotch(uu, vv, 3, n) * 5) * 0.5
+            level = level + 1 + (np.sin(uu * 1.1 + vv * 1.9) > 0.5)
         col = self._ramp(mat.ramp, level)
         if col2 is not None:
             col = np.where(col2[..., None], self._ramp(mat.second, level), col)
         px, al = self.px[win], self.a[win]
-        if shadow:  # 겹치는 자리에 드리운 그림자
-            soft = Image.fromarray((np.roll(np.roll(m, 5, 0), 3, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3))
-            dark = np.asarray(soft) / 255.0 * shadow * al * ~m
-            px *= (1 - dark)[..., None]
         px[m] = col[m]
         al |= m
 
     @staticmethod
     def _ramp(r, level):
-        level = np.clip(level, 0, len(r) - 1.001)
-        i = np.floor(level).astype(int)
-        f = (level - i)[..., None]
-        return r[i] * (1 - f) + r[i + 1] * f
+        return r[np.clip(np.round(level), 0, len(r) - 1).astype(int)]
 
     def flat(self, m, col, k=1.0, add=False):
         """이미 그린 자리 위에만 덧칠한다"""
@@ -254,20 +237,42 @@ class Forge:
         return Image.fromarray(np.dstack([np.clip(self.px, 0, 255).astype(np.uint8), self.a.astype(np.uint8) * 255]), "RGBA")
 
 
-def shrink(im, size, colors=40, outline=1):
-    """상자 평균으로 줄이고, 색 수를 줄여 도트로 만든다"""
+def palette(im, n=44):
+    """큰 그림에 칠한 색 가운데 많이 쓴 것들"""
+    a = np.asarray(im)
+    px = a[a[..., 3] > 128][:, :3].astype(np.uint32)
+    cols, count = np.unique((px[:, 0] << 16) | (px[:, 1] << 8) | px[:, 2], return_counts=True)
+    cols = cols[np.argsort(-count)][:600]
+    out = []
+    for c in np.stack([cols >> 16 & 255, cols >> 8 & 255, cols & 255], 1).astype(np.int32):
+        if all(((c - o) ** 2).sum() > 260 for o in out):  # 거의 같은 색은 하나로 친다
+            out.append(c)
+            if len(out) == n:
+                break
+    return np.array(out)
+
+
+def snap(c, solid, pal):
+    """섞여 흐려진 도트를 원래 칠한 색 가운데 가장 가까운 것으로 되돌린다"""
+    out = c.copy()
+    px = c[solid].astype(np.int32)
+    if len(px):
+        d = px[:, None] - pal[None]
+        light = d.sum(2) / 3.0
+        out[solid] = pal[(light ** 2 + 5.0 * ((d - light[..., None]) ** 2).sum(2)).argmin(1)].astype(np.uint8)  # 밝기보다 색감이 맞는 것을 고른다
+    return out
+
+
+def shrink(im, size, colors=40, outline=1, pal=None):
+    """줄여서 도트로 만든다. 색은 큰 그림에 칠한 것만 쓴다"""
     a = np.asarray(im, float)
     al = a[..., 3:4] / 255.0
     pre = np.dstack([a[..., :3] * al, a[..., 3:4]]).astype(np.float32)
     small = np.dstack([np.asarray(Image.fromarray(pre[..., i]).resize(size, Image.BOX)) for i in range(4)])
     solid = small[..., 3] > 105
     c = small[..., :3] / np.maximum(1e-3, small[..., 3:4] / 255.0)
-    # 줄이면서 흐려진 명암을 살린다
-    c = np.clip((c - 74) * 1.14 + 78, 0, 255).astype(np.uint8)
+    c = snap(np.clip(c, 0, 255).astype(np.uint8), solid, pal if pal is not None else palette(im))
     c[~solid] = 0
-    if colors:
-        pal = Image.fromarray(c).quantize(colors, method=Image.MEDIANCUT, dither=0)
-        c = np.asarray(pal.convert("RGB")).copy()
     alpha = solid.copy()
     for _ in range(outline):
         p = np.pad(alpha, 1)
@@ -284,8 +289,9 @@ def spun(f, mid, steps=72, cell=80):
     big = Image.new("RGBA", (cell * S, cell * S))
     big.paste(im, (round((cell / 2 - mid + f.u0) * S), round((cell / 2 + f.v0) * S)))
     # 정사각형 안쪽만 돌리면 잘리지 않는다
+    pal = palette(im)
     pre = big.resize((cell * 4, cell * 4), Image.BOX)
-    return [shrink(pre.rotate(-i * 360.0 / steps, Image.BICUBIC), (cell, cell), 0) for i in range(steps)]
+    return [shrink(pre.rotate(-i * 360.0 / steps, Image.BICUBIC), (cell, cell), 0, pal=pal) for i in range(steps)]
 
 
 def framed(f, tilt=0.0, size=(64, 56), k=2, fit=0.94):

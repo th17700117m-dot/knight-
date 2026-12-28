@@ -117,8 +117,8 @@ def gorilla_poses():
         out.append(dict(stand, sh=(1 + 0.8 * math.sin(q * 2), -93 + 1.2 * abs(math.cos(q))), jaw=0.9 + 0.25 * math.sin(q * 2), tilt=-0.28,
                         hn=(16 + 20 * a, -74 - 10 * a), hf=(18 + 20 * b, -76 - 10 * b), near_in=1))
     low = dict(hip=(-16, -33), sh=(16, -62), head=(18, 4), tilt=0.25, jaw=0.3, hn=(41, -17), hf=(45, -16), fn=(-22, -4), ff=(6, -4))
-    up = dict(hip=(-9, -39), sh=(-1, -92), head=(11, -10), tilt=-0.25, jaw=1.0, hn=(4, -146), hf=(16, -148), fn=(-19, -4), ff=(9, -4))
-    back = lerp(up, dict(up, sh=(-9, -90), hn=(-16, -143), hf=(-4, -147)), 1.0)
+    up = dict(hip=(-9, -39), sh=(-1, -92), head=(11, -10), tilt=-0.25, jaw=1.0, hn=(-26, -138), hf=(33, -140), fn=(-19, -4), ff=(9, -4))
+    back = lerp(up, dict(up, sh=(-9, -90), hn=(-38, -134), hf=(17, -142)), 1.0)
     out += through([low, low, lerp(low, up, 0.55), up, back], 14)
     fling = dict(hip=(-6, -36), sh=(14, -84), head=(16, -4), tilt=0.15, jaw=1.1, hn=(60, -104), hf=(64, -108), fn=(-21, -4), ff=(16, -4))
     down = dict(hip=(-14, -36), sh=(21, -68), head=(20, 4), tilt=0.2, jaw=0.5, hn=(52, -30), hf=(55, -36), fn=(-22, -4), ff=(10, -4))
@@ -134,164 +134,6 @@ def gorilla_poses():
     out.append(dict(hip=(-23, -30), sh=(22, -40), head=(24, 6), tilt=0.5, jaw=0.9, hn=(50, -14), hf=(56, -10), fn=(-40, -2), ff=(-46, 6), lie=True))
     assert len(out) == G_CELLS, len(out)
     return out
-
-
-def gorilla_cell(pose):
-    c = Canvas(230, 180, 105, 174)
-    coat = Mat("#403e4a", fur(0.27, 0.07), spread=0.62, seed=11)
-    far = Mat("#302e3a", fur(0.16, 0.05), spread=0.55, seed=23)
-    silver = Mat("#73757f", fur(0.2, 0.08), spread=0.5, seed=31)
-    skin, dark = Mat("#5d5250", spread=0.7, seed=3), Mat("#403a3e", spread=0.7, seed=5)
-    raw = Mat(RAW, muscle, spread=0.75, seed=4)
-    steel, rust = Mat("#7d828c", spread=0.9), Mat("#7a5238", spread=0.8)
-    hip, sh = pose["hip"], pose["sh"]
-    if pose.get("lie"):
-        c.turned = (1.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    a = math.atan2(sh[1] - hip[1], sh[0] - hip[0])
-    ax, ay = math.cos(a), math.sin(a)        # 엉덩이에서 어깨로
-    nx, ny = ay, -ax                          # 등 쪽
-
-    def on(k, off):
-        return (hip[0] + (sh[0] - hip[0]) * k + nx * off, hip[1] + (sh[1] - hip[1]) * k + ny * off)
-
-    def leg(foot, m, s):
-        at = (hip[0] + 3 * s, hip[1] + 4)
-        knee, foot = joint(at, foot, *LEG, -1)
-        c.limb(at, knee, 13.5, 9.5, m)
-        c.limb(knee, foot, 9.0, 5.6, m)
-        for k in range(3):  # 발가락
-            c.limb((foot[0] + 7, foot[1] + 0.6 + k * 0.4), (foot[0] + 14 - k * 2.6, foot[1] + 2.0), 2.1, 1.5, dark if s < 0 else skin)
-        c.limb((foot[0] - 4, foot[1] + 0.4), (foot[0] + 8, foot[1] + 0.6), 3.6, 3.0, dark if s < 0 else skin)
-        tufts(c, knee, foot, 7.0, m, 4, 40, (-1, 0), 4.0)
-        return knee
-
-    def fist(w, e, m, r):
-        b = math.atan2(w[1] - e[1], w[0] - e[0])
-        if w[1] > -20:  # 땅을 짚으면 손마디가 아래로 선다
-            b += (math.pi / 2 - b) * 0.75
-        px, py = w[0] + math.cos(b) * r * 0.5, w[1] + math.sin(b) * r * 0.5
-        c.limb(w, (px, py), r * 0.95, r, m)
-        for k in range(4):  # 옆에서 본 주먹: 겹친 손마디
-            q = (k - 1.5) / 1.5
-            kx, ky = px + math.cos(b) * r * 0.62 - math.sin(b) * q * r * 0.62, py + math.sin(b) * r * 0.62 + math.cos(b) * q * r * 0.62
-            c.limb((kx, ky), (kx + math.cos(b) * r * 0.3, ky + math.sin(b) * r * 0.3), r * 0.34, r * 0.28, m)
-
-    def arm(hand, m, side, near):
-        at = on(0.96, -3 if near else 1)
-        at = (at[0] + (0 if near else 5), at[1] + (3 if near else 0))
-        turn = 1 if hand[1] > at[1] - 20 else -1
-        if pose.get("near_in"):
-            turn = 1
-        elbow, w = joint(at, (hand[0], hand[1]), *ARM, turn)
-        g = 1.0 if near else 0.8
-        if near:  # 비정상으로 부푼 팔: 가죽이 터져 근육이 드러났다
-            c.limb(at, elbow, 15.5, 12.0, m)
-            tufts(c, at, elbow, 12.0, m, 5, 60, (-0.8, 0.2), 5.0)
-            mid = (elbow[0] * 0.7 + w[0] * 0.3, elbow[1] * 0.7 + w[1] * 0.3)
-            c.limb(elbow, w, 13.5, 9.0, raw)
-            c.limb(elbow, mid, 14.2, 14.6, raw)
-            for q, r in ((0.12, 5.2), (0.34, 6.4), (0.6, 4.4)):  # 혹
-                bx, by = elbow[0] + (w[0] - elbow[0]) * q, elbow[1] + (w[1] - elbow[1]) * q
-                lx, ly = -(w[1] - elbow[1]) / 31, (w[0] - elbow[0]) / 31
-                c.limb((bx - lx * 9, by - ly * 9), (bx - lx * 11, by - ly * 11), r, r * 0.8, Mat("#a5605a", muscle, seed=8))
-                c.dot(bx - lx * 12 - 1, by - ly * 12 - 1, "#e8c070", 1.6, 1.4)
-            for q in (0.0, 0.16):  # 팔꿈치를 뚫고 나온 뼈
-                bx, by = elbow[0] + (at[0] - elbow[0]) * q, elbow[1] + (at[1] - elbow[1]) * q
-                c.limb((bx - 8, by - 1), (bx - 19 + q * 20, by - 7), 2.6, 0.4, Mat(BONE))
-            fist(w, elbow, skin, 9.6)
-        else:
-            c.limb(at, elbow, 12.5 , 10.0, m)
-            c.limb(elbow, w, 10.5, 7.0, m)
-            tufts(c, elbow, w, 9.0, m, 5, 70, (-1, 0), 4.0)
-            fist(w, elbow, dark, 7.6)
-            k = 0.86  # 끊어진 족쇄
-            s = (elbow[0] + (w[0] - elbow[0]) * k, elbow[1] + (w[1] - elbow[1]) * k)
-            t = (elbow[0] + (w[0] - elbow[0]) * (k - 0.13), elbow[1] + (w[1] - elbow[1]) * (k - 0.13))
-            c.limb(t, s, 7.9, 7.6, rust)
-            links((s[0] - 5, s[1] + 2), 4, 0.35)
-
-    def links(p, n, sway):
-        for i in range(n):
-            q = (p[0] - sway * i, p[1] + i * 3.6)
-            if q[1] > -1.5:
-                q = (p[0] - sway * i - (q[1] + 1.5), -1.5)
-            c.limb((q[0], q[1] - 1), (q[0], q[1] + 1.2), 1.9 if i % 2 else 1.3, 1.9 if i % 2 else 1.3, steel if i % 2 else rust)
-            c.dot(q[0] - 0.4, q[1] - 0.4, "#1a1a22", 0.9, 1.2)
-
-    arm(pose["hf"], far, 1, False)
-    leg(pose["ff"], far, -1)
-    # 몸통: 엉덩이보다 어깨가 훨씬 크고 등이 솟았다
-    c.limb(on(0.0, 0), on(0.55, 1), 19.0, 23.0, silver)
-    c.limb(on(0.35, -5), on(0.8, -4), 17.0, 19.5, coat)
-    c.limb(on(0.5, 6), on(0.95, 4), 20.0, 23.0, coat)
-    tufts(c, on(-0.1, 2), on(0.62, 7), 18.5, silver, 15, 80, (nx, ny), 5.0)
-    tufts(c, on(0.6, 8), on(1.05, 6), 20.0, coat, 10, 90, (nx, ny), 5.0)
-    # 썩어 벌어진 옆구리와 갈비뼈
-    p = on(0.42, -6)
-    c.limb((p[0] - ax * 7, p[1] - ay * 7), (p[0] + ax * 8, p[1] + ay * 8), 8.5, 9.0, Mat("#5a161c", spread=0.8, seed=6))
-    for k in range(5):
-        q = on(0.24 + k * 0.095, -6)
-        c.line((q[0] + nx * 8 - ax * 1.5, q[1] + ny * 8 - ay * 1.5), (q[0] - nx * 8 + ax * 1.5, q[1] - ny * 8 + ay * 1.5), BONE, 1.7)
-        c.line((q[0] + nx * 8 - ax * 0.4, q[1] + ny * 8 - ay * 0.4), (q[0] - nx * 8 + ax * 2.6, q[1] - ny * 8 + ay * 2.6), "#7a6e58", 0.7)
-    # 등에 박힌 우리 철창 조각
-    for k, long, lean in ((0.5, 27, -0.25), (0.62, 21, 0.1)):
-        q = on(k, 17)
-        tip = (q[0] + nx * long + ax * long * lean, q[1] + ny * long + ay * long * lean)
-        c.limb(q, tip, 1.9, 1.9, rust)
-        c.limb((tip[0] - 0.4, tip[1]), tip, 2.2, 2.0, steel)
-        c.limb((q[0] - 2, q[1]), (q[0] + 2, q[1] + 1), 3.0, 2.4, Mat("#5a161c"))
-    q0, q1 = on(0.45, 33), on(0.70, 31)
-    c.limb(q0, q1, 1.6, 1.6, rust)
-    leg(pose["fn"], coat, 1)
-
-    # 머리
-    hx, hy = sh[0] + pose["head"][0], sh[1] + pose["head"][1]
-    t = pose["tilt"]
-    ct, st = math.cos(t), math.sin(t)
-
-    def h(x, y):
-        return (hx + x * ct - y * st, hy + x * st + y * ct)
-    jaw = pose["jaw"]
-    neck = on(1.0, 2)
-    c.limb(neck, h(-2, 1), 17.0, 11.0, coat)
-    c.limb(h(-9, 9), h(-3, 13), 4.4, 4.0, steel)      # 목줄
-    c.limb(h(-12, -8), h(-9, 9), 3.0, 4.0, steel)
-    links(h(-3, 16), 6, 0.6 + 0.6 * math.sin(t))
-    c.limb(h(-8, -5), h(-3, -13), 8.0, 4.6, coat)       # 솟은 정수리
-    tufts(c, h(-10, -9), h(-3, -16), 3.0, coat, 5, 7, (-0.7, -0.7), 4.0)
-    c.limb(h(-4, -1), h(2, -4), 10.5, 8.6, coat)
-    c.limb(h(1, 7.5), h(7.5, 9.0 + 6.5 * jaw), 6.0, 4.6, dark)  # 아래턱
-    if jaw > 0.25:
-        c.limb(h(2, 5), h(8, 5.2 + 3.4 * jaw), 3.0 + jaw, 2.4 + 1.6 * jaw, Mat("#3a0c12"))
-        c.limb(h(3, 6 + 3 * jaw), h(7.4, 6.4 + 4.2 * jaw), 1.4, 1.1, Mat("#8a3238"))
-    c.limb(h(2.5, -2), h(5.5, 0.5), 7.0, 6.4, skin)       # 납작한 얼굴
-    c.limb(h(5.5, 3.0), h(8.0, 3.4), 4.6, 4.2, skin)     # 윗입술
-    c.limb(h(8.6, -0.8), h(10.6, 0.6), 2.0, 2.3, dark)    # 넓적한 코
-    c.dot(*h(10.6, 0.2), "#0c0a10", 1.8, 1.4)
-    c.limb(h(0.5, 3.6), h(6, 5.0), 2.6, 2.2, Mat("#6a1a20"))   # 찢어진 뺨 사이로 드러난 이
-    for k in range(6):
-        p = h(0.4 + k * 1.8, 4.6 + k * 0.3)
-        c.limb(p, h(0.5 + k * 1.8, 7.2 + k * 0.25), 0.85, 0.6, Mat(BONE), False)
-    c.limb(h(9.8, 6.0), h(10.2, 11.6), 1.6, 0.4, Mat("#e8dcb8"))   # 송곳니
-    c.limb(h(8.0, 10.0 + 5.6 * jaw), h(8.4, 5.2 + 5.2 * jaw), 1.4, 0.4, Mat("#d8cca8"))
-    c.limb(h(4.2, -3.6), h(7.4, -3.2), 2.0, 1.7, Mat("#140a10"), False)
-    c.limb(h(0.5, -7.0), h(8.6, -6.2), 3.4, 3.0, dark)   # 튀어나온 눈두덩
-    c.dot(*h(5.0, -4.0), "#ff5a2a", 2.4, 1.7)
-    c.dot(*h(6.0, -3.8), "#ffe0a0", 1.0, 0.9)
-    c.limb(h(-6, -11.5), h(-1, -11.5), 3.4, 2.8, Mat("#a89a80", spread=0.55, seed=9))  # 벗겨진 머리뼈
-    c.line(h(-6, -13), h(-2, -10), "#5a4a3a", 0.8)
-    c.limb(h(-6.5, -2), h(-6.2, 0.4), 2.5, 2.1, dark)       # 귀
-    arm(pose["hn"], coat, 1, True)
-    im = c.image()
-    legs = min(0, hip[1] + 8)
-    if pose.get("lie"):
-        low = Image.new("RGBA", im.size)
-        low.paste(im, (0, 175 * K - im.getbbox()[3]))
-        im = low
-    top = min(hip[1], sh[1]) - 24
-    left, right = min(hip[0] - 18, sh[0] - 20), max(hip[0] + 18, sh[0] + 20)
-    (x0, y0), (x1, y1) = h(-8, -14), h(13, 12)
-    return im, [(min(x0, x1) - 1, min(y0, y1) - 1, max(x0, x1) + 2, max(y0, y1) + 2), (left, top, right, legs), (hip[0] - 20, legs, hip[0] + 24, 0)]
 
 
 # --- 원숭이 -------------------------------------------------------------------
@@ -455,7 +297,10 @@ def monkey_cell(b, pose):
 
 def job(k):
     kind, *rest = _JOBS[k]
-    return gorilla_cell(*rest) if kind == "g" else monkey_cell(*rest)
+    if kind == "g":
+        import gorilla as flat_gorilla
+        return flat_gorilla.cell(*rest)
+    return monkey_cell(*rest)
 
 
 _JOBS = []

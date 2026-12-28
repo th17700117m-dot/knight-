@@ -123,6 +123,7 @@ var cam_x := 320.0
 
 var fx: Fx
 var backdrop := Backdrop.new()
+const EYE_Y := 172.0  ## 화면 한가운데의 높이. 아래 칸이 바닥을 가리지 않을 만큼만 내려 본다
 var camera: Camera2D
 var hud: Hud
 var shop: Shop
@@ -142,7 +143,7 @@ func _ready() -> void:
 	add_child(fx.glow)
 	add_child(backdrop.rain)
 	camera = Camera2D.new()
-	camera.position = Vector2(cam_x, 180)
+	camera.position = Vector2(cam_x, EYE_Y)
 	add_child(camera)
 	camera.make_current()
 	hud = Hud.new()
@@ -2795,4 +2796,4 @@ func _camera(dt: float) -> void:
 	cam_x = lerpf(cam_x, player.x + lead, minf(1.0, 7.0 * dt))
 	cam_x = clampf(cam_x, 320.0, Data.WORLD_W - 320.0)
 	var jitter := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * trauma * 0.6
-	camera.position = Vector2(cam_x, 180.0) + cam_kick + jitter
+	camera.position = Vector2(cam_x, EYE_Y) + cam_kick + jitter
