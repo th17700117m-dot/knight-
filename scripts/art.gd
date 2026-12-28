@@ -18,6 +18,7 @@ const SHEETS := {
 	"final2": {"tex": preload("res://art/final2.png"), "size": Vector2(112, 96), "foot": Vector2(56, 92), "cycle": 62.0},
 	"final3": {"tex": preload("res://art/final3.png"), "size": Vector2(230, 190), "foot": Vector2(115, 186), "cycle": 88.0},
 	"arms": {"tex": preload("res://art/arms.png"), "size": Vector2(104, 104), "foot": Vector2(52, 52)},
+	"spear": {"tex": preload("res://art/spear.png"), "size": Vector2(176, 176), "foot": Vector2(88, 88)},
 	"crow": {"tex": preload("res://art/crow.png"), "size": Vector2(56, 48), "foot": Vector2(28, 28)},
 	"owl": {"tex": preload("res://art/owl.png"), "size": Vector2(56, 48), "foot": Vector2(28, 28)},
 	"boar": {"tex": preload("res://art/boar.png"), "size": Vector2(72, 44), "foot": Vector2(36, 41)},
@@ -65,3 +66,9 @@ static func draw(c: CanvasItem, id: String, row: int, frame: int, at: Vector2, f
 static func draw_arms(c: CanvasItem, id: String, at: Vector2, angle: float, face: int, white := false) -> void:
 	var a := angle if face > 0 else wrapf(PI - angle, -PI, PI)
 	draw(c, "arms", Hitbox.ARMS.find(id), clampi(roundi((rad_to_deg(a) + 90.0) / 5.0), 0, 36), at, face, 0.0, Color.WHITE, white)
+
+
+## 허리 옆에서 낮게 잡은 창. push: 0 겨누기, 1 내미는 중, 2 끝까지 찌름
+static func draw_spear(c: CanvasItem, at: Vector2, angle: float, face: int, push: int, white := false) -> void:
+	var a := angle if face > 0 else wrapf(PI - angle, -PI, PI)
+	draw(c, "spear", push, clampi(roundi((rad_to_deg(a) + 90.0) / 5.0), 0, 36), at, face, 0.0, Color.WHITE, white)

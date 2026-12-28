@@ -11,6 +11,7 @@ var push := 0.0
 var hp: float
 var face := 1
 var aim := 0.0
+var stab_at := Vector2.ZERO  ## 창으로 겨누는 곳
 var anim := 0.0
 var flash := 0.0
 var iframe := 0.0
@@ -44,6 +45,11 @@ func pivot() -> Vector2:
 
 func muzzle() -> Vector2:
 	return pivot() + Vector2.from_angle(aim) * float(Data.WEAPONS[weapon].len)
+
+
+## 창끝이 가리키는 방향
+func stab() -> float:
+	return Game.stab_angle(self, stab_at)
 
 
 func rect() -> Rect2:
@@ -87,6 +93,7 @@ func tick(dt: float, g: Game) -> void:
 	var inp := g.input
 	var w: Dictionary = Data.WEAPONS[weapon]
 	aim = (Vector2(inp.aim) - pivot()).angle()
+	stab_at = inp.aim
 	face = 1 if inp.aim.x >= x else -1
 
 	var dir: float = inp.move

@@ -262,9 +262,9 @@ func _curse(r: Rect2, i: int, id: String) -> void:
 	Ui.label(root, Rect2(x, y + 9, r.size.x, 14), it.name, Color("ff5a50"), Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_CENTER)
 	Ui.label(root, Rect2(x, y + 23, r.size.x, 12), it.good, Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
 	Ui.label(root, Rect2(x, y + 35, r.size.x, 12), "대신 " + it.bad, Color("e08a80"), Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
-	Ui.button(root, Rect2(x + 35, y + 49, 80, 16), "받아들인다", func():
+	Ui.button(root, Rect2(x + 35, y + 49, 80, 16), "계약", func():
 		_try(g.buy_offer(i))
-		Sfx.play("roar")
+		Sfx.play("roar", 0.3)
 		var splash := GoreCard.new()
 		splash.burst = true
 		splash.size = Vector2(640, 360)

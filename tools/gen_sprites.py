@@ -823,11 +823,13 @@ BRASS = Mat("#c09040")
 class Hold:
     """u는 총구 쪽, v는 아래쪽"""
 
-    def __init__(self, c, a):
-        self.c, self.cos, self.sin = c, math.cos(a), math.sin(a)
+    def __init__(self, c, a, grip=(0.0, 0.0)):
+        self.c, self.cos, self.sin, self.grip, self.push = c, math.cos(a), math.sin(a), grip, 0.0
 
     def at(self, u, v):
-        return (u * self.cos - v * self.sin, u * self.sin + v * self.cos)
+        """grip은 돌아가는 중심(어깨에서 잰 자리), push는 무기를 앞으로 내민 거리"""
+        u += self.push
+        return (self.grip[0] + u * self.cos - v * self.sin, self.grip[1] + u * self.sin + v * self.cos)
 
     def q(self, u0, v0, u1, v1, mat, light=0.4):
         self.c.poly([self.at(u0, v0), self.at(u1, v0), self.at(u1, v1), self.at(u0, v1)], mat, light)
@@ -963,10 +965,10 @@ def g_breaker(h):
     h.q(14, -3, 19, 0.6, BRASS)
 
 
-def g_spear(h):
-    h.bar(-8, 0, 42, 0, 1.1, WOOD)
-    h.c.poly([h.at(41, -2.8), h.at(51, 0), h.at(41, 2.8)], LIGHT_STEEL, 0.6)
-    h.q(39, -1.8, 41, 1.8, RED)
+def g_spear(h, butt=-8, tip=51):
+    h.bar(butt, 0, tip - 9, 0, 1.1, WOOD)
+    h.c.poly([h.at(tip - 10, -2.8), h.at(tip, 0), h.at(tip - 10, 2.8)], LIGHT_STEEL, 0.6)
+    h.q(tip - 12, -1.8, tip - 10, 1.8, RED)
 
 
 def g_hammer(h):
@@ -1031,10 +1033,49 @@ GUNS = {
     "katana": (g_katana, (17, 0), (12, 0)), "saw": (g_saw, (18, -6), (11, 3)), "shield": (g_shield, (18, 6), (18, -2)),
     "rpg_empty": (lambda h: g_rpg(h, False), (18, 3), (11, 3)), "bow_empty": (lambda h: g_bow(h, False), (17, 0), (12, 4)),
 }
+GUNS.update({"%s_%d" % (n, k): GUNS[n] for n in ("knife", "shield") for k in (1, 2)})
+
+
+GRIP = (5, 9)  # 창을 쥔 허리 옆 자리. game.gd 의 Data.GRIP 과 같다
+STAB = {"knife": (-7, -2, 3), "shield": (-7, -3, 0)}  # 평소, 내미는 중, 끝까지 내밀었을 때. 어깨는 그대로다
+
+
+def spear():
+    """허리 옆에 낮게 잡은 창. 앞손은 창을 받치고 뒷손이 밀어낸다. 줄마다 내민 정도가 다르다"""
+    rows = []
+    for push in (0, 8, 16):
+        out = []
+        for i in range(STEPS):
+            c = Canvas(176, 176, 88, 88)
+            h = Hold(c, math.radians(-90 + i * 5), GRIP)
+            h.arm(9, 0, SLEEVE, 1.5)
+            h.push = push
+            g_spear(h, -16, 57)
+            h.arm(-9, 0, SLEEVE, -0.5)
+            out.append(c.image())
+        rows.append(out)
+    sheet(rows, "spear.png")
 
 
 def arms():
+    def stab(name, push):
+        draw, back, front = GUNS[name]
+        out = []
+        for i in range(STEPS):
+            c = Canvas(104, 104, 52, 52)
+            h = Hold(c, math.radians(-90 + i * 5))
+            h.push = push if name == "shield" else 0
+            h.arm(*back, SLEEVE, 1.5)
+            h.push = push
+            draw(h)
+            h.arm(*front, SLEEVE, -0.5)
+            out.append(c.image())
+        return out
+
     def row(name, sleeve):
+        if name.split("_")[0] in STAB:
+            base, _, k = name.partition("_")
+            return stab(base, STAB[base][int(k or 0)])
         draw, back, front = GUNS[name]
         out = []
         for i in range(STEPS):
@@ -1156,7 +1197,7 @@ ICONS = {"medkit": i_kit, "mag": i_mag, "vest": i_vest, "mine": i_mine, "barrica
 def icons():
     """상점에 보이는 물건 그림. 팔 없이 물건만 그린다"""
     out = []
-    names = [n for n in GUNS if not n.endswith("_empty")]
+    names = [n for n in GUNS if "_" not in n]
     for n in names:
         long = n in ("bat", "axe", "katana", "spear", "hammer")
         c = Canvas(64, 56, 12 if long else 26 if n == "rpg" else 9, 42 if long else 28)
@@ -1209,5 +1250,6 @@ if __name__ == "__main__":
     half()
     monster()
     arms()
+    spear()
     props()
     write_hits()

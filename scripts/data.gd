@@ -89,9 +89,10 @@ const GEAR := {
 	"turret": {"tier": 3, "name": "전투 드론", "desc": "머리 위를 따라다니며 적을 자동으로 공격한다", "price": 850, "gold": 22},
 }
 ## 근접은 3번으로 무기를 들어야만 쓸 수 있다. 바꿔 들면 하던 장전은 취소된다.
+const GRIP := Vector2(5, 9)  ## 창을 쥔 자리. 어깨에서 잰다 (tools/gen_sprites.py 의 GRIP)
 const SWING := 0.2  ## 한 번 휘두르는 시간
 const MELEE_ORDER := ["knife", "bat", "spear", "axe", "shield", "katana", "hammer", "saw"]
-## poke: 찌를 때 내미는 거리, around: 등 뒤까지 치고 넘어뜨린다
+## style: spear는 마우스 쪽으로 찌르고, 창끝이 지나간 자리에 있는 적이 맞는다. around: 등 뒤까지 치고 넘어뜨린다
 ## hits: 한 번에 맞는 수, wide: 앞뒤(깊이)로 닿는 폭, down: 넘어진 적에게 곱하는 피해, block: 정면에서 막는 비율
 const MELEE := {
 	"knife": {"tier": 0, "name": "단검", "desc": "공격 속도가 빠르다. 넘어진 적에게 공격력이 3배", "price": 100, "gold": 4,
@@ -99,7 +100,7 @@ const MELEE := {
 	"bat": {"tier": 1, "name": "야구 배트", "desc": "적을 멀리 밀쳐 낸다", "price": 150, "gold": 5,
 		"dmg": 28.0, "reach": 50.0, "knock": 420.0, "cd": 0.6, "hits": 3, "wide": 6.0, "style": "swing"},
 	"spear": {"tier": 1, "name": "창", "desc": "공격 범위가 가장 길다", "price": 200, "gold": 7,
-		"dmg": 38.0, "reach": 82.0, "knock": 120.0, "cd": 0.65, "hits": 2, "wide": 0.0, "style": "thrust", "poke": 28.0},
+		"dmg": 38.0, "reach": 82.0, "knock": 120.0, "cd": 0.65, "hits": 2, "wide": 0.0, "style": "spear"},
 	"hammer": {"tier": 3, "name": "대형 망치", "desc": "주변의 적을 한꺼번에 넘어뜨린다", "price": 800, "gold": 20,
 		"dmg": 60.0, "reach": 54.0, "knock": 180.0, "cd": 1.2, "hits": 99, "wide": 18.0, "style": "swing", "around": true},
 	"axe": {"tier": 2, "name": "소방 도끼", "desc": "공격 속도가 느리지만 공격력이 높다. 중갑도 쪼갠다", "price": 300, "gold": 9,
@@ -127,12 +128,18 @@ const WIRE_HALF := 34.0
 const WIRE_X := [430.0, 640.0]
 const PET_ORDER := ["crow", "boar", "owl", "survivor"]
 const PETS := {
-	"crow": {"tier": 1, "name": "까마귀", "desc": "달러 획득 범위와 획득량이 증가한다", "price": 300, "gold": 10},
-	"boar": {"tier": 2, "name": "멧돼지", "desc": "뭉친 적에게 돌진해 넘어뜨린다", "price": 500, "gold": 15},
-	"owl": {"tier": 2, "name": "부엉이", "desc": "위험한 적을 표시해 받는 피해를 증가시킨다", "price": 550, "gold": 16},
+	"crow": {"tier": 1, "name": "까마귀", "desc": "달러 획득 범위가 증가하고, 달러를 2% 더 얻는다", "price": 300, "gold": 10},
+	"boar": {"tier": 2, "name": "멧돼지", "desc": "적이 6마리 이상 뭉치면 돌진해 넘어뜨린다", "price": 500, "gold": 15},
+	"owl": {"tier": 2, "name": "부엉이", "desc": "위험한 적을 표시해 받는 피해를 15% 증가시킨다", "price": 550, "gold": 16},
 	"survivor": {"tier": 3, "name": "생존자", "desc": "지급한 무기로 함께 싸운다. 쓰러지면 다음 날 회복한다", "price": 900, "gold": 24},
 }
 const PICKUP_RANGE := 95.0
+## 안 주운 달러(초): 그대로 있다가, 천천히 깜빡이고, 빠르게 깜빡이고, 가라앉는다
+const CASH_STILL := 6.0
+const CASH_SLOW := 4.0
+const CASH_FAST := 2.0
+const CASH_SINK := 0.7
+const CASH_LIFE := CASH_STILL + CASH_SLOW + CASH_FAST  ## 이때까지 주울 수 있다
 const CROW_PICKUP := 190.0
 const CROW_RANGE := 340.0
 const CROW_CASH := 1.02
@@ -168,7 +175,7 @@ const PERKS := {
 	"crit": {"name": "급소 노리기", "desc": "치명타 확률 +%d%%", "unit": 0.05, "show": 5.0, "max": 14.0},
 	"hp": {"name": "튼튼한 몸", "desc": "최대 체력 +%d", "unit": 12.0, "show": 12.0},
 	"speed": {"name": "생존 본능", "desc": "이동 속도 +%d%%", "unit": 0.05, "show": 5.0, "max": 8.0},
-	"greed": {"name": "현상금", "desc": "달러 +%d%%", "unit": 0.08, "show": 8.0, "max": 12.0},
+	"greed": {"name": "현상금", "desc": "달러 +%d%%", "unit": 0.08, "show": 8.0, "max": 12.0, "off": true},  # 이제 안 나온다. 하던 판에서 산 것만 남아 있다
 	"legs": {"name": "무릎 부수기", "desc": "다리 피해 +50%", "tier": 1, "max": 3.0},
 	"last": {"name": "마지막 발", "desc": "탄창의 마지막 총알은 피해 3배", "tier": 1, "max": 3.0},
 	"wall": {"name": "배수진", "desc": "왼쪽 벽 가까이서 피해 +40%", "tier": 1, "max": 3.0},

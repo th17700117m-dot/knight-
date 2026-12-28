@@ -159,5 +159,5 @@ const PARTS := {
 		[Rect2(-7.9, -115.2, 18.9, 20.6), Rect2(-19.0, -94.6, 38.0, 48.5), Rect2(-18.0, -46.2, 30.8, 46.2)],
 	],
 }
-const ARMS := ["pistol", "smg", "bow", "shotgun", "rifle", "flame", "sniper", "rpg", "lmg", "laser", "tesla", "breaker", "spear", "hammer", "knife", "bat", "axe", "katana", "saw", "shield", "rpg_empty", "bow_empty", "rescuer"]
+const ARMS := ["pistol", "smg", "bow", "shotgun", "rifle", "flame", "sniper", "rpg", "lmg", "laser", "tesla", "breaker", "spear", "hammer", "knife", "bat", "axe", "katana", "saw", "shield", "rpg_empty", "bow_empty", "knife_1", "knife_2", "shield_1", "shield_2", "rescuer"]
 const ICONS := ["pistol", "smg", "bow", "shotgun", "rifle", "flame", "sniper", "rpg", "lmg", "laser", "tesla", "breaker", "spear", "hammer", "knife", "bat", "axe", "katana", "saw", "shield", "medkit", "mag", "vest", "mine", "barricade", "wire", "turret", "roll", "crow", "boar", "owl", "survivor"]

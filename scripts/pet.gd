@@ -17,6 +17,7 @@ var hp: float = Data.ALLY_HP
 var flash := 0.0
 var iframe := 0.0
 var aim := 0.0
+var stab_at := Vector2.ZERO
 var ammo := {}
 var reload_t := 0.0
 var fire_cd := 0.0
@@ -50,6 +51,10 @@ func center() -> Vector2:
 
 func pivot() -> Vector2:
 	return Vector2(x, y + d - 43.0)
+
+
+func stab() -> float:
+	return Game.stab_angle(self, stab_at)
 
 
 func frame() -> int:
@@ -105,7 +110,7 @@ func _crow(dt: float, g: Game) -> void:
 	var p := g.player
 	var best := {}
 	for c in g.pickups:
-		if c.age > 0.35 and not c.pull and absf(c.p.x - p.x) < Data.CROW_RANGE:
+		if c.age > 0.35 and c.age < Data.CASH_LIFE and not c.pull and absf(c.p.x - p.x) < Data.CROW_RANGE:
 			if best.is_empty() or absf(c.p.x - x) < absf(best.p.x - x):
 				best = c
 	if best.is_empty():
@@ -115,7 +120,7 @@ func _crow(dt: float, g: Game) -> void:
 	_fly(dt, best.p - Vector2(0, 8), 420.0)
 	d = move_toward(d, best.d, 160.0 * dt)
 	for c in g.pickups:
-		if c.age > 0.35 and Vector2(c.p.x - x, c.p.y - y).length() < 34.0:
+		if c.age > 0.35 and c.age < Data.CASH_LIFE and Vector2(c.p.x - x, c.p.y - y).length() < 34.0:
 			c.pull = true
 
 
@@ -199,11 +204,13 @@ func _survivor(dt: float, g: Game) -> void:
 		if not z.dead and z.entered and (near == null or absf(z.x - x) < absf(near.x - x)):
 			near = z
 	if near == null:
+		stab_at = pivot() + Vector2(face * 100.0, 20.0)
 		_reload(dt, g)
 		return
 	face = 1 if near.x >= x else -1
 	var m: Dictionary = Data.MELEE.get(g.ally_melee, {})
 	var dist := absf(near.x - x)
+	stab_at = near.center()
 	if m.size() and dist < float(m.reach) + near.w / 2.0 and absf(near.d - d) < Data.LANE + float(m.wide):
 		if melee_cd <= 0.0:
 			melee_cd = float(m.cd) * 1.3

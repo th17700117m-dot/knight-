@@ -382,7 +382,7 @@ func _clear_night() -> void:
 	dark_t = 0.0
 	waves.clear()
 	for p in pickups:
-		p.pull = true
+		p.pull = p.pull or p.age < Data.CASH_LIFE
 	Save.best_night = maxi(Save.best_night, night)
 	Save.save_game()
 	Sfx.play("win", 0.8, 0.0)
@@ -460,9 +460,10 @@ func _load_run(r: Dictionary) -> void:
 	rerolls = int(r.rerolls)
 	revived = bool(r.revived)
 	actives.assign(r.actives)
-	for i in offers.size():  # 소모품은 이제 진열에 안 나온다. 옛 저장에 있으면 다시 뽑는다
-		if offers[i].get("kind", "") == "gear" and Data.GEAR[offers[i].id].has("daily"):
-			offers[i] = _roll_offer(offers.map(func(o): return o.get("id", "")))
+	for i in offers.size():  # 이제 진열에 안 나오는 물건이 옛 저장에 있으면 다시 뽑는다
+		var o := offers[i]
+		if o.get("kind", "") == "gear" and Data.GEAR[o.id].has("daily") or o.get("kind", "") == "perk" and Data.PERKS[o.id].has("off"):
+			offers[i] = _roll_offer(offers.map(func(q): return q.get("id", "")))
 	for id in weapons:
 		player.ammo[id] = mag_size(id)
 	player.weapon = r.weapon
@@ -754,7 +755,7 @@ func _roll_offer(used: Array) -> Dictionary:
 		if list.size():
 			var id: String = list.pick_random()
 			return {"kind": "gear", "id": id, "tier": tier, "price": Data.GEAR[id].price}
-	var room := Data.PERKS.keys().filter(func(id): return open.call(id) and perk(id) < Data.PERKS[id].get("max", 999.0))
+	var room := Data.PERKS.keys().filter(func(id): return open.call(id) and not Data.PERKS[id].has("off") and perk(id) < Data.PERKS[id].get("max", 999.0))
 	var skills := room.filter(func(id): return Data.PERKS[id].get("tier", -1) == tier)
 	var plain := room.filter(func(id): return not Data.PERKS[id].has("tier"))
 	if skills.is_empty() and plain.is_empty():
@@ -817,16 +818,52 @@ func melee_hit() -> void:
 			freeze = maxf(freeze, 0.04)
 
 
+## 창을 쥔 자리
+static func grip(who: RefCounted) -> Vector2:
+	return who.pivot() + Vector2(Data.GRIP.x * who.face, Data.GRIP.y)
+
+
+## 쥔 자리에서 at을 겨누는 각도. 보고 있는 쪽의 위아래 90도 안에서만 돈다
+static func stab_angle(who: RefCounted, at: Vector2) -> float:
+	var v := at - grip(who)
+	v.x = maxf(0.0, v.x * who.face)
+	var a := v.angle() if v.length() > 0.5 else 0.0
+	return a if who.face > 0 else PI - a
+
+
+## 창이 찌른 줄에 걸린 적. 총알처럼 화면에 보이는 대로 맞는다
+func _stabbed(m: Dictionary, who: RefCounted) -> Array:
+	var dir := Vector2.from_angle(who.stab())
+	var from := grip(who) - dir * 8.0
+	var to := from + dir * float(m.reach)
+	var out := []
+	for z in zombies:
+		if not z.dead:
+			var h := z.hit(from, to, 2.0)
+			if not h.is_empty():
+				out.append([z, h[0], h[1], from.lerp(to, h[0])])
+	out.sort_custom(func(a, b): return a[1] < b[1])
+	return out
+
+
 ## who(주인공이나 생존자)가 앞에 있는 적을 친다. 맞은 적이 있으면 true
 func melee_sweep(m: Dictionary, who: RefCounted, power: float) -> bool:
 	var saw: bool = m.style == "saw"
 	Sfx.play("saw" if saw else "swing", 1.0 if who == player else 0.5)
 	var near: Array[Zombie] = []
+	var stabs := {}  # 창에 맞은 적 -> [부위, 맞은 자리]
+	if m.style == "spear":
+		for h in _stabbed(m, who):
+			near.append(h[0])
+			stabs[h[0]] = [h[2], h[3]]
 	for z in zombies:
+		if m.style == "spear":
+			break
 		var d: float = (z.x - who.x) * who.face
 		if not z.dead and d >= (-m.reach if m.has("around") else -10.0) and d <= m.reach + z.w / 2.0 and absf(z.y - who.y) <= 80.0 and absf(z.d - who.d) <= Data.LANE + m.wide:
 			near.append(z)
-	near.sort_custom(func(a, b): return absf(a.x - who.x) < absf(b.x - who.x))
+	if stabs.is_empty():
+		near.sort_custom(func(a, b): return absf(a.x - who.x) < absf(b.x - who.x))
 	for z: Zombie in near.slice(0, m.hits):
 		var dmg: float = m.dmg * damage_mult() * power
 		if z.down > 0.0:
@@ -834,7 +871,10 @@ func melee_sweep(m: Dictionary, who: RefCounted, power: float) -> bool:
 		hurt_legs(z, dmg, who.face)
 		if z.type == "armor" and z.down <= 0.0 and not m.has("armor"):
 			dmg *= 0.3
-		damage_zombie(z, dmg, who.face * m.knock, z.center(), {"dir": Vector2(who.face, -0.4).normalized(), "soft": saw})
+		var head: bool = stabs.has(z) and stabs[z][0] == "head" and z.type != "armor"
+		if head:
+			dmg *= Data.HEAD_MULT
+		damage_zombie(z, dmg, who.face * m.knock, stabs[z][1] if stabs.has(z) else z.center(), {"dir": Vector2(who.face, -0.4).normalized(), "soft": saw, "head": head})
 		if m.has("around") and not z.dead and not z.is_boss() and z.type != "bird" and z.down <= 0.0:
 			z.topple(who.face)
 		# 맞은 놈은 하던 공격이 끊긴다
@@ -1333,7 +1373,9 @@ func _pickups(dt: float) -> void:
 	for c in pickups:
 		c.age += dt
 		var to := Vector3(player.x - c.p.x, player.y - 26.0 - c.p.y, player.d - c.d)
-		if c.age > 0.35 and (c.pull or to.length() < (Data.CROW_PICKUP if pet_id == "crow" else Data.PICKUP_RANGE) or c.age > 9.0):
+		if c.age > 0.35 and c.age < Data.CASH_LIFE and to.length() < (Data.CROW_PICKUP if pet_id == "crow" else Data.PICKUP_RANGE):
+			c.pull = true  # 한 번 끌려오기 시작한 돈은 안 사라진다
+		if c.age > 0.35 and c.pull:
 			var step := to.normalized() * minf(to.length(), (240.0 + c.age * 60.0) * dt)
 			c.p += Vector2(step.x, step.y)
 			c.d += step.z
@@ -1348,7 +1390,7 @@ func _pickups(dt: float) -> void:
 				c.p.y = Data.GROUND - 3.0
 				c.v = Vector2(c.v.x * 0.5, -c.v.y * 0.4 if c.v.y > 50.0 else 0.0)
 			c.p.x = clampf(c.p.x, Data.WALL_X + 8.0, Data.WORLD_W - 45.0)
-	pickups = pickups.filter(func(c): return c.cash > 0)
+	pickups = pickups.filter(func(c): return c.cash > 0 and (c.pull or c.age < Data.CASH_LIFE + Data.CASH_SINK))
 
 
 # --- 카메라 ------------------------------------------------------------

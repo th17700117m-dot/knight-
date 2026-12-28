@@ -32,9 +32,13 @@ func _draw() -> void:
 		_box(Data.BAR_X - 15, Data.GROUND - 39, 30.0 * k, 2, Color("e0a050"))
 	for c in g.pickups:
 		var y: float = c.p.y + c.d
-		_box(c.p.x - 6, y - 5, 12, 7, Color("1c4a2a"))
-		_box(c.p.x - 5, y - 4, 10, 5, Color("5fae6c"))
-		_box(c.p.x - 1, y - 3, 3, 3, Color("a8e0a8"))
+		var a := _cash_alpha(c)
+		# 가라앉을 땐 바닥 아래로 내려간 만큼 잘라 그린다
+		var sink := 0.0 if c.pull else roundf(7.0 * clampf((c.age - Data.CASH_LIFE) / Data.CASH_SINK, 0.0, 1.0))
+		for b in [[-6, -5, 12, 7, Color("1c4a2a", a)], [-5, -4, 10, 5, Color("5fae6c", a)], [-1, -3, 3, 3, Color("a8e0a8", a)]]:
+			var h := minf(b[3], 2.0 - b[1] - sink)
+			if h > 0.0:
+				_box(c.p.x + b[0], y + b[1] + sink, b[2], h, b[4])
 	# 안쪽에 있는 것부터 그려야 앞뒤가 맞는다
 	var order := g.zombies.duplicate()
 	order.sort_custom(func(a, b): return a.d < b.d)
@@ -59,6 +63,15 @@ func _draw() -> void:
 		_pointer()
 
 
+## 사라질 때가 가까운 달러는 깜빡인다. 처음엔 천천히, 나중엔 빠르게
+func _cash_alpha(c: Dictionary) -> float:
+	var t: float = c.age - Data.CASH_STILL
+	if c.pull or t < 0.0 or c.age >= Data.CASH_LIFE:
+		return 1.0
+	var beat := 0.8 if t < Data.CASH_SLOW else 0.2
+	return 0.2 if fmod(t, beat) < beat / 2.0 else 1.0
+
+
 func _pet(p: Pet) -> void:
 	var feet := Vector2(p.x, p.y + p.d)
 	if p.flies():
@@ -72,7 +85,7 @@ func _pet(p: Pet) -> void:
 		return
 	if p.swing > 0.0 or g.ally_gun == "":
 		if g.ally_melee != "":
-			_melee_arms(Data.MELEE[g.ally_melee], g.ally_melee, p.pivot(), p.face, p.swing, white)
+			_melee_arms(Data.MELEE[g.ally_melee], g.ally_melee, p.pivot(), p.face, p.swing, white, p.stab())
 	else:
 		var ang := p.aim if absf(wrapf(p.aim - (0.0 if p.face > 0 else PI), -PI, PI)) < PI / 2.0 else (0.0 if p.face > 0 else PI)
 		if p.reload_t > 0.0:
@@ -130,7 +143,7 @@ func _player(p: Player) -> void:
 	if p.dash_t > 0.0:
 		return
 	if p.melee_out:
-		_melee_arms(g.melee(), g.melee_id, p.pivot(), p.face, p.swing, white)
+		_melee_arms(g.melee(), g.melee_id, p.pivot(), p.face, p.swing, white, p.stab())
 		return
 	var id := p.weapon
 	if int(p.ammo[id]) <= 0 and Hitbox.ARMS.has(id + "_empty"):
@@ -145,8 +158,13 @@ func _player(p: Player) -> void:
 	Art.draw_arms(self, id, at - Vector2.from_angle(ang) * p.recoil * 0.7, ang, p.face, white)
 
 
-func _melee_arms(m: Dictionary, id: String, at: Vector2, face: int, swing: float, white: bool) -> void:
+func _melee_arms(m: Dictionary, id: String, at: Vector2, face: int, swing: float, white: bool, stab: float) -> void:
 	var k := 1.0 - swing / Data.SWING if swing > 0.0 else 0.0
+	# 찌르기: 어깨는 그대로 두고 팔만 뻗었다가 당긴다
+	var push := 0 if swing <= 0.0 else (1 if k < 0.12 or k > 0.75 else 2)
+	if m.style == "spear":
+		Art.draw_spear(self, at, stab, face, push, white)
+		return
 	var a := deg_to_rad(-58.0)
 	match m.style:
 		"swing":
@@ -157,7 +175,8 @@ func _melee_arms(m: Dictionary, id: String, at: Vector2, face: int, swing: float
 				draw_set_transform(Vector2.ZERO)
 		"thrust":
 			a = 0.1
-			at.x += face * sin(k * PI) * float(m.get("poke", 13.0))
+			if push > 0:
+				id += "_%d" % push
 		"saw":
 			a = 0.12
 			at += Vector2(randf_range(-1, 1), randf_range(-1, 1)) if swing > 0.0 else Vector2.ZERO

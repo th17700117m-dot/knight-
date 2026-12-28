@@ -35,6 +35,8 @@ func _ready() -> void:
 	_v3_rules()
 	_review_rules()
 	_daily_rules()
+	_cash_rules()
+	_spear_rules()
 	_full_runs()
 	for spare in ["", ".bak", ".tmp", ".broken"]:
 		DirAccess.remove_absolute(Save.path + spare)
@@ -446,6 +448,7 @@ func _v3_rules() -> void:
 		g.input.aim = Vector2(700, 260)
 		g.player.face = 1
 		g.player.draw_melee(g)
+		g.player.stab_at = Vector2(500, g.zombies[0].center().y)
 		g.melee_hit()
 		var hits := g.zombies.filter(func(z): return z.hp < 9999.0)
 		check(hits.size() == mini(5, Data.MELEE[id].hits), id + " 한 번에 맞는 수")
@@ -796,6 +799,83 @@ func _daily_rules() -> void:
 			break
 	for n in [g, b, c, d]:
 		n.free()
+	Save.run = {}
+
+
+## 안 주운 달러는 사라진다
+func _cash_rules() -> void:
+	var g := new_game()
+	g.to_spawn = 99
+	g.spawn_t = 999.0
+	var z := g.add_zombie("walker", 1500.0)
+	g._drop_cash(z, 10, 1)
+	z.dead = true
+	for i in int((Data.CASH_LIFE - 0.2) * 60):
+		g._pickups(1.0 / 60.0)
+	check(g.pickups.size() == 1 and g.dollars == 0, "12초까지는 바닥에 있다")
+	g.player.x = 1480.0
+	g._pickups(1.0 / 60.0)
+	for i in 60:
+		g._pickups(1.0 / 60.0)
+	check(g.dollars == 10, "마지막 순간에 다가가도 주울 수 있다")
+	g.player.x = 200.0
+	g._drop_cash(z, 10, 1)
+	for i in int((Data.CASH_LIFE + 0.1) * 60):
+		g._pickups(1.0 / 60.0)
+	g.player.x = 1500.0
+	for i in 60:
+		g._pickups(1.0 / 60.0)
+	check(g.pickups.is_empty() and g.dollars == 10, "가라앉기 시작하면 못 줍고 사라진다")
+	g.player.x = 200.0
+	g._drop_cash(z, 10, 1)
+	var before := g.dollars + g.night_cash()
+	g._clear_night()
+	g._open_shop()
+	check(g.dollars == before + 10, "밤이 끝날 때 남은 달러는 들어온다")
+	g.free()
+	Save.run = {}
+
+
+## 창은 겨눈 쪽의 적만, 화면에 보이는 대로 맞는다
+func _spear_rules() -> void:
+	var g := new_game()
+	g._gain("melee", "spear", 1)
+	g.to_spawn = 99
+	g.spawn_t = 999.0
+	g.player.x = 400.0
+	g.player.draw_melee(g)
+	for side in [1, -1]:
+		for part in ["head", "body", "legs"]:
+			g.zombies.clear()
+			var z := g.add_zombie("walker", 400.0 + 55.0 * side)
+			z.d = g.player.d
+			z.face = -side
+			z.hp = 9999.0
+			z.max_hp = 9999.0
+			g.input.aim = z.part_rect(part).get_center()
+			g.player.tick(0.001, g)
+			g.melee_hit()
+			var want: float = Data.MELEE.spear.dmg * (Data.HEAD_MULT if part == "head" else 1.0)
+			check(is_equal_approx(9999.0 - z.hp, want), "창으로 %s 찌르기 (%d쪽): %.1f" % [part, side, 9999.0 - z.hp])
+	var far := g.add_zombie("walker", 455.0)
+	far.d = g.player.d
+	far.hp = 9999.0
+	g.input.aim = Vector2(410.0, 20.0)
+	g.player.tick(0.001, g)
+	g.melee_hit()
+	check(far.hp == 9999.0, "위를 겨누면 앞의 적이 안 맞는다")
+	g.input.aim = g.player.pivot() + Vector2(-60, 0)
+	g.player.tick(0.001, g)
+	g.melee_hit()
+	check(far.hp == 9999.0, "뒤를 찌르면 앞의 적이 안 맞는다")
+	for i in 2000:
+		g.night = 1 + i % 29
+		if g._roll_offer([]).get("id", "") == "greed":
+			check(false, "현상금은 상점에 안 나온다")
+			break
+	g.perks.greed = 2.0
+	check(g.income_mult() > 1.15, "전에 산 현상금은 그대로 듣는다")
+	g.free()
 	Save.run = {}
 
 
