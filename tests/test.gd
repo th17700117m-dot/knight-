@@ -24,6 +24,15 @@ func new_game(resume := false) -> Game:
 	return g
 
 
+## 새로 나오는 좀비를 막는다
+func _quiet(g: Game) -> void:
+	g.plan.clear()
+	g.rest_t = 0.0
+	g.wave = 1
+	g.to_spawn = 1
+	g.spawn_t = 99999.0
+
+
 func _ready() -> void:
 	Save.path = "user://test_save.json"
 	Save.settings_path = "user://test_settings.cfg"
@@ -46,6 +55,8 @@ func _ready() -> void:
 	_sixty_rules()
 	_melee_evo_rules()
 	_evo_rules()
+	_guard_rules()
+	_wave_rules()
 	_full_runs()
 	for spare in ["", ".bak", ".tmp", ".broken"]:
 		DirAccess.remove_absolute(Save.path + spare)
@@ -364,8 +375,7 @@ func _v2_rules() -> void:
 	g.wait_release = false
 	g.input.aim = Vector2(500, 260)
 	g.input.fire = true
-	g.to_spawn = 1
-	g.spawn_t = 999.0
+	_quiet(g)
 	for i in 200:
 		g.tick(1.0 / 60.0)
 	check(p.overheated, "레이저를 계속 쏘면 과열된다")
@@ -399,19 +409,22 @@ func _v2_rules() -> void:
 	g._gain("curse", "flesh", 0)
 	g.dollars = 999
 	p.hp = 1.0
-	check(not g.buy_heal(), "허기는 치료를 막는다")
+	g.curses.erase("blood")
+	check(g.buy_heal(), "허기여도 치료는 산다")
 	# 피의 달
 	g.night = 11
 	g.next_event = "blood"
 	g.zombies.clear()
 	g.start_night()
-	check(g.to_spawn == Data.night_count(12) * 2, "피의 달엔 좀비가 두 배")
+	check(g.plan.reduce(func(a, b): return a + b) == Data.night_count(12) * 2 and g.plan.size() == 4, "피의 달엔 좀비가 두 배")
 	g.free()
 	# 최종 보스 세 단계
 	var f := new_game()
 	f.night = 29
 	f.zombies.clear()
 	f.start_night()
+	f.plan.assign([1])
+	f._next_wave()
 	f.to_spawn = 0
 	var b := f.boss
 	check(b.stage == 1 and b.sheet() == "final1", "처음엔 사람이다")
@@ -557,9 +570,9 @@ func _v3_rules() -> void:
 	k.phase = "shop"
 	k.night = 0
 	k.start_night()
-	k.to_spawn = 0
-	k.spawn_t = 999.0
-	check(k.bar_hp == Data.BAR_HP and k.mines.size() == 3, "밤마다 바리케이드와 지뢰를 새로 놓는다")
+	_quiet(k)
+	check(k.kit == {"mine": 3, "barricade": 1} and k.bar_hp == 0.0, "산 설치물은 손에 들고 시작한다")
+	check(k.place("barricade", Vector2(Data.BAR_X, 40.0)) and k.bar_hp == Data.BAR_HP and not k.place("barricade", Vector2(300.0, 40.0)), "바리케이드는 하나만 놓는다")
 	k.mines.clear()
 	k.player.x = 200.0
 	k.player.iframe = 0.0
@@ -639,8 +652,7 @@ func _v3_rules() -> void:
 	var loads := []
 	for fps: int in Save.FPS:
 		var g := new_game()
-		g.to_spawn = 1
-		g.spawn_t = 999.0
+		_quiet(g)
 		g.wait_release = false
 		g._gain("weapon", "smg", 0)
 		g._gain("weapon", "shotgun", 1)
@@ -749,7 +761,7 @@ func _pets() -> void:
 		g.phase = "shop"
 		g.night = 0
 		g.start_night()
-		g.to_spawn = 0
+		_quiet(g)
 		g.player.hp = 100.0
 		g.zombies.clear()
 		var z := g.add_zombie("walker", 430.0)
@@ -782,7 +794,7 @@ func _pets() -> void:
 		g.phase = "shop"
 		g.night = 0
 		g.start_night()
-		g.to_spawn = 0
+		_quiet(g)
 		g.zombies.clear()
 		for i in n:
 			var z := g.add_zombie("walker", 420.0 + i * 5.0)
@@ -795,7 +807,7 @@ func _pets() -> void:
 	g.call_pet("owl")
 	g.phase = "shop"
 	g.start_night()
-	g.to_spawn = 0
+	_quiet(g)
 	g.zombies.clear()
 	for id in ["walker", "bomber", "armor"]:
 		g.add_zombie(id, 500.0).entered = true
@@ -824,12 +836,12 @@ func _daily_rules() -> void:
 	var b := new_game(true)
 	check(b.phase == "shop" and b.bought.size() == 4 and not b.buy_daily("mine"), "이어하기로 같은 아침에 두 번 못 산다")
 	b.leave_shop()
-	check(b.mines.size() == 3 and b.bar_hp > 0.0 and b.gear.has("wire"), "산 밤에 설치된다")
+	check(b.kit == {"mine": 3, "wire": 2, "barricade": 1} and b.gear.has("wire"), "산 밤에 설치할 수 있다")
 	b.hurt_player(1.0, 900.0)
 	b.save_day()
 	Save.load_game()
 	var c := new_game(true)
-	check(c.phase == "fight" and c.mines.size() == 3 and c.bar_hp > 0.0 and c.gear.has("medkit"), "밤을 다시 시작하면 산 것도 그대로다")
+	check(c.phase == "fight" and c.kit.size() == 3 and c.gear.has("medkit"), "밤을 다시 시작하면 산 것도 그대로다")
 	c._open_shop()
 	check(c.gear == (["vest", "medkit"] as Array[String]) and c.bought.is_empty(), "다음 아침엔 안 쓴 구급상자만 남는다")
 	c.dollars = 5000
@@ -860,8 +872,7 @@ func _daily_rules() -> void:
 ## 안 주운 달러는 사라진다
 func _cash_rules() -> void:
 	var g := new_game()
-	g.to_spawn = 99
-	g.spawn_t = 999.0
+	_quiet(g)
 	var z := g.add_zombie("walker", 1500.0)
 	g._drop_cash(z, 10, 1)
 	z.dead = true
@@ -896,8 +907,7 @@ func _foe_rules() -> void:
 	var g := new_game()
 	g.night = 12
 	g.phase = "fight"
-	g.to_spawn = 99
-	g.spawn_t = 9999.0
+	_quiet(g)
 	var p := g.player
 	p.x = 500.0
 	# 침: 서 있으면 맞고 비키면 안 맞는다
@@ -1306,8 +1316,7 @@ func _rank_rules() -> void:
 func _spear_rules() -> void:
 	var g := new_game()
 	g._gain("melee", "spear", 1)
-	g.to_spawn = 99
-	g.spawn_t = 999.0
+	_quiet(g)
 	g.player.x = 400.0
 	g.player.draw_melee(g)
 	for side in [1, -1]:
@@ -1475,8 +1484,7 @@ func _sixty_rules() -> void:
 		var n := new_game()
 		n.night = 1
 		n.phase = "fight"
-		n.to_spawn = 99
-		n.spawn_t = 9999.0
+		_quiet(n)
 		n.player.x = 500.0
 		n.player.d = 36.0
 		return n
@@ -1484,7 +1492,7 @@ func _sixty_rules() -> void:
 
 	# 총 피해에 붙는 것들
 	for row in [["critdmg", 3, {"crit": true}, "body", 25.0, 29.5], ["aimed", 0, {}, "head", 16.0, 20.0], ["giant", 0, {}, "body", 10.0, 10.0],
-			["near", 0, {"from": Vector2(620, 240)}, "body", 10.0, 13.0], ["far", 0, {"from": Vector2(300, 240)}, "body", 10.0, 13.0], ["far", 0, {}, "body", 10.0, 10.0], ["near", 0, {}, "body", 10.0, 10.0]]:
+			["near", 0, {"from": Vector2(620, 240)}, "body", 10.0, 13.0], ["far", 0, {"from": Vector2(200, 240)}, "body", 10.0, 13.0], ["far", 0, {}, "body", 10.0, 10.0], ["near", 0, {}, "body", 10.0, 10.0]]:
 		var g: Game = fresh.call()
 		_near(_hit(g, _dummy(g), row[3], row[2]), row[4], row[0] + " 사기 전")
 		g._gain("perk", row[0], row[1])
@@ -1699,14 +1707,30 @@ func _sixty_rules() -> void:
 	for i in 4000:
 		g._actives(dt)
 	check(is_equal_approx(p.hp, 60.0), "재생은 60%까지")
-	g._gain("perk", "dodge")
-	var missed := 0
-	for i in 4000:
-		p.hp = 100.0
-		p.iframe = 0.0
-		g.hurt_player(1.0, 600.0)
-		missed += int(p.hp == 100.0)
-	check(absf(missed / 4000.0 - 0.1) < 0.02, "회피 10%% (%d)" % missed)
+	g._gain("perk", "breath")
+	p.hp = 50.0
+	g.phase = "fight"
+	g.zombies.clear()
+	g.to_spawn = 0
+	g.plan.assign([5])
+	g.phase = "fight"
+	g.rest_t = 0.0
+	g.tick(1.0 / 60.0)
+	check(g.resting() and absf(p.hp - 55.0) < 0.1, "숨 고르기는 웨이브마다 5%% (%.2f / %.1f / %s)" % [p.hp, g.max_hp(), g.rest_t])
+	# 허기: 3초 동안 못 잡으면 1초에 1씩, 쉬는 동안엔 멈춘다
+	g.curses.append("flesh")
+	p.hp = 50.0
+	for i in 60 * 5:
+		g._hunger(1.0 / 60.0)
+	check(p.hp == 50.0, "쉬는 동안엔 배고프지 않다")
+	g.rest_t = 0.0
+	_dummy(g, "walker", p.x + 200.0)
+	for i in 60 * 5:
+		g._hunger(1.0 / 60.0)
+	check(absf(p.hp - 48.0) < 0.1, "3초 뒤부터 1초에 1 (%.2f)" % p.hp)
+	for i in 60 * 90:
+		g._hunger(1.0 / 60.0)
+	check(p.hp == 1.0, "배고픔만으로는 안 죽는다")
 	g.free()
 
 	# 동료 훈련
@@ -1861,8 +1885,7 @@ func _melee_evo_rules() -> void:
 		var g := new_game()
 		g.night = 3
 		g.phase = "fight"
-		g.to_spawn = 99
-		g.spawn_t = 9999.0
+		_quiet(g)
 		g.player.x = 500.0
 		g.player.d = 40.0
 		g._gain("melee", id)
@@ -2063,8 +2086,7 @@ func _evo_rules() -> void:
 				g = new_game()
 				g.night = 1
 				g.phase = "fight"
-				g.to_spawn = 99
-				g.spawn_t = 9999.0
+				_quiet(g)
 				var p := g.player
 				p.x = 500.0
 				p.d = 36.0
@@ -2102,3 +2124,181 @@ func _evo_rules() -> void:
 			print("  %s 7초 피해 %d -> %d" % [id, dealt[0], dealt[1]])
 	Save.run = {}
 	Save.gold = 0
+
+
+## 일반 좀비의 가드와 떨어지는 팔
+func _guard_rules() -> void:
+	var g := new_game()
+	_quiet(g)
+	g.player.x = 300.0
+	var z := _dummy(g, "walker", 600.0)
+	z.max_hp = 200.0
+	z.hp = 200.0
+	z.face = -1
+	z.arm = "pan"
+	_hit(g, z, "head")
+	check(z.guard_t > 0.0 and not z.guarding(), "머리를 맞고 살아 있으면 움찔한 다음 가드를 올린다")
+	z.hurt_t = 0.0
+	check(z.guarding() and z.skin() == "walker_g2", "팔로 얼굴을 가린다")
+	var head := z.part_rect("head").get_center()
+	var far := head - Vector2(80, 0)
+	check(z.hit(far, head, 1.5)[1] == "arms" and z.hit(Vector2(far.x, z.center().y), z.center(), 1.5)[1] == "body", "머리 앞은 팔이 막고 몸통은 열려 있다")
+	check(z.hit(head + Vector2(80, 0), head, 1.5)[1] == "head", "뒤에서는 머리에 맞는다")
+	var had := z.hp
+	var shoot := func(dmg: float, id: String) -> void:
+		g.bullets.clear()
+		var at := z.part_rect("head").get_center()
+		g.add_bullet(at - Vector2(30, 0), 0.0, Data.WEAPONS[id].merged({"sink": 0.0}, true), dmg, {"turret": true, "bounced": true})
+		for i in 4:
+			g._bullets(1.0 / 60.0)
+	shoot.call(40.0, "rifle")
+	check(z.hp == had and z.arm_dmg == 40.0 and z.arms == 2, "팔이 막으면 몸은 안 다친다")
+	shoot.call(12.0, "rifle")
+	check(z.hp == had and z.arms == 1 and z.arm == "" and g.fx.pieces.size() == 2, "체력의 25%를 맞으면 팔이 떨어지고 무기도 놓친다")
+	shoot.call(20.0, "sniper")
+	check(z.hp < had and z.arm_dmg == 20.0, "꿰뚫는 탄은 팔을 지나 머리에 박힌다")
+	z.hp = 200.0
+	z.hurt_t = 0.0
+	shoot.call(60.0, "rifle")
+	check(z.arms == 0 and not z.guarding() and z.skin() == "walker_a0" and z.hit(far, head, 1.5)[1] == "head", "두 팔을 잃으면 못 가린다")
+	z.set_state("windup", 0.3)
+	check(z.att == 2, "팔이 없으면 문다")
+	for i in 240:
+		g.fx.tick(1.0 / 60.0)
+	check(g.fx.pieces.all(func(c): return c.y == Data.GROUND - c.rest and c.v == Vector2.ZERO and absf(sin(c.rot)) < 0.05), "떨어진 팔은 튕기다 바닥에 눕는다")
+	var other := _dummy(g, "runner", 700.0)
+	_hit(g, other, "head")
+	check(other.guard_t == 0.0, "다른 좀비는 가드를 안 한다")
+	z = _dummy(g, "walker", 800.0)
+	z.raise_guard()
+	for i in int(Data.GUARD_TIME * 60.0) + 2:
+		z.tick(1.0 / 60.0, g)
+	check(not z.guarding(), "4초가 지나면 내린다")
+	g.free()
+	# 침: 가까우면 앞으로, 멀면 하늘로
+	g = new_game()
+	_quiet(g)
+	var p := g.player
+	p.x = 300.0
+	var s := _dummy(g, "spitter", 450.0)
+	for i in 60:
+		p.iframe = 9.0
+		s.tick(1.0 / 60.0, g)
+	check(g.spits.size() == 1 and g.acids.is_empty(), "가까우면 앞으로 뱉는다")
+	p.iframe = 0.0
+	p.hp = 100.0
+	var tall := 0.0
+	var start: float = g.spits[0].p.y
+	while g.spits.size():
+		tall = maxf(tall, start - g.spits[0].p.y)
+		g._spits(1.0 / 60.0)
+	check(p.hp < 100.0 and tall > 4.0, "포물선으로 날아와 맞는다 (%.0f)" % tall)
+	s = _dummy(g, "spitter", 560.0)
+	s.d = p.d
+	g.zombies.assign([s])
+	for i in 60:
+		s.tick(1.0 / 60.0, g)
+	check(g.spits.is_empty() and g.acids.size() == 1, "멀면 하늘로 쏜다")
+	# 활: 즉발, 떨어지는 화살, 미리 보이는 길
+	g.zombies.clear()
+	g._gain("weapon", "bow")
+	g._evolve("weapon", "bow")
+	check(not Data.WEAPONS.bow.has("charge") and not Data.WEAPONS.bow2.has("charge"), "활은 모으지 않고 바로 쏜다")
+	for id in ["bow", "bow2"]:
+		var w: Dictionary = Data.WEAPONS[id]
+		var from := Vector2(320.0, Data.GROUND)
+		for far_at: float in [80.0, 250.0, 420.0]:
+			var to := from + Vector2(far_at, -20.0)
+			g.input.aim = to
+			var a := Game.lob_angle(from, to, w)
+			g.bullets.clear()
+			g.add_bullet(from, a, w, 1.0)
+			var miss := 999.0
+			while g.bullets.size() and g.bullets[0].p.x < to.x + 20.0:
+				var was: Vector2 = g.bullets[0].p
+				g._bullets(1.0 / 60.0)
+				if g.bullets.size():
+					miss = minf(miss, Geometry2D.get_closest_point_to_segment(to, was, g.bullets[0].p).distance_to(to))
+			check(miss < 9.0, "%s: %d 거리에서 겨눈 자리로 떨어진다 (%.1f)" % [id, far_at, miss])
+	g.free()
+
+
+## 웨이브와 쉬는 시간, 직접 놓는 설치물
+func _wave_rules() -> void:
+	for n in range(1, 31):
+		var total := Data.night_count(n)
+		var list := Data.waves(n, total)
+		check(list.reduce(func(a, b): return a + b) == total and list.size() == Data.wave_count(n), "%d일째: 나눠도 합은 그대로다 %s" % [n, list])
+		for i in range(1, list.size()):
+			check(list[i] >= list[i - 1], "뒤 웨이브가 더 크다")
+	var g := new_game()
+	check(g.resting() and g.wave == 0 and g.zombies.is_empty(), "밤은 잠깐의 준비로 시작한다")
+	for i in int(Data.FIRST_REST * 60.0) + 3:
+		g.tick(1.0 / 60.0)
+	check(g.wave == 1 and g.plan.size() == 1 and g.to_spawn + g.zombies.size() == Data.waves(1, Data.night_count(1))[0], "첫 웨이브가 온다")
+	g.to_spawn = 0
+	g.zombies.clear()
+	g.pickups.append({"p": Vector2(1200, 200), "d": 20.0, "v": Vector2.ZERO, "cash": 5, "pull": false, "age": Data.CASH_LIFE - 5.9})
+	g.tick(1.0 / 60.0)
+	check(g.resting() and g.phase == "fight", "웨이브를 다 잡으면 쉰다")
+	var old: float = g.pickups[0].age
+	for i in 60 * 6:
+		g.tick(1.0 / 60.0)
+	check(g.resting() and is_equal_approx(g.pickups[0].age, old), "쉬는 7초 동안 돈이 안 사라진다")
+	# 쉬는 동안엔 바로, 싸울 땐 1초 멈춰서 놓는다
+	g.kit = {"mine": 3, "wire": 2, "barricade": 1}
+	var p := g.player
+	p.x = 400.0
+	g.wait_release = false
+	g.pick_place("mine")
+	check(g.placing == "mine", "4번으로 지뢰를 고른다")
+	g.input.aim = Vector2(900.0, Data.GROUND + 30.0)
+	check(g.place_spot() == Vector2(400.0 + Data.PLACE_FAR, 30.0), "멀리 겨눠도 가까운 자리까지만")
+	g.input.fire = false
+	g.tick(1.0 / 60.0)
+	g.input.fire = true
+	g.tick(1.0 / 60.0)
+	g.input.fire = true
+	g.tick(1.0 / 60.0)
+	check(g.mines.size() == 1 and g.kit.mine == 2 and g.bullets.is_empty(), "쉬는 시간엔 바로 놓인다")
+	check(not g.can_place("mine", g.place_spot()), "같은 자리엔 못 놓는다")
+	while g.resting():
+		g.input.fire = false
+		g.tick(1.0 / 60.0)
+	check(g.wave == 2 and g.plan.is_empty(), "7초 뒤 다음 웨이브")
+	g.spawn_t = 999.0
+	g.zombies.clear()
+	g.pick_place("mine")
+	g.pick_place("wire")
+	g.input.aim = Vector2(p.x + 60.0, 250.0)
+	g.tick(1.0 / 60.0)
+	g.input.fire = true
+	var at := p.x
+	var took := 0
+	while g.wires.is_empty() and took < 200:
+		g.input.move = 1.0
+		g.tick(1.0 / 60.0)
+		took += 1
+	check(took > 55 and took < 66 and absf(p.x - at) < 6.0, "싸울 땐 1초 멈춰서 놓는다 (%d, %.1f)" % [took, p.x - at])
+	g.input.move = 0.0
+	g.input.fire = false
+	check(not g.can_place("barricade", Vector2(g.wires[0] + 10.0, 40.0)) and g.can_place("barricade", Vector2(g.wires[0] - 90.0, 40.0)), "철조망과 겹치지 않는다")
+	g.input.cancel = true
+	g.tick(1.0 / 60.0)
+	check(g.placing == "", "오른쪽 단추로 그만둔다")
+	g.to_spawn = 0
+	g.zombies.clear()
+	g.tick(1.0 / 60.0)
+	check(g.phase == "clear", "마지막 웨이브를 막으면 밤이 끝난다")
+	g.free()
+	# 보스는 마지막 웨이브에 온다
+	g = new_game()
+	g.night = 9
+	g.phase = "shop"
+	g.start_night()
+	check(g.boss == null and g.plan.size() == 2, "보스 날은 보통 웨이브로 시작한다")
+	g._next_wave()
+	check(g.boss == null, "첫 웨이브엔 보스가 없다")
+	g._next_wave()
+	check(g.boss != null and g.wave == 2, "마지막 웨이브에 보스가 온다")
+	g.free()

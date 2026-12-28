@@ -37,7 +37,12 @@ var acids: Array[Dictionary] = []  ## 하늘로 쏜 산성 침. 표시된 자리
 var nades: Array[Dictionary] = []
 var waves: Array[Dictionary] = []
 var pickups: Array[Dictionary] = []
-var to_spawn := 0
+var to_spawn := 0  ## 이번 웨이브에 아직 안 나온 수
+var plan: Array[int] = []  ## 아직 안 온 웨이브들의 마릿수
+var wave := 0
+var wave_n := 0
+var rest_t := 0.0  ## 다음 웨이브까지 쉬는 시간
+var pack_left := 0  ## 지금 이어서 나오는 무리의 남은 수
 var spawn_t := 0.0
 var boss: Zombie = null
 var pets: Array[String] = []
@@ -50,6 +55,13 @@ var cash_left := 0.0  ## 1달러가 안 되는 나머지
 var bar_hp := 0.0  ## 바리케이드에 남은 체력
 var bar_max := 1.0
 var bar_flash := 0.0
+var bar_x := Data.BAR_X
+var wires: Array[float] = []  ## 깔아 둔 철조망의 x
+var kit := {}  ## 아직 안 놓은 설치물의 수
+var placing := ""  ## 놓을 자리를 고르는 설치물
+var place_t := 0.0  ## 싸우는 중에 설치하느라 멈춰 있는 시간
+var place_at := Vector2.ZERO
+var spits: Array[Dictionary] = []  ## 앞으로 뱉은 산성 침
 var mines: Array[Dictionary] = []  ## 바닥에 깐 지뢰 {x, d}
 var bought: Array[String] = []  ## 오늘 아침에 산 소모품
 var mag_cd := 0.0
@@ -75,6 +87,8 @@ var swept: Array[Zombie] = []  ## 방금 근접 공격에 맞은 적
 var dog_gap := 0.0  ## 다음 개가 덮치기까지
 var flyers: Array[Dictionary] = []  ## 헤비 브레이커에 맞아 날아가는 시체
 var bombs: Array[Dictionary] = []  ## 떨어지는 폭탄 {to, t, dmg}
+var guard_hit := 0.0  ## 보호막이 막 깨진 순간 1에서 줄어든다
+var hunger := 0.0  ## 허기: 마지막으로 처치한 뒤 지난 시간
 var guard := 0  ## 보호막이 오늘 밤 더 막아 줄 수
 var safe_t := 0.0  ## 안 맞고 지난 시간
 var hunt_n := 0
@@ -178,6 +192,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_E: input.e = true
 			KEY_1, KEY_2: player.equip(slots[e.physical_keycode - KEY_1], self)
 			KEY_3: player.draw_melee(self)
+			KEY_4, KEY_5, KEY_6: pick_place(Data.PLACE_ORDER[e.physical_keycode - KEY_4])
 	elif e is InputEventMouseButton and e.pressed:
 		match e.button_index:
 			MOUSE_BUTTON_RIGHT: input.cancel = true
@@ -233,8 +248,11 @@ func start_night() -> void:
 	phase = "fight"
 	event = next_event
 	next_event = ""
-	to_spawn = int(Data.night_count(night) * (1.0 + Data.LEVEL_COUNT * level) * (2.0 if event == "blood" else 1.0))
-	spawn_t = 0.8
+	plan = Data.waves(night, int(Data.night_count(night) * (1.0 + Data.LEVEL_COUNT * level) * (2.0 if event == "blood" else 1.0)))
+	wave = 0
+	wave_n = plan.size()
+	to_spawn = 0
+	rest_t = Data.FIRST_REST
 	wait_release = true
 	for a in actives:
 		a.cd = 0.0
@@ -248,6 +266,7 @@ func start_night() -> void:
 	guard = int(perk_n("guard"))
 	safe_t = 0.0
 	hunt_n = 0
+	hunger = 0.0
 	hunt_t = 0.0
 	swap_t = 0.0
 	rampage_t = 0.0
@@ -257,11 +276,16 @@ func start_night() -> void:
 	marked = null
 	pet = Pet.make(pet_id, player) if pet_id != "" else null
 	bar_max = Data.BAR_HP * Data.hp_mult(night)
-	bar_hp = bar_max if gear.has("barricade") else 0.0
+	bar_hp = 0.0
 	mines.clear()
-	if gear.has("mine"):
-		for mx: float in Data.MINE_X:
-			mines.append({"x": mx, "d": randf_range(0.2, 0.8) * Data.DEPTH})
+	wires.clear()
+	spits.clear()
+	placing = ""
+	place_t = 0.0
+	kit = {}
+	for id: String in Data.PLACE_ORDER:
+		if gear.has(id):
+			kit[id] = {"mine": Data.MINE_X.size(), "wire": Data.WIRES, "barricade": 1}[id]
 	for id in weapons:
 		player.ammo[id] = mag_size(id)
 	player.reload_t = 0.0
@@ -276,9 +300,31 @@ func start_night() -> void:
 		hud.banner("%d일째 밤: %s" % [night, Data.EVENTS[event].name], Data.EVENTS[event].desc, "", 3.0)
 	else:
 		hud.banner("%d일째 밤" % night, "%s 등장" % Data.BOSS_NAMES[night] if Data.is_boss_night(night) else Data.STAGES[Data.stage(night)])
-	if Data.is_boss_night(night):
-		boss = add_zombie("final" if night == Data.LAST_NIGHT else "boss", Data.WORLD_W + 40.0)
+
+
+func resting() -> bool:
+	return phase == "fight" and rest_t > 0.0
+
+
+func _next_wave() -> void:
+	rest_t = 0.0
+	wave += 1
+	to_spawn = plan.pop_front()
+	spawn_t = 0.0
+	pack_left = 0
+	var last := plan.is_empty()
+	var sub := "%d마리" % to_spawn
+	if last and Data.is_boss_night(night):
+		boss = add_zombie("final" if night == Data.LAST_NIGHT else "boss", _spawn_x() + 20.0)
 		boss.cooldown = 3.0
+		sub = "%s 등장" % Data.BOSS_NAMES[night]
+	hud.wave_banner("마지막 웨이브" if last else "%d웨이브" % wave, sub)
+	Sfx.play("night", 0.6, 0.0)
+
+
+## 첫 웨이브는 맵 끝에서 걸어오고, 다음부터는 화면 바로 밖에서 온다
+func _spawn_x() -> float:
+	return Data.WORLD_W + 25.0 if wave <= 1 else minf(Data.WORLD_W + 25.0, cam_x + 380.0)
 
 
 func _world(dt: float) -> void:
@@ -286,6 +332,7 @@ func _world(dt: float) -> void:
 		time_played += dt
 		_find_hover()
 		_aim_input()
+		_place_input(dt)
 		player.tick(dt, self)
 		_actives(dt)
 	_spawn(dt)
@@ -305,25 +352,40 @@ func _world(dt: float) -> void:
 	_pickups(dt)
 	zombies = zombies.filter(func(z): return not z.dead)
 	fx.tick(dt)
-	if phase == "fight" and to_spawn <= 0 and zombies.is_empty():
-		_clear_night()
+	if phase == "fight" and to_spawn <= 0 and zombies.is_empty() and rest_t <= 0.0:
+		if plan.is_empty():
+			_clear_night()
+		else:
+			rest_t = Data.WAVE_REST
+			if perk("breath") > 0.0:
+				heal(max_hp() * share("breath"))
+				fx.word(player.pivot() - Vector2(0, 24), "+%d%%" % roundi(max_hp() * share("breath")), Color("7fe08a"))
 
 
 func _spawn(dt: float) -> void:
 	dog_gap = maxf(0.0, dog_gap - dt)
+	if resting():
+		rest_t -= dt
+		if rest_t <= 0.0:
+			_next_wave()
 	if phase != "fight" or to_spawn <= 0:
 		return
 	spawn_t -= dt
 	if spawn_t > 0.0 or zombies.size() >= Data.MAX_ALIVE:
 		return
-	spawn_t = Data.spawn_gap(night) * randf_range(0.5, 1.5) * (0.55 if event == "blood" else 1.0)
+	# 몇 마리씩 무리 지어 나오고, 무리와 무리 사이에 틈이 있다
+	if pack_left <= 0:
+		pack_left = randi_range(3, 6)
+	pack_left -= 1
+	var gap := Data.spawn_gap(night) * (0.55 if event == "blood" else 1.0)
+	spawn_t = gap * (randf_range(0.2, 0.5) if pack_left > 0 else randf_range(2.6, 4.0))
 	to_spawn -= 1
-	var id := pick_zombie(night)
-	var one := add_zombie(id, Data.WORLD_W + 25.0)
+	var id := pick_zombie(night, float(wave - 1) / maxf(1.0, wave_n - 1.0))
+	var one := add_zombie(id, _spawn_x())
 	# 개와 비둘기는 가끔 무리로 온다. 그날 나오는 수는 그대로다
 	if to_spawn > 0 and randf() < Data.PACK and (id == "dog" or id == "bird" and one.row() == Data.PIGEON):
 		for i in mini(to_spawn, randi_range(1, 2)):
-			var pal := add_zombie(id, Data.WORLD_W + 45.0 + i * 24.0)
+			var pal := add_zombie(id, _spawn_x() + 20.0 + i * 24.0)
 			to_spawn -= 1
 			pal.mutant = false
 			pal.bomb = false
@@ -333,17 +395,19 @@ func _spawn(dt: float) -> void:
 				pal.pick_alt()
 
 
-static func pick_zombie(n: int) -> String:
+## late: 이번 웨이브가 그날 밤의 어디쯤인가(0~1). 뒤 웨이브일수록 특수 좀비가 많다
+static func pick_zombie(n: int, late := 0.5) -> String:
+	var weights := {}
 	var total := 0.0
 	for id in Data.ZOMBIES:
 		if n >= Data.ZOMBIES[id].from:
-			total += Data.ZOMBIES[id].weight
-	var r := randf() * total
-	for id in Data.ZOMBIES:
-		if n >= Data.ZOMBIES[id].from:
-			r -= Data.ZOMBIES[id].weight
-			if r <= 0.0:
-				return id
+			weights[id] = float(Data.ZOMBIES[id].weight) * (1.0 if id == "walker" else lerpf(0.7, 1.3, late))
+			total += weights[id]
+	var roll := randf() * total
+	for id: String in weights:
+		roll -= weights[id]
+		if roll <= 0.0:
+			return id
 	return "walker"
 
 
@@ -403,6 +467,8 @@ func _actives(dt: float) -> void:
 		hunt_n = 0
 	heal_room = minf(Data.KILL_HEAL_ROOM, heal_room + Data.KILL_HEAL * dt)
 	safe_t += dt
+	guard_hit = maxf(0.0, guard_hit - dt * 3.0)
+	_hunger(dt)
 	if safe_t >= Data.REGEN_WAIT and perk("regen") > 0.0 and player.hp < max_hp() * Data.REGEN_LINE:
 		player.hp = minf(max_hp() * Data.REGEN_LINE, player.hp + perk_n("regen") * dt)
 	for i in actives.size():
@@ -415,11 +481,21 @@ func _actives(dt: float) -> void:
 				if not can_use(a):
 					Sfx.play("deny")
 				elif Data.ACTIVES[a.id].has("aimed"):  # 먼저 떨어질 자리를 보여 주고, 누르면 던진다
+					placing = ""
 					aiming = i
 					aim_armed = false
 					Sfx.play("click")
 				else:
 					_spend(a)
+
+
+## 허기 계약. 쉬는 시간이거나 가까이에 적이 없으면 멈추고, 이것만으로는 안 죽는다
+func _hunger(dt: float) -> void:
+	if not curses.has("flesh") or phase != "fight" or resting() or not zombies.any(func(z): return z.entered and absf(z.x - player.x) < 420.0):
+		return
+	hunger += dt
+	if hunger > Data.HUNGER_WAIT:
+		player.hp = maxf(minf(player.hp, 1.0), player.hp - dt)
 
 
 func _spend(a: Dictionary) -> void:
@@ -429,9 +505,98 @@ func _spend(a: Dictionary) -> void:
 
 
 func cancel_aim() -> void:
-	if aiming >= 0:
+	if aiming >= 0 or placing != "":
 		Sfx.play("click", 0.6)
 	aiming = -1
+	placing = ""
+
+
+# --- 설치 -------------------------------------------------------------
+
+func pick_place(id: String) -> void:
+	if placing == id:
+		cancel_aim()
+	elif int(kit.get(id, 0)) > 0 and phase == "fight" and place_t <= 0.0:
+		aiming = -1
+		placing = id
+		aim_armed = false
+		Sfx.play("click")
+
+
+## 마우스가 가리키는 설치 자리 (x, 깊이). 주인공 가까이로 당긴다
+func place_spot() -> Vector2:
+	var at: Vector2 = input.aim
+	return Vector2(clampf(at.x, player.x - Data.PLACE_FAR, player.x + Data.PLACE_FAR), clampf(at.y - Data.GROUND, 2.0, Data.DEPTH - 2.0))
+
+
+func can_place(id: String, at: Vector2) -> bool:
+	if at.x < Data.WALL_X + 30.0 or at.x > Data.WORLD_W - 60.0:
+		return false
+	if id == "mine":
+		return mines.all(func(m): return absf(m.x - at.x) > 18.0 or absf(m.d - at.y) > 14.0)
+	if bar_hp > 0.0 and absf(at.x - bar_x) < (60.0 if id == "wire" else 1.0):
+		return false
+	if wires.any(func(wx): return absf(wx - at.x) < (90.0 if id == "wire" else 60.0)):
+		return false
+	return id != "barricade" or zombies.all(func(z): return z.type == "bird" or absf(z.x - at.x) > z.w / 2.0 + 14.0)
+
+
+func place(id: String, at: Vector2) -> bool:
+	if int(kit.get(id, 0)) <= 0 or not can_place(id, at):
+		return false
+	kit[id] -= 1
+	match id:
+		"mine": mines.append({"x": at.x, "d": at.y})
+		"wire": wires.append(at.x)
+		"barricade":
+			bar_x = at.x
+			bar_hp = bar_max
+	Sfx.play("clank" if id != "mine" else "ready", 0.8)
+	fx.dust(Vector2(at.x, Data.GROUND + at.y), 6)
+	return true
+
+
+## 설치할 자리를 고르는 동안의 왼쪽 단추. 쉬는 시간엔 바로 놓이고, 싸울 땐 1초 멈춰 선다
+func _place_input(dt: float) -> void:
+	if place_t > 0.0:
+		input.fire = false
+		input.move = 0.0
+		input.move_y = 0.0
+		input.jump = false
+		if input.dash or input.cancel:
+			place_t = 0.0
+			cancel_aim()
+			return
+		place_t -= dt
+		if place_t <= 0.0:
+			_placed()
+		return
+	if placing == "":
+		return
+	if input.cancel or input.dash or phase != "fight":
+		cancel_aim()
+		return
+	var press: bool = input.fire
+	input.fire = false
+	if not press:
+		aim_armed = true
+	elif aim_armed:
+		aim_armed = false
+		place_at = place_spot()
+		if not can_place(placing, place_at):
+			Sfx.play("deny")
+		elif resting():
+			_placed()
+		else:
+			place_t = Data.PLACE_TIME
+
+
+func _placed() -> void:
+	if not place(placing, place_at):
+		Sfx.play("deny")
+	if int(kit.get(placing, 0)) <= 0:
+		placing = ""
+		wait_release = true
 
 
 ## 스킬을 겨누는 동안의 왼쪽 단추는 총이 아니라 던지기다
@@ -458,7 +623,7 @@ func active_cd(id: String) -> float:
 
 ## 응급 처치는 밤마다 정해진 수만큼만 쓴다. 허기 계약이 있으면 못 쓴다
 func can_use(a: Dictionary) -> bool:
-	return a.id != "aid" or aid_left(a) > 0 and player.hp < max_hp() and not curses.has("flesh")
+	return a.id != "aid" or aid_left(a) > 0 and player.hp < max_hp()
 
 
 func aid_left(a: Dictionary) -> int:
@@ -489,7 +654,7 @@ func _use(id: String) -> void:
 			Sfx.play("clank")
 		"aid":
 			heal(max_hp() * power)
-			fx.word(player.pivot() - Vector2(0, 24), "+%d" % roundi(max_hp() * power), Color("7fe08a"))
+			fx.word(player.pivot() - Vector2(0, 24), "+%d%%" % roundi(max_hp() * power), Color("7fe08a"))
 			Sfx.play("buy")
 		"molotov":
 			_throw_at(aim_spots(id)[0], {"kind": "fire", "sec": count, "dmg": power})
@@ -662,6 +827,9 @@ func _clear_night() -> void:
 	phase_t = 2.2
 	dollars += night_cash()
 	acids.clear()
+	spits.clear()
+	cancel_aim()
+	place_t = 0.0
 	decoys.clear()
 	nades = nades.filter(func(n): return not n.has("foe"))
 	cars.clear()
@@ -1084,7 +1252,7 @@ func buy_with_gold(kind: String, id: String) -> bool:
 
 ## 소모품은 아침마다 종류별로 한 번. 남은 게 있으면 더 못 산다
 func can_buy_daily(id: String) -> bool:
-	return not bought.has(id) and not gear.has(id) and not (id == "medkit" and curses.has("flesh"))
+	return not bought.has(id) and not gear.has(id)
 
 
 func buy_daily(id: String) -> bool:
@@ -1208,7 +1376,7 @@ func roll_offers(morning := true) -> void:
 ## 지금 사도 쓸모가 있는가. 다 채웠거나 필요한 물건이 없으면 안 나온다
 func useful(id: String) -> bool:
 	if Data.ACTIVES.has(id):
-		return next_tier(id) < Data.TIERS.size() and (has_active(id) or actives.size() < 2) and not (id == "aid" and curses.has("flesh"))
+		return next_tier(id) < Data.TIERS.size() and (has_active(id) or actives.size() < 2)
 	var it: Dictionary = Data.PERKS[id]
 	if it.has("off") or perk(id) >= it.get("max", 999.0):
 		return false
@@ -1290,7 +1458,7 @@ func buy_offer(i: int) -> bool:
 
 
 func buy_heal() -> bool:
-	if curses.has("flesh") or dollars < Data.heal_price(night) or player.hp >= max_hp():
+	if dollars < Data.heal_price(night) or player.hp >= max_hp():
 		return false
 	dollars -= Data.heal_price(night)
 	player.hp = minf(max_hp(), player.hp + Data.HEAL)
@@ -1573,9 +1741,48 @@ func add_bullet(from: Vector2, angle: float, w: Dictionary, dmg: float, opt := {
 		"arrow": w.has("arrow") or w.has("piercing"), "flame": w.has("flame")})
 	if opt.has("crit"):
 		bullets[-1].crit = true
-	for k in ["fall", "arc", "burst", "blue", "piercing", "armor_stop", "fling", "home", "ice"]:
+	for k in ["fall", "arc", "burst", "blue", "piercing", "armor_stop", "fling", "home", "ice", "sink"]:
 		if w.has(k):
 			bullets[-1][k] = w[k]
+
+
+## 화살이 떨어질 바닥 높이(화면 y). 겨눈 적이나 바닥의 깊이를 따른다
+func arrow_floor() -> float:
+	return Data.GROUND + (maxf(player.d, hover.d) if hover != null else clampf(maxf(player.d, input.aim.y - Data.GROUND), 0.0, Data.DEPTH))
+
+
+## 화살이 날아갈 길. 처음 맞는 적이나 바닥에서 끝난다
+func arrow_path(from: Vector2, angle: float, w: Dictionary) -> PackedVector2Array:
+	var out := PackedVector2Array([from])
+	var v := Vector2.from_angle(angle) * float(w.speed)
+	var bottom := arrow_floor()
+	var p := from
+	for i in int(float(w.life) * 60.0):
+		v.y += float(w.sink) / 60.0
+		var next := p + v / 60.0
+		if next.y >= bottom:
+			out.append(p.lerp(next, clampf((bottom - p.y) / maxf(0.001, next.y - p.y), 0.0, 1.0)))
+			break
+		var near := 2.0
+		for z in zombies:
+			if not z.dead:
+				var h := z.hit(p, next, 1.5)
+				if not h.is_empty():
+					near = minf(near, h[0])
+		if near <= 1.0:
+			out.append(p.lerp(next, near))
+			break
+		p = next
+		out.append(p)
+		if p.x < Data.WALL_X or p.x > cam_x + 340.0:
+			break
+	return out
+
+
+## 떨어지는 만큼 위로 겨눠 at을 맞히는 각도
+static func lob_angle(from: Vector2, at: Vector2, w: Dictionary) -> float:
+	var time := from.distance_to(at) / float(w.speed)
+	return (at - Vector2(0, 0.5 * float(w.get("sink", 0.0)) * time * time) - from).angle()
 
 
 ## from에서 쏜 줄이 바닥이나 화면 끝에 닿는 곳
@@ -1659,6 +1866,8 @@ func _bullets(dt: float) -> void:
 			_home(b, dt)
 		if b.has("shell"):
 			b.v.y += 520.0 * dt
+		if b.has("sink"):
+			b.v.y += b.sink * dt
 		var a: Vector2 = b.p
 		var e: Vector2 = a + b.v * dt
 		var alive := true
@@ -1690,10 +1899,10 @@ func _bullets(dt: float) -> void:
 				blast_d = z.d
 				alive = false
 				break
-			if h[2] == "arms" and not b.arrow and not b.flame:
+			if h[2] == "arms" and not b.arrow and not b.has("armor_stop") and not b.flame:
 				hurt_arms(z, b.dmg * (Data.falloff(b, b.from.distance_to(a.lerp(e, h[0]))) if b.has("fall") else 1.0), a.lerp(e, h[0]), b.v, not b.turret)
 			else:
-				if h[2] == "arms" and b.arrow:  # 꿰뚫는 탄은 팔을 지나 머리에 박힌다
+				if h[2] == "arms" and not b.flame:  # 꿰뚫는 탄은 팔을 지나 머리에 박힌다
 					hurt_arms(z, b.dmg, a.lerp(e, h[0]), b.v, false)
 				_bullet_hit(b, z, a.lerp(e, h[0]), "head" if h[2] == "arms" else h[2])
 			if z.type == "armor" and b.has("armor_stop") and b.hit.is_empty() or z.type == "armor" and b.get("armor_stop", 1) == 0:
@@ -1722,8 +1931,16 @@ func _bullets(dt: float) -> void:
 					fx.ring(Vector2(e.x, Data.GROUND + blast_d), 78.0, Color("a8e4ff"), true)
 			elif b.has("burst"):
 				_burst(b, Vector2(e.x, blast_d))
+				fx.stick(e, b.v.angle(), false)
+			elif b.has("sink"):
+				fx.stick(e, b.v.angle(), false)
 			else:
 				fx.spark(e)
+			continue
+		if b.has("sink") and e.x < Data.WALL_X:
+			if b.has("burst"):
+				_burst(b, Vector2(Data.WALL_X, clampf(e.y - Data.GROUND, 0.0, Data.DEPTH)))
+			fx.stick(Vector2(Data.WALL_X, e.y), b.v.angle(), true)
 			continue
 		b.o = a
 		b.p = e
@@ -1928,6 +2145,7 @@ func kill_zombie(z: Zombie, opt := {}) -> void:
 		cash_left += float(z.info.cash) * income_mult() * (1.0 + streak_bonus()) * (2.0 if event == "blood" else 1.0)
 		var cash := int(cash_left + 0.0001)
 		cash_left -= cash
+		hunger = 0.0
 		if curses.has("flesh"):
 			kill_heal(2.0)
 		_drop_cash(z, cash, 8 if z.is_boss() else 1)
@@ -1996,7 +2214,7 @@ func explode(at: Vector2, radius: float, dmg: float, player_dmg := 0.0, extra :=
 			hurt_legs(z, hit, dir)
 			damage_zombie(z, hit, dir * 240.0, z.center(),
 				{"chain": true, "dir": Vector2(dir, -0.6).normalized()}.merged(extra))
-	if player_dmg > 0.0 and absf(at.x - Data.BAR_X) < radius:
+	if player_dmg > 0.0 and absf(at.x - bar_x) < radius:
 		hurt_barricade(player_dmg)
 	if player_dmg > 0.0 and pet != null and floor_dist(at, pet.x, pet.d) < radius:
 		pet.hurt(player_dmg, at.x, self)
@@ -2021,16 +2239,13 @@ func hurt_player(dmg: float, from_x: float, by: Zombie = null, above := false) -
 		by.shove(by.max_hp * 0.3, signf(by.x - player.x) * 200.0)
 		Sfx.play("clank", 0.6)
 		return
-	if randf() < share("dodge"):
-		player.iframe = Data.PLAYER.hurt_iframe
-		fx.word(player.pivot() - Vector2(0, 24), "회피", Color("bfe8ff"))
-		Sfx.play("dash", 0.6)
-		return
 	if guard > 0:
 		guard -= 1
 		player.iframe = Data.PLAYER.hurt_iframe
-		fx.ring(player.pivot() + Vector2(0, 12), 34.0, Color("7fc8ff"))
+		fx.shatter(player, Data.GUARD_COLORS[mini(guard, 3)])
+		guard_hit = 1.0
 		Sfx.play("clank")
+		Sfx.play("tesla", 0.35)
 		return
 	safe_t = 0.0
 	if streak >= 15:
@@ -2107,12 +2322,12 @@ func hurt_barricade(dmg: float) -> void:
 	bar_hp -= dmg
 	bar_flash = 0.06
 	Sfx.play("stomp", 0.3)
-	fx.dust(Vector2(Data.BAR_X, Data.GROUND + randf() * Data.DEPTH), 3)
+	fx.dust(Vector2(bar_x, Data.GROUND + randf() * Data.DEPTH), 3)
 	if bar_hp <= 0.0:
 		hud.toast("바리케이드가 부서졌다")
 		shake(5.0)
 		for i in 5:
-			fx.dust(Vector2(Data.BAR_X, Data.GROUND + i * 17.0), 8)
+			fx.dust(Vector2(bar_x, Data.GROUND + i * 17.0), 8)
 
 
 ## 전술 탄창: 헤드샷이 탄약을 돌려준다. 레이저는 열이 식는다
@@ -2215,6 +2430,45 @@ func spit_acid(z: Zombie) -> void:
 	Sfx.play("spit", 0.9)
 
 
+## 앞으로 뱉는 침. 낮은 포물선을 그리며 빠르게 날아온다
+func spit_front(z: Zombie) -> void:
+	var from := Vector2(z.x + z.face * 9.0, z.y - (18.0 if z.crawl else 60.0))
+	var foe: RefCounted = pet if pet != null and pet.up() and absf(pet.x - z.x) < absf(player.x - z.x) else player
+	var time := clampf(absf(foe.x - from.x) / Data.SPIT_SPEED, 0.25, 0.8)
+	var v := (Vector2(foe.x, foe.y - 38.0) - from) / time
+	v.y -= 0.5 * SPIT_GRAVITY * time
+	spits.append({"p": from, "v": v, "d": z.d, "vd": (foe.d - z.d) / time, "t": 0.0, "dmg": z.dmg * 1.1})
+	fx.spew(from + Vector2(0, z.d), v)
+	Sfx.play("spit", 1.0)
+
+
+func _spits(dt: float) -> void:
+	for s in spits:
+		s.t += dt
+		s.v.y += SPIT_GRAVITY * dt
+		s.p += s.v * dt
+		s.d = clampf(s.d + s.vd * dt, 0.0, Data.DEPTH)
+		var at := Vector2(s.p.x, s.p.y + s.d)
+		if s.p.distance_to(Vector2(player.x, player.y - 34.0)) < 34.0 and warded(at):
+			_ward(at)
+			s.gone = true
+		elif absf(s.p.x - player.x) < 11.0 and absf(s.d - player.d) < Data.LANE and s.p.y > player.y - 62.0 and s.p.y < player.y and player.iframe <= 0.0:
+			hurt_player(s.dmg, s.p.x - signf(s.v.x) * 20.0)
+			s.gone = true
+		elif pet != null and pet.up() and absf(s.p.x - pet.x) < 11.0 and absf(s.d - pet.d) < Data.LANE and s.p.y > pet.y - 60.0:
+			pet.hurt(s.dmg, s.p.x - signf(s.v.x) * 20.0, self)
+			s.gone = true
+		elif bar_hp > 0.0 and absf(s.p.x - bar_x) < 10.0 and s.v.x * (player.x - bar_x) > 0.0 and s.p.y > Data.GROUND - 44.0:
+			hurt_barricade(s.dmg)
+			s.gone = true
+		elif s.p.y >= Data.GROUND or s.p.x < Data.WALL_X:
+			s.gone = true
+		if s.has("gone"):
+			fx.splash(at)
+			Sfx.play("acid", 0.45)
+	spits = spits.filter(func(s): return not s.has("gone"))
+
+
 ## 하늘로 솟았다가 표시된 자리로 내리꽂히는 침의 화면 자리. 하늘 밖에 있으면 아주 먼 곳이다
 func acid_at(a: Dictionary) -> Vector2:
 	var land := Vector2(a.to.x, Data.GROUND + a.to.y)
@@ -2233,7 +2487,7 @@ func _acid_lands(a: Dictionary) -> void:
 		hurt_player(a.dmg, to.x, null, true)
 	if pet != null and floor_dist(to, pet.x, pet.d) < Data.ACID_RADIUS:
 		pet.hurt(a.dmg, to.x, self)
-	if absf(to.x - Data.BAR_X) < Data.ACID_RADIUS:
+	if absf(to.x - bar_x) < Data.ACID_RADIUS:
 		hurt_barricade(a.dmg)
 
 
@@ -2257,6 +2511,7 @@ func _projectiles(dt: float) -> void:
 		elif a.t >= Data.ACID_TIME:
 			_acid_lands(a)
 	acids = acids.filter(func(a): return a.t < Data.ACID_TIME)
+	_spits(dt)
 	_fly_blade(dt)
 	_go_around(dt)
 	ward_t = maxf(0.0, ward_t - dt)
@@ -2334,7 +2589,8 @@ func _drop_cash(z: Zombie, total: int, pieces: int) -> void:
 
 func _pickups(dt: float) -> void:
 	for c in pickups:
-		c.age += dt
+		if not resting() or c.age < Data.CASH_LIFE - 6.0 or c.age >= Data.CASH_LIFE or c.pull:  # 쉬는 동안에는 바닥의 돈이 안 사라진다
+			c.age += dt
 		var to := Vector3(player.x - c.p.x, player.y - 26.0 - c.p.y, player.d - c.d)
 		if c.age > 0.35 and c.age < Data.CASH_LIFE and to.length() < (Data.CROW_PICKUP if pet_id == "crow" else Data.PICKUP_RANGE):
 			c.pull = true  # 한 번 끌려오기 시작한 돈은 안 사라진다

@@ -59,7 +59,7 @@ const GUNS := {
 		"speed": 420.0, "knock": 0.0, "shake": 6.0, "recoil": 9.0, "pierce": 0, "len": 36, "life": 1.6, "blast": 82.0},
 	"bow": {"kick": 0.0, "kick_max": 0.0, "name": "활", "desc": "중갑을 관통한다. 한 발씩 장전한다", "price": 350, "gold": 12,
 		"dmg": 62.0, "rate": 3.0, "mag": 1, "reload": 1.05, "spread": 0.3, "pellets": 1,
-		"speed": 780.0, "knock": 110.0, "shake": 1.0, "recoil": 2.0, "pierce": 2, "len": 26, "life": 0.8, "arrow": true},
+		"speed": 780.0, "knock": 110.0, "shake": 1.0, "recoil": 2.0, "pierce": 2, "len": 26, "life": 1.4, "arrow": true, "sink": 420.0},
 	"flame": {"kick": 0.0, "kick_max": 0.0, "name": "화염방사기", "desc": "적을 불태워 지속 피해를 준다", "price": 720, "gold": 28,
 		"dmg": 5.0, "rate": 22.0, "mag": 90, "reload": 2.3, "spread": 9.0, "pellets": 1,
 		"speed": 360.0, "knock": 12.0, "shake": 0.6, "recoil": 1.0, "pierce": 99, "len": 37, "life": 0.42, "flame": true},
@@ -85,8 +85,8 @@ const GUNS_2 := {
 		"dmg": 34.0, "rate": 9.0, "mag": 24, "reload": 0.9, "spread": 2.0, "kick": 1.2, "knock": 80.0, "pierce": 1, "len": 27, "fall": [300.0, 560.0, 0.8], "dual": true},
 	"smg": {"name": "고속 기관단총", "desc": "계속 쏠수록 공격 속도가 빨라진다. 탄 퍼짐이 줄어든다", "evo": 380,
 		"dmg": 17.0, "rate": 14.0, "mag": 70, "reload": 1.3, "spread": 4.5, "kick": 0.8, "kick_max": 9.5, "len": 28, "pierce": 1, "ramp": 1.0, "ramp_time": 1.6, "fall": [220.0, 460.0, 0.7]},
-	"bow": {"name": "화염 활", "desc": "불화살이 박힌 자리에서 폭발한다. 꾹 누르면 폭발이 커진다", "evo": 450,
-		"dmg": 170.0, "reload": 0.6, "len": 28, "burst": 48.0, "charge": {"kind": "draw", "time": 0.8}},
+	"bow": {"name": "화염 활", "desc": "불화살이 박힌 자리에서 폭발한다", "evo": 450,
+		"dmg": 170.0, "reload": 0.6, "len": 28, "burst": 60.0},
 	"shotgun": {"name": "슬러그 샷건", "desc": "가운데 탄환의 공격력이 3배, 사거리가 2배다", "evo": 520,
 		"dmg": 24.0, "rate": 1.8, "mag": 8, "reload": 0.36, "pellets": 9, "len": 42, "slug": 3.0},
 	"rifle": {"name": "유탄 소총", "desc": "10발마다 유탄이 함께 나간다", "evo": 590,
@@ -209,8 +209,9 @@ const GRENADE_DMG := 110.0
 const GRENADE_RADIUS := 78.0
 const WIRE_DPS := 14.0
 const WIRE_SLOW := 0.45
+const WIRES := 2  ## 한 번 사면 깔 수 있는 수
 const WIRE_HALF := 34.0
-const WIRE_X := [430.0, 640.0]
+const WIRE_X := [430.0, 640.0]  ## 봇이 까는 자리
 const PET_ORDER := ["crow", "boar", "owl", "survivor"]
 const PETS := {
 	"crow": {"name": "까마귀", "desc": "달러 획득 범위가 증가하고, 달러를 2% 더 얻는다", "price": 300, "gold": 10},
@@ -239,7 +240,10 @@ const ALLY_POWER := 0.5
 const ALLY_RANGE := 380.0
 const ALLY_SPEED := 0.6  ## 다리를 절어서 주인공보다 느리다
 const ALLY_SPREAD := 0.4  ## 대신 총이 덜 퍼지고 멀어도 약해지지 않는다
-const BAR_X := 540.0
+const BAR_X := 540.0  ## 봇이 놓는 자리
+const PLACE_FAR := 110.0  ## 설치물을 놓을 수 있는 거리
+const PLACE_TIME := 1.0  ## 싸우는 중에 설치하느라 멈춰 서는 시간
+const PLACE_ORDER := ["mine", "wire", "barricade"]
 const BAR_HP := 400.0
 const MINE_X := [720.0, 900.0, 1080.0]
 const MINE_DMG := 90.0
@@ -283,8 +287,8 @@ const PERKS := {
 	"revive": {"name": "기사회생", "desc": "쓰러지면 체력 50%로 한 번 되살아난다", "tier": 5, "max": 1.0},
 	"shove": {"name": "충격탄", "desc": "총알이 적을 밀쳐 내는 힘 +{n}%", "n": [100, 200, 300], "tier": 0, "max": 3.0},
 	"swap": {"name": "빠른 교체", "desc": "무기를 바꾸면 3초 동안 공격 속도 +{n}%", "n": [30, 45, 60], "tier": 0, "max": 3.0},
-	"near": {"name": "근거리 사격", "desc": "가까운 적에게 총 피해 +{n}%", "n": [30, 45, 60], "tier": 0, "max": 3.0},
-	"far": {"name": "원거리 사격", "desc": "멀리 있는 적에게 총 피해 +{n}%", "n": [30, 45, 60], "tier": 0, "max": 3.0},
+	"near": {"name": "근거리 사격", "desc": "가까운 적(화면 1/4 안)에게 총 피해 +{n}%", "n": [30, 45, 60], "tier": 0, "max": 3.0},
+	"far": {"name": "원거리 사격", "desc": "먼 적(화면 절반 밖)에게 총 피해 +{n}%", "n": [30, 45, 60], "tier": 0, "max": 3.0},
 	"wide": {"name": "넓게 베기", "desc": "근접 공격 범위 +{n}%", "n": [30, 50], "tier": 0, "max": 2.0, "needs": "melee"},
 	"cold": {"name": "냉각탄", "desc": "맞은 적이 2초 동안 {n}% 느려진다", "n": [25, 35, 45], "tier": 1, "max": 3.0},
 	"aimed": {"name": "정밀 사격", "desc": "헤드샷 피해 +{n}%", "n": [25, 50, 75], "tier": 1, "max": 3.0},
@@ -303,11 +307,11 @@ const PERKS := {
 	"guard": {"name": "보호막", "desc": "매일 밤 처음 받는 공격 {n}번을 막는다", "n": [2, 3, 4], "tier": 3, "max": 3.0},
 	"regen": {"name": "재생", "desc": "5초 동안 안 맞으면 체력이 1초에 {n} 회복. 60%까지", "n": [1, 2, 3], "tier": 3, "max": 3.0},
 	"hunt": {"name": "사냥의 열기", "desc": "처치하면 3초 동안 공격 속도 +3%. 최대 +{n}%", "n": [15, 24, 33], "tier": 3, "max": 3.0},
-	"dodge": {"name": "회피", "desc": "{n}% 확률로 공격을 무시한다", "n": [10, 15, 20], "tier": 4, "max": 3.0},
+	"breath": {"name": "숨 고르기", "desc": "웨이브를 막을 때마다 체력 {n}% 회복", "n": [5, 8, 11], "tier": 1, "max": 3.0},
 }
 const CRIT_MULT := 2.5
-const NEAR_DIST := 120.0
-const FAR_DIST := 260.0
+const NEAR_DIST := 160.0  ## 화면 너비의 1/4
+const FAR_DIST := 320.0  ## 화면 너비의 절반
 const SWAP_TIME := 3.0
 const CHILL_TIME := 2.0
 const OPENING_SHOTS := 5
@@ -324,6 +328,8 @@ const REGEN_LINE := 0.6
 ## 겹쳤을 때의 한도: 공격 속도 배수, 받는 피해의 최소 비율, 처치 회복(1초에 차는 양과 모아 두는 양)
 const RATE_MAX := 4.0
 const TAKEN_MIN := 0.1
+const HUNGER_WAIT := 3.0  ## 허기: 이만큼 처치하지 못하면 체력이 준다
+const GUARD_COLORS := [Color("4aa8ff"), Color("ffd84a"), Color("ff9a3c"), Color("ff7ad0")]  ## 보호막이 1, 2, 3, 4번 남았을 때
 const KILL_HEAL := 5.0
 const KILL_HEAL_ROOM := 15.0
 const HOLSTER_TIME := 4.0
@@ -411,7 +417,7 @@ const EVENT_CHANCE := 0.3
 ## 위험한 거래: 공짜지만 대가가 있다. 되돌릴 수 없다
 const CURSES := {
 	"blood": {"name": "유리 심장", "good": "공격력 +50%", "bad": "최대 체력 절반"},
-	"flesh": {"name": "허기", "good": "처치할 때 체력 +2", "bad": "치료를 못 산다"},
+	"flesh": {"name": "허기", "good": "처치할 때 체력 +2", "bad": "3초 동안 처치하지 못하면 체력이 1초에 1씩 감소"},
 	"bone": {"name": "족쇄", "good": "치명타 확률 +25%", "bad": "이동 속도 -20%"},
 	"frenzy": {"name": "광기", "good": "공격 속도 +40%", "bad": "받는 피해 +40%"},
 	"jam": {"name": "폭주", "good": "장전 속도 +60%", "bad": "탄창 용량 절반"},
@@ -474,6 +480,8 @@ const ARMED_ARMOR := 0.4
 const ACID_TIME := 1.6
 const ACID_RADIUS := 36.0
 const ACID_MAX := 3
+const SPIT_FAR := 210.0  ## 이보다 가까우면 하늘 대신 앞으로 뱉는다
+const SPIT_SPEED := 300.0
 ## 수류탄을 떨구는 돌연변이 새
 const BOMBER_BIRD := 0.1
 const BIRD_LOOKS := 3
@@ -484,6 +492,9 @@ const PIGEON := 1
 const BIRD_TOP := 62.0  ## 새는 화면의 이 높이보다 위로 안 간다
 const BIRD_LIKES := [1, 0, 2, 2]  ## 까마귀는 중간, 비둘기는 낮게, 독수리와 돌연변이는 높게
 const MAX_ALIVE := 60
+const WAVE_REST := 7.0  ## 웨이브 사이에 쉬는 시간
+const FIRST_REST := 5.0  ## 밤이 시작되고 첫 웨이브까지
+const TAIL := 3  ## 웨이브에 이만큼 남으면 서둘러 온다
 
 
 static func _both(one: Dictionary, two: Dictionary) -> Dictionary:
@@ -505,6 +516,26 @@ static func stage(n: int) -> int:
 
 static func night_count(n: int) -> int:
 	return 10 + int(n * 1.9)
+
+
+## 하룻밤을 나누는 웨이브 수
+static func wave_count(n: int) -> int:
+	return 2 if n <= 5 or is_boss_night(n) else 3 if n <= 10 else 4 if n <= 20 else 5
+
+
+## 웨이브마다 나올 마릿수. 뒤로 갈수록 많아지고 합은 그대로다
+static func waves(n: int, total: int) -> Array[int]:
+	var count := wave_count(n)
+	var all := 0.0
+	for i in count:
+		all += 1.0 + 0.34 * i
+	var out: Array[int] = []
+	var left := total
+	for i in count:
+		var k := left if i == count - 1 else roundi(total * (1.0 + 0.34 * i) / all)
+		out.append(k)
+		left -= k
+	return out
 
 
 static func spawn_gap(n: int) -> float:

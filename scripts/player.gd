@@ -248,14 +248,14 @@ func _charge(dt: float, g: Game) -> void:
 		charge = 0.0
 		return
 	if not g.input.fire:
-		if charge > 0.0 or held > 0.0 and c.kind == "draw":
+		if charge > 0.0:
 			_release(g, c)
 		held = 0.0
 		charge = 0.0
 		full = false
 		return
 	held += dt
-	var wait := 0.0 if c.kind == "draw" else Data.TAP
+	var wait := Data.TAP
 	if held <= wait:
 		return
 	var k := (held - wait) / float(c.time)
@@ -326,7 +326,7 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 		return
 	if not g.input.fire and volley == 0:
 		return
-	if fire_cd > 0.0 or w.has("charge") and (w.charge.kind == "draw" or held > Data.TAP):
+	if fire_cd > 0.0 or w.has("charge") and held > Data.TAP:
 		return
 	_shoot(g, w)
 
@@ -344,17 +344,13 @@ func _shoot(g: Game, w: Dictionary, power := 0.0) -> void:
 	var last: bool = ammo[weapon] == 0 and g.perk("last") > 0.0
 	var dmg: float = w.dmg * g.damage_mult() * _shot_mult(g)
 	if power > 0.0:
-		if w.charge.kind == "thunder":
-			ammo[weapon] = maxi(0, int(ammo[weapon]) - int(4.0 * power))
-			if power >= 1.0:
-				_kickback(g, w)
-				g.storm(pivot(), aim, w, dmg * Data.THUNDER)
-				return
-			w = w.merged({"arc": w.arc + int(power * 5.0)}, true)
-			dmg *= 1.0 + (Data.THUNDER * 0.6 - 1.0) * power
-		else:
-			w = w.merged({"burst": w.burst * (1.0 + 0.7 * power)}, true)
-			dmg *= 1.0 + power
+		ammo[weapon] = maxi(0, int(ammo[weapon]) - int(4.0 * power))
+		if power >= 1.0:
+			_kickback(g, w)
+			g.storm(pivot(), aim, w, dmg * Data.THUNDER)
+			return
+		w = w.merged({"arc": w.arc + int(power * 5.0)}, true)
+		dmg *= 1.0 + (Data.THUNDER * 0.6 - 1.0) * power
 	if w.has("volley"):  # 첫 발은 바닥을 얼리고, 더 강한 둘째 발은 적을 따라간다
 		w = w.merged({"ice": true} if volley == 1 else {"home": null}, true)
 		dmg *= 0.6 if volley == 1 else 1.4
@@ -379,6 +375,8 @@ func _shoot(g: Game, w: Dictionary, power := 0.0) -> void:
 				g.bullets[-1].big = true
 				continue
 			g.add_bullet(m - Vector2.from_angle(aim) * 14.0 * shot, a, w, dmg, opt)  # 덤은 바로 뒤를 따라간다
+			if w.has("sink"):
+				g.bullets[-1].floor = g.arrow_floor()
 	if w.has("grenade"):
 		count += 1
 		if count % int(w.grenade) == 0:

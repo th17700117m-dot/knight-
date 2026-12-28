@@ -253,7 +253,7 @@ func _survivor(dt: float, g: Game) -> void:
 	if dist > minf(Data.ALLY_RANGE, 9999.0 if w.has("heat") else float(w.speed) * float(w.life) * 0.9):  # 불꽃이나 산탄이 닿는 데까지
 		return
 	var part := near.part_rect("legs" if near.type == "armor" else "body").get_center()
-	aim = (part - pivot()).angle()
+	aim = Game.lob_angle(pivot(), part, w)
 	if fire_cd > 0.0:
 		return
 	fire_cd = minf(0.0, fire_cd) + 1.6 / float(w.rate)
@@ -268,6 +268,7 @@ func _survivor(dt: float, g: Game) -> void:
 		for i in int(w.pellets):
 			g.add_bullet(from, a + deg_to_rad(randf_range(-1.0, 1.0) * float(w.spread) * Data.ALLY_SPREAD), w, dmg, {"turret": true, "bounced": true})
 			g.bullets[-1].erase("fall")
+			g.bullets[-1].floor = Data.GROUND + maxf(d, near.d)
 		if not w.has("arrow"):
 			g.fx.muzzle(from, aim, float(w.recoil) * 0.6)
 	Sfx.play(w.base, 0.45)

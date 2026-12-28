@@ -79,8 +79,8 @@ func refresh() -> void:
 	var full := g.player.hp >= g.max_hp()
 	var hp := "체력 (%s)" % g.hp_text()
 	var price := Data.heal_price(g.night)
-	Ui.button(root, Rect2(480, 194, 150, 22), hp if full else hp + "  치료 불가" if g.curses.has("flesh") else "%s  %d$" % [hp, price],
-		func(): _try(g.buy_heal()), Ui.CASH, not g.curses.has("flesh") and not full and g.dollars >= price)
+	Ui.button(root, Rect2(480, 194, 150, 22), hp if full else "%s  %d$" % [hp, price],
+		func(): _try(g.buy_heal()), Ui.CASH, not full and g.dollars >= price)
 	_owned()
 	var boss := Data.is_boss_night(g.night + 1)
 	Ui.button(root, Rect2(326, 324, 304, 28), "%d일째 밤으로%s" % [g.night + 1, "  (%s)" % (Data.BOSS_NAMES[g.night + 1] if boss else Data.EVENTS[g.next_event].name) if boss or g.next_event != "" else ""],

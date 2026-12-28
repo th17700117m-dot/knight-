@@ -20,15 +20,14 @@ func _box(x: float, y: float, w: float, h: float, c: Color) -> void:
 
 
 func _draw() -> void:
-	if g.gear.has("wire"):
-		_wire()
+	_wire()
 	for m in g.mines:
 		Art.draw(self, "props", 0, 2, Vector2(m.x, Data.GROUND + m.d))
 	if g.bar_hp > 0.0:
 		var k := g.bar_hp / g.bar_max
-		Art.draw(self, "barricade", 0, 0 if k > 0.66 else 1 if k > 0.33 else 2, Vector2(Data.BAR_X, Data.GROUND), 1, 0.0, Color.WHITE, g.bar_flash > 0.0)
-		_box(Data.BAR_X - 16, Data.GROUND - 48, 32, 4, Color("1b1a2b"))
-		_box(Data.BAR_X - 15, Data.GROUND - 47, 30.0 * k, 2, Color("e0a050"))
+		Art.draw(self, "barricade", 0, 0 if k > 0.66 else 1 if k > 0.33 else 2, Vector2(g.bar_x, Data.GROUND), 1, 0.0, Color.WHITE, g.bar_flash > 0.0)
+		_box(g.bar_x - 16, Data.GROUND - 48, 32, 4, Color("1b1a2b"))
+		_box(g.bar_x - 15, Data.GROUND - 47, 30.0 * k, 2, Color("e0a050"))
 	for c in g.pickups:
 		var y: float = c.p.y + c.d
 		var a := _cash_alpha(c)
@@ -40,6 +39,8 @@ func _draw() -> void:
 				_box(c.p.x + b[0], y + b[1] + sink, b[2], h, b[4])
 	if g.aiming >= 0:
 		_aim_area(g.actives[g.aiming].id)
+	if g.placing != "":
+		_place_area()
 	for z in g.zombies:
 		if z.fuse > 0.0:  # 터질 자리
 			var k := 1.0 - z.fuse / Data.FUSE
@@ -128,6 +129,9 @@ func _pointer() -> void:
 	if p.melee_out or p.running or p.dash_t > 0.0:
 		return
 	var from := p.muzzle()
+	if Data.WEAPONS[p.weapon].has("sink"):
+		_arrow_line(from)
+		return
 	var to := g.ray_end(from, p.aim)
 	for z in g.zombies:
 		var hit := z.hit(from, to, 1.0)
@@ -143,6 +147,48 @@ func _pointer() -> void:
 
 
 const AIM := Color("c8ecff")
+
+
+## 화살이 떨어지며 날아갈 길
+func _arrow_line(from: Vector2) -> void:
+	var p := g.player
+	var path := g.arrow_path(from, p.aim, Data.WEAPONS[p.weapon])
+	if path.size() < 2:
+		return
+	var k := 0.35 if p.reload_t > 0.0 else 1.0
+	draw_polyline(path, Color(1.0, 0.1, 0.08, 0.16 * k), 2.4, true)
+	draw_polyline(path, Color(1.0, 0.14, 0.1, 0.75 * k), 0.8, true)
+	var to := path[-1]
+	draw_circle(to, 3.2, Color(1.0, 0.1, 0.05, 0.3 * k), true, -1.0, true)
+	draw_circle(to, 1.6, Color(1.0, 0.2, 0.14, k), true, -1.0, true)
+
+
+## 설치물이 놓일 자리. 못 놓는 자리는 빨갛다
+func _place_area() -> void:
+	var busy := g.place_t > 0.0
+	var at := g.place_at if busy else g.place_spot()
+	var ok := busy or g.can_place(g.placing, at)
+	var c := AIM if ok else Color("ff5a48")
+	var ghost := Color(c.lerp(Color.WHITE, 0.4), 0.6)
+	match g.placing:
+		"mine":
+			draw_set_transform(Vector2(at.x, Data.GROUND + at.y), 0.0, Vector2(1.0, 0.55))
+			draw_circle(Vector2.ZERO, 14.0, Color(c, 0.18))
+			draw_arc(Vector2.ZERO, 14.0, 0.0, TAU, 40, Color(c, 0.9), 1.4, true)
+			draw_set_transform(Vector2.ZERO)
+			Art.draw(self, "props", 0, 2, Vector2(at.x, Data.GROUND + at.y), 1, 0.0, ghost)
+		"wire":
+			draw_texture_rect_region(WIRE, Rect2(roundf(at.x) - 52.0, Data.GROUND - 46.0, 104, 160), Rect2(g.wires.size() % 2 * 104, 0, 104, 160), ghost)
+			draw_rect(Rect2(at.x - Data.WIRE_HALF, Data.GROUND, Data.WIRE_HALF * 2.0, Data.DEPTH), Color(c, 0.14))
+			draw_rect(Rect2(at.x - Data.WIRE_HALF, Data.GROUND, Data.WIRE_HALF * 2.0, Data.DEPTH), Color(c, 0.8), false, 1.2)
+		"barricade":
+			Art.draw(self, "barricade", 0, 0, Vector2(at.x, Data.GROUND), 1, 0.0, ghost)
+			draw_rect(Rect2(at.x - 14.0, Data.GROUND, 28.0, Data.DEPTH), Color(c, 0.14))
+			draw_rect(Rect2(at.x - 14.0, Data.GROUND, 28.0, Data.DEPTH), Color(c, 0.8), false, 1.2)
+	if busy:  # 설치하는 중
+		var top := g.player.pivot() - Vector2(0, 38)
+		_box(top.x - 16, top.y, 32, 5, Color("14101c"))
+		_box(top.x - 15, top.y + 1, 30.0 * (1.0 - g.place_t / Data.PLACE_TIME), 3, AIM)
 
 
 ## 던질 스킬이 실제로 닿는 바닥. 여러 개가 겹치면 하나로 합친 테두리를 그린다
@@ -234,8 +280,9 @@ func _player(p: Player) -> void:
 	Art.draw(self, "hero", 0, p.frame(), feet, p.face, 0.0, Color.WHITE, white)
 	if p.dash_t > 0.0:
 		return
-	if g.stance_t > 0.0 or g.guard > 0:
-		var c := Color("9fd8ff") if g.stance_t > 0.0 else Color("6fa8ff", 0.5)
+	_guard(feet - Vector2(0, 31))
+	if g.stance_t > 0.0:
+		var c := Color("9fd8ff")
 		draw_arc(feet - Vector2(0, 30), 38.0, -PI / 2.0 - 1.1, -PI / 2.0 + 1.1, 20, Color(c, c.a * 0.55), 1.5, true)
 		draw_arc(feet - Vector2(0, 30), 38.0, 0.6, PI - 0.6, 20, Color(c, c.a * 0.3), 1.0, true)
 	if p.melee_out:
@@ -338,12 +385,30 @@ func _zombie(z: Zombie) -> void:
 		Ui.outlined(self, Vector2(z.x, z.y + z.d - z.h - 8), "!", Color("ff5040"), Ui.BOLD, 12)
 
 
+## 보호막: 몸을 감싸는 얇은 막. 두 번 남으면 노랑, 한 번 남으면 파랑
+func _guard(mid: Vector2) -> void:
+	if g.guard_hit > 0.0:  # 막 깨진 겹이 부풀며 사라진다
+		draw_set_transform(mid, 0.0, Vector2(0.6, 1.0) * (1.0 + 0.35 * (1.0 - g.guard_hit)))
+		draw_arc(Vector2.ZERO, 38.0, 0.0, TAU, 48, Color(Data.GUARD_COLORS[mini(g.guard, 3)], g.guard_hit), 2.5, true)
+	if g.guard > 0:
+		var c: Color = Data.GUARD_COLORS[mini(g.guard, 4) - 1]
+		var t := g.time_played
+		draw_set_transform(mid, 0.0, Vector2(0.6, 1.0))
+		draw_circle(Vector2.ZERO, 37.0, Color(c, 0.07 + 0.02 * sin(t * 3.0)), true, -1.0, true)
+		draw_arc(Vector2.ZERO, 37.0, 0.0, TAU, 48, Color(c, 0.4), 1.3, true)
+		for i in 2:  # 막을 따라 도는 빛
+			var a := t * 1.3 + i * PI
+			draw_arc(Vector2.ZERO, 37.0, a, a + 0.9, 14, Color(c.lerp(Color.WHITE, 0.45), 0.9), 1.8, true)
+		draw_arc(Vector2(-3, -5), 27.0, -2.5, -1.7, 10, Color(1, 1, 1, 0.35), 1.6, true)
+	draw_set_transform(Vector2.ZERO)
+
+
 const WIRE := preload("res://art/wire.png")
 
 
 func _wire() -> void:
-	for i in Data.WIRE_X.size():
-		draw_texture_rect_region(WIRE, Rect2(Data.WIRE_X[i] - 52.0, Data.GROUND - 46.0, 104, 160), Rect2(i % 2 * 104, 0, 104, 160))
+	for i in g.wires.size():
+		draw_texture_rect_region(WIRE, Rect2(g.wires[i] - 52.0, Data.GROUND - 46.0, 104, 160), Rect2(i % 2 * 104, 0, 104, 160))
 
 
 ## 기절한 적의 머리 위를 도는 별

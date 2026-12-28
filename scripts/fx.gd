@@ -22,6 +22,7 @@ var rings: Array[Dictionary] = []
 var nums: Array[Dictionary] = []
 var ghosts: Array[Dictionary] = []
 var corpses: Array[Dictionary] = []
+var arrows: Array[Dictionary] = []
 var pieces: Array[Dictionary] = []  ## 바닥에 구르는 팔과 무기
 
 
@@ -199,6 +200,30 @@ func acid(at: Vector2) -> void:
 		part(p + Vector2(cos(a) * randf_range(0, 14), 0), Vector2(cos(a) * randf_range(20, 130), randf_range(-190, -30)), ACID.pick_random(), randf_range(2, 5), randf_range(0.3, 0.7), {"grav": 420.0, "floor": p.y + randf_range(-6, 6)})
 	for i in 9:
 		_stain(p + Vector2(randf_range(-24, 24), randf_range(-9, 9)), Color(0.42, 0.14, 0.62, 0.55), Vector2(randf_range(8, 20), randf_range(2, 4)))
+
+
+## 앞으로 뱉는 순간 입에서 튀는 침
+func spew(at: Vector2, v: Vector2) -> void:
+	for i in 10:
+		part(at, v.normalized().rotated(randf_range(-0.5, 0.5)) * randf_range(40, 170), ACID.pick_random(), randf_range(1, 3), randf_range(0.2, 0.45), {"grav": 420.0})
+
+
+## 보호막 한 겹이 깨져 조각이 흩어진다
+func shatter(p: Player, col: Color) -> void:
+	var mid := p.pivot() + Vector2(0, 14)
+	light(mid, 80.0, Color(col, 0.8), 0.25)
+	for i in 26:
+		var a := i / 26.0 * TAU
+		var o := Vector2(cos(a) * 21.0, sin(a) * 36.0)
+		part(mid + o, o.normalized() * randf_range(50, 170), col.lerp(Color.WHITE, randf() * 0.6), randf_range(1, 3), randf_range(0.25, 0.55), {"grav": 260.0})
+
+
+## 바닥이나 벽에 박혀 잠깐 남는 화살
+func stick(at: Vector2, angle: float, wall: bool) -> void:
+	if arrows.size() >= 20:
+		arrows.pop_front()
+	arrows.append({"p": at, "rot": angle if wall else clampf(angle, 0.35, PI - 0.35), "t": 0.0})
+	part(at, Vector2(0, -40), Color("8a7a68"), 2.0, 0.3)
 
 
 ## 플라즈마 방패에 맞아 공중에서 흩어지는 산성 침
@@ -411,6 +436,9 @@ func tick(dt: float) -> void:
 		c.x = clampf(c.x + c.vx * dt, Data.WALL_X + 20.0, Data.WORLD_W + 40.0)
 	for c in pieces:
 		_roll(c, dt)
+	for a in arrows:
+		a.t += dt
+	arrows = arrows.filter(func(a): return a.t < 8.0)
 	pieces = pieces.filter(func(c): return c.t < CORPSE_TIME)
 	corpses = corpses.filter(func(c): return c.t < CORPSE_TIME)
 	parts = parts.filter(func(p): return p.life > 0.0)
@@ -459,6 +487,14 @@ func _draw_ground() -> void:
 	for c in pieces:
 		if c.y >= Data.GROUND - c.rest:
 			_draw_piece(ground, c)
+
+
+	for a in arrows:
+		var fade := clampf(8.0 - a.t, 0.0, 1.0)
+		ground.draw_set_transform(a.p.round(), a.rot + sin(a.t * 60.0) * 0.12 * maxf(0.0, 1.0 - a.t * 5.0))
+		ground.draw_rect(Rect2(-14, 0, 14, 1), Color(Color("b08a5a"), fade))
+		ground.draw_rect(Rect2(-15, -1, 3, 3), Color(Color("c04a40"), fade))
+	ground.draw_set_transform(Vector2.ZERO)
 
 
 func _draw_piece(on: CanvasItem, c: Dictionary) -> void:
@@ -579,6 +615,9 @@ func _draw() -> void:
 		var p := g.acid_at(a)
 		if p.y > -400.0:
 			_glob(p, Vector2.UP if a.t < 0.4 else Vector2.DOWN)
+	for s in g.spits:
+		draw_rect(Rect2(roundf(s.p.x) - 4, roundf(Data.GROUND + s.d) - 1, 8, 2), Color(0, 0, 0, 0.4))
+		_glob(s.p + Vector2(0, s.d), s.v.normalized(), 0.75)
 	if not g.blade.is_empty():
 		Art.draw(self, "items", Hitbox.ITEMS.find("knife2"), posmod(int(g.blade.t * 26.0) * 7, 72), g.blade.p + Vector2.from_angle(deg_to_rad(posmod(int(g.blade.t * 26.0) * 7, 72) * 5.0)) * 2.0, 1)
 		draw_arc(g.blade.p.round(), 11.0, g.blade.t * 30.0, g.blade.t * 30.0 + 2.6, 10, Color(0.9, 0.94, 1.0, 0.7), 2.0)
@@ -654,10 +693,10 @@ func _mark(at: Vector2, r: float, k: float, col: Color) -> void:
 
 
 ## 날아가는 산성 덩어리와 꼬리
-func _glob(at: Vector2, dir: Vector2) -> void:
+func _glob(at: Vector2, dir: Vector2, big := 1.0) -> void:
 	for i in 7:
-		var p := at - dir * i * 7.0
-		var s := roundf(13.0 - i * 1.7)
+		var p := at - dir * i * 7.0 * big
+		var s := maxf(1.0, roundf((13.0 - i * 1.7) * big))
 		draw_rect(Rect2((p - Vector2(s, s) / 2.0).round(), Vector2(s, s)), Color(ACID[mini(2, i / 2)], 1.0 - i * 0.12))
 	draw_rect(Rect2((at - Vector2(3, 3)).round(), Vector2(5, 5)), Color("f8e4ff"))
 

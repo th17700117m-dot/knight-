@@ -10,10 +10,13 @@ var ban_title := ""
 var ban_sub := ""
 var ban_t := 0.0
 var ban_cash := ""
+var wave_note := ["", ""]
+var wave_t := 0.0
 var radio_text := ""
 var radio_t := 0.0
 var radio_next: Array[String] = []
 const BANNER_TIME := 4.6
+const WAVE_TIME := 2.4
 const RADIO_TIME := 10.0
 const HIT_TIME := 0.16
 var hit_t := 0.0
@@ -59,6 +62,12 @@ func banner(title: String, sub: String, cash := "", longer := 0.0) -> void:
 	ban_t = BANNER_TIME + longer
 
 
+## 웨이브 알림. 날짜나 기믹 알림이 떠 있으면 끝난 뒤에 나온다
+func wave_banner(title: String, sub: String) -> void:
+	wave_note = [title, sub]
+	wave_t = WAVE_TIME
+
+
 ## 앞의 무전이 아직 떠 있으면 끝난 뒤에 이어서 나온다
 func radio(text: String) -> void:
 	if radio_t > 0.0:
@@ -85,6 +94,8 @@ func toast(text: String) -> void:
 
 func _process(dt: float) -> void:
 	hurt = maxf(0.0, hurt - dt * 2.0)
+	if ban_t <= 0.0:
+		wave_t = maxf(0.0, wave_t - dt)
 	ban_t = maxf(0.0, ban_t - dt)
 	if radio_t > 0.0:
 		radio_t = maxf(0.0, radio_t - dt)
@@ -133,13 +144,17 @@ func _paint() -> void:
 	view.draw_rect(Rect2(12, 12, 130.0 * p.hp / g.max_hp(), 3), Color("f06a70"))
 	_text(Vector2(150, 22), g.hp_text(), Ui.RED if low else Ui.TEXT, Ui.BOLD)
 	for i in g.guard:  # 보호막이 남은 수
-		view.draw_rect(Rect2(12 + i * 9, 25, 7, 3), Color("7fc8ff"))
+		view.draw_rect(Rect2(12 + i * 9, 25, 7, 3), Data.GUARD_COLORS[mini(g.guard, 4) - 1])
 	_text(Vector2(10, 40), "%d$" % g.dollars, Ui.CASH, Ui.BOLD)
 	_text(Vector2(20 + Ui.BOLD.get_string_size("%d$" % g.dollars, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, 40), "%dG" % Save.gold, Ui.GOLD, Ui.BOLD)
 
 	# 밤, 남은 좀비
 	_text(Vector2(630, 22), "%d일째 밤" % g.night, Ui.TEXT, Ui.BOLD, 12, true)
-	_text(Vector2(630, 38), "남은 좀비 %d" % (g.to_spawn + g.zombies.size()), Ui.DIM, Ui.FONT, 12, true)
+	if g.wave > 0:
+		_text(Vector2(630, 38), "%d / %d 웨이브" % [g.wave, g.wave_n], Ui.TEXT, Ui.FONT, 12, true)
+		_text(Vector2(630, 54), "남은 좀비 %d" % (g.to_spawn + g.zombies.size()), Ui.DIM, Ui.FONT, 12, true)
+	if g.resting():
+		Ui.outlined(view, Vector2(320, 48), "다음 웨이브까지 %d" % ceili(g.rest_t) if g.wave > 0 else "첫 웨이브까지 %d" % ceili(g.rest_t), Ui.TEXT, Ui.BOLD, 12)
 	if g.boss:
 		view.draw_rect(Rect2(200, 28, 240, 8), Color("0d0c16"))
 		view.draw_rect(Rect2(201, 29, 238.0 * maxf(0, g.boss.hp) / g.boss.max_hp, 6), Color("b050d0"))
@@ -149,7 +164,7 @@ func _paint() -> void:
 		for i in [1, 2]:
 			view.draw_rect(Rect2(200 + i * 80, 28, 1, 8), Color("e0b0f0"))
 	if g.streak >= Data.STREAK_STEP:
-		_text(Vector2(630, 54), "연속 처치 %d  달러 +%d%%" % [g.streak, roundi(g.streak_bonus() * 100)], Ui.CASH, Ui.FONT, 12, true)
+		_text(Vector2(630, 70), "연속 처치 %d  달러 +%d%%" % [g.streak, roundi(g.streak_bonus() * 100)], Ui.CASH, Ui.FONT, 12, true)
 	if g.level > 0:
 		_text(Vector2(150, 40), "난이도 %d" % (g.level + 1), Ui.DIM)
 
@@ -200,6 +215,15 @@ func _paint() -> void:
 		elif g.pet.id == "boar":
 			fill = 1.0 - g.pet.cd / Data.BOAR_CD
 		_slot(Rect2(497 if g.gear.has("roll") else 424, 340, 80, 14), text, false, Ui.TEXT if fill > 0.0 else Ui.RED, fill)
+	var right := 630.0
+	for i in range(Data.PLACE_ORDER.size() - 1, -1, -1):  # 아직 안 놓은 설치물
+		var id: String = Data.PLACE_ORDER[i]
+		var n := int(g.kit.get(id, 0))
+		if n > 0:
+			var text := "%d %s %d" % [i + 4, Data.GEAR[id].name, n]
+			var width := Ui.SMALL.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 12.0
+			right -= width
+			_slot(Rect2(right, 322, width - 3.0, 14), text, g.placing == id, Ui.TEXT)
 	if g.marked != null:
 		_mark(g.marked)
 
@@ -211,6 +235,10 @@ func _paint() -> void:
 		Ui.outlined(view, Vector2(320, 140), ban_sub, Color(Ui.GOLD, a), Ui.FONT, 12)
 		if ban_cash != "":
 			Ui.outlined(view, Vector2(320, 160), ban_cash, Color(Ui.CASH, a), Ui.BOLD, 12)
+	elif wave_t > 0.0:
+		var a := clampf(minf(wave_t, WAVE_TIME - wave_t + 0.1) * 5.0, 0.0, 1.0)
+		Ui.outlined(view, Vector2(320, 122), wave_note[0], Color(Ui.TEXT, a), Ui.BIG, 24)
+		Ui.outlined(view, Vector2(320, 140), wave_note[1], Color(Ui.RED if g.boss != null else Ui.GOLD, a), Ui.BOLD, 12)
 	if radio_t > 0.0:
 		Ui.outlined(view, Vector2(320, 84), radio_text.left(int((RADIO_TIME - radio_t) * 18.0)), Color(0.62, 0.8, 0.68, minf(1.0, radio_t)), Ui.FONT, 12)
 	if toast_t > 0.0:
@@ -318,9 +346,18 @@ func _crosshair(p: Player) -> void:
 			for a in 4:
 				var dir := Vector2.from_angle(PI / 4.0 + a * PI / 2.0)
 				view.draw_line(dir * near, dir * far, Color(0, 0, 0, 0.7 * life) if pass_no == 0 else Color(col, life), 2.6 if pass_no == 0 else 1.3 + 0.5 * float(hit_kill), true)
-	if g.aiming >= 0:
+	if g.aiming >= 0 or g.placing != "":
 		view.draw_set_transform(Vector2.ZERO)
 		return
+	if g.hover != null and not p.melee_out:  # 근거리, 원거리 사격이 먹히는 거리
+		var dist := absf(g.hover.x - p.x)
+		var bonus := "near" if dist < Data.NEAR_DIST else "far" if dist > Data.FAR_DIST else ""
+		if bonus != "" and g.perk(bonus) > 0.0:
+			var tip := Color("ffa040") if bonus == "near" else Color("70d0ff")
+			for side in [-1, 1]:
+				var at := Vector2(side * 15.0, 0)
+				var out := Vector2(side * (3.0 if bonus == "far" else -3.0), 0)
+				view.draw_polyline(PackedVector2Array([at + Vector2(-out.x * 0.5, -3.0), at + out * 0.5, at + Vector2(-out.x * 0.5, 3.0)]), tip, 1.4, true)
 	var ring := [0.0, Ui.GOLD]
 	if not p.melee_out and p.reload_t > 0.0:
 		ring = [1.0 - p.reload_t / p.reload_total, Ui.GOLD]
