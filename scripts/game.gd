@@ -46,7 +46,7 @@ var bar_hp := 0.0  ## 바리케이드에 남은 체력
 var bar_max := 1.0
 var bar_flash := 0.0
 var mines: Array[Dictionary] = []  ## 바닥에 깐 지뢰 {x, d}
-var kit_used := false
+var bought: Array[String] = []  ## 오늘 아침에 산 소모품
 var mag_cd := 0.0
 var turret := Vector2.ZERO  ## 주인공 머리 위를 떠다니는 포탑의 자리
 var turret_cd := 0.0
@@ -207,7 +207,6 @@ func start_night() -> void:
 	for a in actives:
 		a.cd = 0.0
 	flare_t = 0.0
-	kit_used = false
 	marked = null
 	pet = Pet.make(pet_id, player) if pet_id != "" else null
 	bar_max = Data.BAR_HP * Data.hp_mult(night)
@@ -396,6 +395,9 @@ func _open_shop() -> void:
 	pickups.clear()
 	phase = "shop"
 	rerolls = 0
+	# 소모품은 하룻밤 쓰고 없어진다. 안 쓴 구급상자만 남는다
+	gear = gear.filter(func(id): return id == "medkit" or not Data.GEAR[id].has("daily"))
+	bought.clear()
 	roll_offers()
 	if night + 1 >= Data.EVENT_FROM and not Data.is_boss_night(night + 1) and event == "" and randf() < Data.EVENT_CHANCE:
 		next_event = Data.EVENTS.keys().pick_random()
@@ -422,7 +424,7 @@ func can_save() -> bool:
 func _state(at: String) -> Dictionary:
 	return {"version": Save.RUN_VERSION, "phase": at, "level": level, "curses": curses.duplicate(), "next_event": next_event, "streak": streak,
 		"night": night, "dollars": dollars, "bosses": bosses, "kills": kills,
-		"time": time_played, "weapons": weapons.duplicate(), "slots": slots.duplicate(), "gear": gear.duplicate(), "melees": melees.duplicate(), "melee": melee_id, "pets": pets.duplicate(), "pet": pet_id, "ally_gun": ally_gun, "ally_melee": ally_melee, "perks": perks.duplicate(),
+		"time": time_played, "weapons": weapons.duplicate(), "slots": slots.duplicate(), "gear": gear.duplicate(), "bought": bought.duplicate(), "melees": melees.duplicate(), "melee": melee_id, "pets": pets.duplicate(), "pet": pet_id, "ally_gun": ally_gun, "ally_melee": ally_melee, "perks": perks.duplicate(),
 		"tiers": tiers.duplicate(), "offers": offers.duplicate(true), "rerolls": rerolls, "revived": revived, "actives": actives.duplicate(true), "hp": player.hp, "weapon": player.weapon}
 
 
@@ -449,6 +451,7 @@ func _load_run(r: Dictionary) -> void:
 		gear.erase("axe")
 		melees.append("axe")
 		melee_id = "axe"
+	bought.assign(r.get("bought", []))
 	offers.assign(r.offers)
 	for id in r.perks:
 		perks[id] = float(r.perks[id])
@@ -457,6 +460,9 @@ func _load_run(r: Dictionary) -> void:
 	rerolls = int(r.rerolls)
 	revived = bool(r.revived)
 	actives.assign(r.actives)
+	for i in offers.size():  # 소모품은 이제 진열에 안 나온다. 옛 저장에 있으면 다시 뽑는다
+		if offers[i].get("kind", "") == "gear" and Data.GEAR[offers[i].id].has("daily"):
+			offers[i] = _roll_offer(offers.map(func(o): return o.get("id", "")))
 	for id in weapons:
 		player.ammo[id] = mag_size(id)
 	player.weapon = r.weapon
@@ -598,9 +604,24 @@ func weapon_price(id: String, tier: int) -> int:
 
 ## 골드는 진열을 무시하고 원하는 물건을 바로 산다. 산 물건은 이 판에서만 쓴다.
 func buy_with_gold(kind: String, id: String) -> bool:
-	if owns(kind, id) or not Save.spend_gold(item(kind, id).gold):
+	if owns(kind, id) or not item(kind, id).has("gold") or not Save.spend_gold(item(kind, id).gold):
 		return false
 	_gain(kind, id, item(kind, id).tier)
+	return true
+
+
+## 소모품은 아침마다 종류별로 한 번. 남은 게 있으면 더 못 산다
+func can_buy_daily(id: String) -> bool:
+	return not bought.has(id) and not gear.has(id) and not (id == "medkit" and curses.has("flesh"))
+
+
+func buy_daily(id: String) -> bool:
+	var price := Data.daily_price(id, night)
+	if not can_buy_daily(id) or dollars < price:
+		return false
+	dollars -= price
+	gear.append(id)
+	bought.append(id)
 	return true
 
 
@@ -729,7 +750,7 @@ func _roll_offer(used: Array) -> Dictionary:
 			return {"kind": "pet", "id": id, "tier": tier, "price": Data.PETS[id].price}
 	elif r < 0.66:
 		var list := Data.GEAR_ORDER.filter(func(id):
-			return open.call(id) and Data.GEAR[id].tier == tier and not gear.has(id))
+			return open.call(id) and Data.GEAR[id].tier == tier and not Data.GEAR[id].has("daily") and not gear.has(id))
 		if list.size():
 			var id: String = list.pick_random()
 			return {"kind": "gear", "id": id, "tier": tier, "price": Data.GEAR[id].price}
@@ -1125,8 +1146,8 @@ func hurt_player(dmg: float, from_x: float) -> void:
 	if gear.has("vest"):
 		dmg *= Data.VEST
 	player.hp -= dmg * (1.4 if curses.has("eye") else 1.0)
-	if gear.has("medkit") and not kit_used and player.hp > 0.0 and player.hp < max_hp() * Data.KIT_BELOW:
-		kit_used = true
+	if gear.has("medkit") and player.hp > 0.0 and player.hp < max_hp() * Data.KIT_BELOW:
+		gear.erase("medkit")
 		heal(max_hp() * Data.KIT_HEAL)
 		hud.toast("구급상자를 썼다")
 		Sfx.play("buy")

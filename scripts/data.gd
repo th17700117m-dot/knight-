@@ -76,15 +76,16 @@ const WEAPONS := {
 		"speed": 900.0, "knock": 14.0, "shake": 0.8, "recoil": 1.0, "pierce": 0, "len": 38, "life": 0.6, "heat": 0.032},
 }
 
-const GEAR_ORDER := ["roll", "mine", "medkit", "vest", "wire", "mag", "barricade", "turret"]
+## 앞의 넷은 한 번 사면 그 판 내내 쓴다. 뒤의 넷(daily)은 소모품이라 아침마다 한 번씩만 살 수 있고 달러로만 산다
+const GEAR_ORDER := ["roll", "vest", "mag", "turret", "wire", "barricade", "mine", "medkit"]
 const GEAR := {
 	"roll": {"tier": 1, "name": "전술 부츠", "desc": "Ctrl 키로 구를 수 있다. 구르는 동안 무적이다", "price": 120, "gold": 5},
-	"mine": {"tier": 1, "name": "지뢰", "desc": "매일 밤 3개를 설치한다. 적이 밟으면 폭발한다", "price": 250, "gold": 8},
-	"medkit": {"tier": 1, "name": "구급상자", "desc": "하룻밤에 한 번, 체력이 30% 아래가 되면 35% 회복한다", "price": 280, "gold": 9},
+	"mine": {"tier": 1, "name": "지뢰", "desc": "3개를 설치한다. 적이 밟으면 폭발한다", "price": 30, "daily": true},
+	"medkit": {"tier": 1, "name": "구급상자", "desc": "체력이 30% 아래가 되면 35% 회복한다", "price": 40, "daily": true},
 	"vest": {"tier": 2, "name": "방탄조끼", "desc": "받는 피해가 25% 줄어든다", "price": 350, "gold": 10},
 	"mag": {"tier": 2, "name": "전술 탄창", "desc": "헤드샷을 맞히면 30% 확률로 탄약이 충전된다", "price": 450, "gold": 14},
-	"barricade": {"tier": 3, "name": "바리케이드", "desc": "길을 막고 적의 공격을 먼저 받는다. 매일 밤 새로 세운다", "price": 650, "gold": 17},
-	"wire": {"tier": 2, "name": "철조망", "desc": "밟은 적에게 피해를 주고 느려지게 한다", "price": 400, "gold": 12},
+	"barricade": {"tier": 3, "name": "바리케이드", "desc": "길을 막고 적의 공격을 먼저 받는다", "price": 70, "daily": true},
+	"wire": {"tier": 2, "name": "철조망", "desc": "밟은 적에게 피해를 주고 느려지게 한다", "price": 50, "daily": true},
 	"turret": {"tier": 3, "name": "전투 드론", "desc": "머리 위를 따라다니며 적을 자동으로 공격한다", "price": 850, "gold": 22},
 }
 ## 근접은 3번으로 무기를 들어야만 쓸 수 있다. 바꿔 들면 하던 장전은 취소된다.
@@ -126,10 +127,10 @@ const WIRE_HALF := 34.0
 const WIRE_X := [430.0, 640.0]
 const PET_ORDER := ["crow", "boar", "owl", "survivor"]
 const PETS := {
-	"crow": {"tier": 1, "name": "까마귀", "desc": "달러 획득 범위가 넓어지고 달러를 2% 더 얻는다", "price": 300, "gold": 10},
-	"boar": {"tier": 2, "name": "멧돼지", "desc": "적이 6마리 이상 뭉치면 돌진해 넘어뜨린다", "price": 500, "gold": 15},
-	"owl": {"tier": 2, "name": "부엉이", "desc": "가장 위험한 적을 표시한다. 그 적에게 주는 피해 +15%", "price": 550, "gold": 16},
-	"survivor": {"tier": 3, "name": "생존자", "desc": "무기를 주면 함께 싸운다. 쓰러지면 다음 날 온다", "price": 900, "gold": 24},
+	"crow": {"tier": 1, "name": "까마귀", "desc": "달러 획득 범위와 획득량이 증가한다", "price": 300, "gold": 10},
+	"boar": {"tier": 2, "name": "멧돼지", "desc": "뭉친 적에게 돌진해 넘어뜨린다", "price": 500, "gold": 15},
+	"owl": {"tier": 2, "name": "부엉이", "desc": "위험한 적을 표시해 받는 피해를 증가시킨다", "price": 550, "gold": 16},
+	"survivor": {"tier": 3, "name": "생존자", "desc": "지급한 무기로 함께 싸운다. 쓰러지면 다음 날 회복한다", "price": 900, "gold": 24},
 }
 const PICKUP_RANGE := 95.0
 const CROW_PICKUP := 190.0
@@ -312,6 +313,11 @@ static func falloff(w: Dictionary, dist: float) -> float:
 
 static func heal_price(day: int) -> int:
 	return 10 + 2 * day
+
+
+## 소모품 값. 날이 갈수록 좀비와 벌이가 같이 커지니 값도 오른다
+static func daily_price(id: String, day: int) -> int:
+	return int(GEAR[id].price * (1.0 + 0.12 * (day - 1)) / 5.0) * 5
 
 
 static func night_cash(n: int) -> int:

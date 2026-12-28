@@ -227,11 +227,27 @@ func _row(y: int, kind: String, id: String) -> void:
 			Ui.button(root, Rect2(266, y + 34, 42, 19), "무기", _arm.bind(true), Ui.TEXT, on, true)
 			if on:
 				_survivor_tip(Rect2(10, y, 304, 66))
+	elif it.has("daily"):
+		_daily(y, id)
 	elif have:
 		Ui.label(root, Rect2(210, y, 98, 66), "보유 중", Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 	else:
 		Ui.button(root, Rect2(266, y + 23, 42, 19), "%dG" % it.gold,
 			func(): _try(g.buy_with_gold(kind, id), true), Ui.GOLD, Save.gold >= it.gold, true)
+
+
+## 소모품 칸: 달러로 사고, 사면 다음 아침까지 닫힌다
+func _daily(y: int, id: String) -> void:
+	Ui.label(root, Rect2(210, y + 9, 98, 14), "소모품", Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_RIGHT)
+	var price := Data.daily_price(id, g.night)
+	var text := "%d$" % price
+	if g.bought.has(id):
+		text = "구매 완료"
+	elif g.gear.has(id):
+		text = "보유 중"
+	elif not g.can_buy_daily(id):
+		text = "불가"
+	Ui.button(root, Rect2(260, y + 27, 48, 19), text, func(): _try(g.buy_daily(id)), Ui.CASH, g.can_buy_daily(id) and g.dollars >= price, true)
 
 
 ## 위험한 거래: 공짜지만 대가가 있다

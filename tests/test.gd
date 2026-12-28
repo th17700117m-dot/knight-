@@ -34,6 +34,7 @@ func _ready() -> void:
 	_v2_rules()
 	_v3_rules()
 	_review_rules()
+	_daily_rules()
 	_full_runs()
 	for spare in ["", ".bak", ".tmp", ".broken"]:
 		DirAccess.remove_absolute(Save.path + spare)
@@ -539,7 +540,7 @@ func _v3_rules() -> void:
 	k.player.iframe = 0.0
 	k.phase = "fight"
 	k.hurt_player(20.0, 900.0)
-	check(is_equal_approx(k.player.hp, 25.0 + 35.0) and k.kit_used, "조끼는 25%% 줄이고 구급상자는 35%% 채운다 (%.1f)" % k.player.hp)
+	check(is_equal_approx(k.player.hp, 25.0 + 35.0) and not k.gear.has("medkit"), "조끼는 25%% 줄이고 구급상자는 35%% 채운다 (%.1f)" % k.player.hp)
 	k.player.weapon = "pistol"
 	var got := 0
 	for i in 4000:
@@ -746,6 +747,56 @@ func _pets() -> void:
 	g.damage_zombie(g.marked, 10.0, 0.0, Vector2.ZERO)
 	check(is_equal_approx(before - g.marked.hp, 11.5), "표시된 적은 피해 15% 더")
 	g.free()
+
+
+## 소모품: 아침마다 한 번씩만 사고 하룻밤 쓰면 없어진다
+func _daily_rules() -> void:
+	var g := new_game()
+	g.gear.append("vest")
+	g.night = 5
+	g._open_shop()
+	g.dollars = 5000
+	for id in ["wire", "barricade", "mine", "medkit"]:
+		check(g.buy_daily(id) and not g.buy_daily(id), "%s 은 하루에 한 번만 산다" % id)
+	check(g.dollars == 5000 - Data.daily_price("wire", 5) - Data.daily_price("barricade", 5) - Data.daily_price("mine", 5) - Data.daily_price("medkit", 5), "소모품 값을 달러로 낸다")
+	Save.gold = 999
+	check(not g.buy_with_gold("gear", "wire") and Save.gold == 999, "소모품은 골드로 못 산다")
+	g.save_run()
+	Save.load_game()
+	var b := new_game(true)
+	check(b.phase == "shop" and b.bought.size() == 4 and not b.buy_daily("mine"), "이어하기로 같은 아침에 두 번 못 산다")
+	b.leave_shop()
+	check(b.mines.size() == 3 and b.bar_hp > 0.0 and b.gear.has("wire"), "산 밤에 설치된다")
+	b.hurt_player(1.0, 900.0)
+	b.save_day()
+	Save.load_game()
+	var c := new_game(true)
+	check(c.phase == "fight" and c.mines.size() == 3 and c.bar_hp > 0.0 and c.gear.has("medkit"), "밤을 다시 시작하면 산 것도 그대로다")
+	c._open_shop()
+	check(c.gear == (["vest", "medkit"] as Array[String]) and c.bought.is_empty(), "다음 아침엔 안 쓴 구급상자만 남는다")
+	c.dollars = 5000
+	check(not c.buy_daily("medkit") and c.buy_daily("mine"), "구급상자는 하나까지, 나머지는 다시 살 수 있다")
+	c.save_run()
+	# v0.3 저장: bought가 없고, 진열에 옛 장비가 있다
+	Save.run.erase("bought")
+	Save.run.gear = ["wire", "medkit", "roll"]
+	Save.run.offers[0] = {"kind": "gear", "id": "barricade", "tier": 3, "price": 650}
+	Save.save_game()
+	Save.load_game()
+	var d := new_game(true)
+	check(d.phase == "shop" and d.gear.size() == 3 and d.offers[0].get("id", "") != "barricade" and not d.can_buy_daily("wire"), "v0.3 저장이 이어진다")
+	d.leave_shop()
+	d._open_shop()
+	check(d.gear == (["medkit", "roll"] as Array[String]) and d.can_buy_daily("wire"), "옛 저장의 철조망도 한 밤 쓰고 없어진다")
+	for i in 300:
+		d.night = 20
+		d.roll_offers()
+		if d.offers.any(func(o): return o.get("kind", "") == "gear" and Data.GEAR[o.id].has("daily")):
+			check(false, "소모품은 진열에 안 나온다")
+			break
+	for n in [g, b, c, d]:
+		n.free()
+	Save.run = {}
 
 
 ## 코드를 다시 읽다 찾은 것들
