@@ -1,0 +1,126 @@
+"""효과음을 직접 합성해서 sfx/*.wav 로 저장한다. 실행: python3 tools/gen_sfx.py"""
+import wave
+from pathlib import Path
+
+import numpy as np
+
+SR = 32000
+OUT = Path(__file__).resolve().parent.parent / "sfx"
+rng = np.random.default_rng(7)
+
+
+def t(d):
+    return np.arange(int(SR * d)) / SR
+
+
+def noise(d, lo=1):
+    """lo가 클수록 둔탁한 잡음"""
+    n = rng.uniform(-1, 1, int(SR * d))
+    if lo > 1:
+        n = np.convolve(n, np.ones(lo) / lo, "same") * np.sqrt(lo)
+    return n
+
+
+def sweep(d, f0, f1, k=8.0):
+    x = t(d)
+    f = f1 + (f0 - f1) * np.exp(-k * x / d)
+    return np.sin(2 * np.pi * np.cumsum(f) / SR)
+
+
+def square(d, f):
+    return np.sign(np.sin(2 * np.pi * f * t(d)))
+
+
+def env(d, k):
+    x = t(d)
+    return np.exp(-k * x) * np.minimum(1, x * 1500)
+
+
+def mix(*parts):
+    n = max(len(p) for p in parts)
+    out = np.zeros(n)
+    for p in parts:
+        out[: len(p)] += p
+    return out
+
+
+def at(sec, s):
+    return np.concatenate([np.zeros(int(SR * sec)), s])
+
+
+def save(name, s, peak, loop=False):
+    s = np.tanh(s * 1.3)
+    s = s / np.abs(s).max() * peak
+    if not loop:
+        fade = min(len(s), 200)
+        s[-fade:] *= np.linspace(1, 0, fade)
+    with wave.open(str(OUT / f"{name}.wav"), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes((s * 32767).astype("<i2").tobytes())
+
+
+def gun(d, crack, body, f0, f1, tail=0.0, lo=3):
+    return mix(
+        noise(0.05) * env(0.05, 90) * crack,
+        noise(d, lo) * env(d, body),
+        sweep(d, f0, f1) * env(d, body * 0.8) * 1.2,
+        noise(d, 14) * env(d, body * 0.3) * tail,
+    )
+
+
+def notes(seq, step, d, k, shape=square):
+    return mix(*[at(i * step, shape(d, f) * env(d, k)) for i, f in enumerate(seq)])
+
+
+def click(f, d=0.03):
+    return noise(d, 2) * env(d, 160) + square(d, f) * env(d, 140) * 0.4
+
+
+def main():
+    OUT.mkdir(exist_ok=True)
+    save("pistol", gun(0.22, 1.0, 26, 420, 90), 0.55)
+    save("smg", gun(0.13, 1.1, 42, 520, 140, lo=2), 0.42)
+    save("shotgun", mix(gun(0.55, 1.0, 11, 240, 38, 0.8, 6), at(0.3, click(300)), at(0.4, click(220))), 0.85)
+    save("rifle", gun(0.24, 1.2, 24, 330, 60, 0.3, 4), 0.6)
+    save("sniper", gun(0.9, 1.5, 9, 700, 34, 1.0, 3), 0.9)
+    save("minigun", gun(0.11, 0.9, 44, 260, 70, lo=4), 0.45)
+    save("turret", gun(0.1, 0.8, 50, 640, 220, lo=2), 0.25)
+    save("reload", mix(click(500), at(0.12, click(320))), 0.35)
+    save("ready", mix(click(700), at(0.05, click(950))), 0.4)
+    save("hit", noise(0.08, 6) * env(0.08, 55) + sweep(0.08, 260, 90) * env(0.08, 50), 0.35)
+    save("head", mix(noise(0.12, 3) * env(0.12, 45), sweep(0.12, 1300, 300) * env(0.12, 40) * 0.7), 0.45)
+    save("die", mix(noise(0.28, 10) * env(0.28, 16), sweep(0.28, 210, 50) * env(0.28, 14)), 0.45)
+    save("explode", mix(noise(0.9, 12) * env(0.9, 5.5), sweep(0.9, 130, 26) * env(0.9, 5) * 1.5, noise(0.06) * env(0.06, 60)), 0.9)
+    save("coin", notes([1175, 1568], 0.045, 0.09, 38), 0.16)
+    save("gold", notes([784, 988, 1319, 1568], 0.07, 0.2, 14), 0.3)
+    save("buy", mix(click(400), at(0.05, notes([659, 988], 0.07, 0.15, 20))), 0.3)
+    save("deny", notes([196, 147], 0.09, 0.12, 18), 0.25)
+    save("hurt", mix(sweep(0.25, 420, 110) * env(0.25, 14), noise(0.15, 5) * env(0.15, 28)), 0.6)
+    save("dash", noise(0.2, 5) * np.sin(np.pi * t(0.2) / 0.2) ** 2, 0.3)
+    save("jump", sweep(0.12, 190, 420, 3) * env(0.12, 18), 0.22)
+    save("spit", mix(sweep(0.2, 700, 160) * env(0.2, 18), noise(0.2, 4) * env(0.2, 24) * 0.6), 0.35)
+    x = t(1.1)
+    growl = np.sign(np.sin(2 * np.pi * np.cumsum(62 + 16 * np.sin(2 * np.pi * 5 * x)) / SR))
+    save("roar", (growl * 0.6 + noise(1.1, 9)) * np.sin(np.pi * x / 1.1) ** 0.7, 0.75)
+    save("stomp", mix(sweep(0.5, 110, 24) * env(0.5, 8) * 1.6, noise(0.5, 14) * env(0.5, 10)), 0.85)
+    save("night", mix(*[at(i * 0.5, (np.sin(2 * np.pi * 98 * t(1.4)) + 0.5 * np.sin(2 * np.pi * 233 * t(1.4))) * env(1.4, 3)) for i in range(2)]), 0.5)
+    save("win", notes([523, 659, 784, 1047, 1319], 0.12, 0.4, 7), 0.35)
+    save("lose", notes([330, 294, 247, 165], 0.2, 0.5, 6), 0.35)
+    save("rpg", mix(noise(0.6, 5) * env(0.6, 6), sweep(0.6, 180, 60) * env(0.6, 9)), 0.75)
+    save("clank", mix(square(0.14, 1870) * env(0.14, 40) * 0.5, np.sin(2 * np.pi * 2930 * t(0.14)) * env(0.14, 30), noise(0.03) * env(0.03, 120)), 0.3)
+    save("swing", noise(0.16, 3) * np.sin(np.pi * t(0.16) / 0.16) ** 3, 0.3)
+    save("radio", noise(0.7, 2) * (0.3 + 0.7 * (np.sin(2 * np.pi * 9 * t(0.7)) > 0.2)) * env(0.7, 3), 0.22)
+    save("click", click(800), 0.25)
+    # 바람 소리: 주파수 영역에서 만들어 끝과 시작이 저절로 이어진다
+    n = SR * 8
+    f = np.fft.rfftfreq(n, 1 / SR)
+    shape = np.exp(-(((f - 220) / 160) ** 2)) + 0.8 * np.exp(-(((f - 70) / 40) ** 2))
+    wind = np.fft.irfft(shape * np.exp(2j * np.pi * rng.random(len(f))), n)
+    x = np.arange(n) / n
+    save("wind", wind / np.abs(wind).max() * (0.6 + 0.4 * np.sin(2 * np.pi * 2 * x)), 0.3, loop=True)
+
+
+if __name__ == "__main__":
+    main()

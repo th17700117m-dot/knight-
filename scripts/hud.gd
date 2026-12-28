@@ -1,0 +1,219 @@
+class_name Hud
+extends CanvasLayer
+## 전투 화면 표시: 체력, 돈, 탄창, 남은 좀비, 조준점, 알림
+
+var g: Game
+var view := Control.new()
+var hurt := 0.0
+var hp_lag := 1.0
+var ban_title := ""
+var ban_sub := ""
+var ban_t := 0.0
+var radio_text := ""
+var radio_t := 0.0
+var toast_text := ""
+var toast_t := 0.0
+var dark_tex := GradientTexture2D.new()
+var vignette := GradientTexture2D.new()
+
+
+func _ready() -> void:
+	layer = 5
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.45, 1.0])
+	grad.colors = PackedColorArray([Color(0.01, 0.01, 0.03, 0.0), Color(0.01, 0.01, 0.03, 0.6)])
+	var hole := Gradient.new()
+	hole.offsets = PackedFloat32Array([0.06, 0.17])
+	hole.colors = PackedColorArray([Color(0, 0, 0.01, 0.0), Color(0, 0, 0.01, 0.96)])
+	dark_tex.gradient = hole
+	dark_tex.width = 512
+	dark_tex.height = 512
+	dark_tex.fill = GradientTexture2D.FILL_RADIAL
+	dark_tex.fill_from = Vector2(0.5, 0.5)
+	dark_tex.fill_to = Vector2(1.0, 0.5)
+	vignette.gradient = grad
+	vignette.width = 215
+	vignette.height = 125
+	vignette.fill = GradientTexture2D.FILL_RADIAL
+	vignette.fill_from = Vector2(0.5, 0.5)
+	vignette.fill_to = Vector2(1.0, 0.5)
+	view.size = Vector2(640, 360)
+	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	view.draw.connect(_paint)
+	add_child(view)
+
+
+func banner(title: String, sub: String) -> void:
+	ban_title = title
+	ban_sub = sub
+	ban_t = 2.4
+
+
+func radio(text: String) -> void:
+	radio_text = text
+	radio_t = 7.0
+	Sfx.play("radio", 1.0, 0.0)
+
+
+func toast(text: String) -> void:
+	toast_text = text
+	toast_t = 3.0
+
+
+func _process(dt: float) -> void:
+	hurt = maxf(0.0, hurt - dt * 2.0)
+	ban_t = maxf(0.0, ban_t - dt)
+	radio_t = maxf(0.0, radio_t - dt)
+	toast_t = maxf(0.0, toast_t - dt)
+	hp_lag = move_toward(hp_lag, g.player.hp / g.max_hp(), dt * 0.5)
+	visible = g.phase != "shop"
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if g.phase in ["fight", "clear", "dying"] and not get_tree().paused else Input.MOUSE_MODE_VISIBLE
+	view.queue_redraw()
+
+
+func _exit_tree() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _text(at: Vector2, s: String, col := Ui.TEXT, font: Font = Ui.FONT, size := 12, right := false) -> void:
+	if right:
+		at.x -= font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	view.draw_string(font, at + Vector2(1, 1), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.8))
+	view.draw_string(font, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+
+
+func _paint() -> void:
+	view.draw_texture_rect(vignette, Rect2(-110, -70, 860, 500), false)
+	if g.dark_t > 0.0:
+		_darkness()
+	var p := g.player
+	var low := p.hp / g.max_hp() < 0.3
+	var red := maxf(hurt * 0.5, (0.18 + 0.1 * sin(Time.get_ticks_msec() * 0.006)) if low else 0.0)
+	for i in 5:
+		view.draw_rect(Rect2(i * 5 + 2, i * 5 + 2, 636 - i * 10, 356 - i * 10), Color(0.8, 0.05, 0.1, red * (1.0 - i * 0.2)), false, 5.0)
+
+	# 체력
+	view.draw_rect(Rect2(10, 10, 134, 14), Color("0d0c16"))
+	view.draw_rect(Rect2(12, 12, 130.0 * hp_lag, 10), Color("f0e0c0"))
+	view.draw_rect(Rect2(12, 12, 130.0 * p.hp / g.max_hp(), 10), Color("d8384a"))
+	view.draw_rect(Rect2(12, 12, 130.0 * p.hp / g.max_hp(), 3), Color("f06a70"))
+	_text(Vector2(150, 22), "%d" % ceili(p.hp), Ui.RED if low else Ui.TEXT, Ui.BOLD)
+	_text(Vector2(10, 40), "$%d" % g.dollars, Ui.CASH, Ui.BOLD)
+	_text(Vector2(70, 40), "%dG" % Save.gold, Ui.GOLD, Ui.BOLD)
+
+	# 밤, 남은 좀비
+	_text(Vector2(630, 22), "%d일째 밤 / %d" % [g.night, Data.LAST_NIGHT], Ui.TEXT, Ui.BOLD, 12, true)
+	_text(Vector2(630, 38), "남은 좀비 %d" % (g.to_spawn + g.zombies.size()), Ui.DIM, Ui.FONT, 12, true)
+	if g.boss:
+		view.draw_rect(Rect2(200, 28, 240, 8), Color("0d0c16"))
+		view.draw_rect(Rect2(201, 29, 238.0 * maxf(0, g.boss.hp) / g.boss.max_hp, 6), Color("b050d0"))
+		Ui.outlined(view, Vector2(320, 24), Data.BOSS_NAMES.get(g.night, ""), Color("e0b0f0"), Ui.BOLD, 12)
+
+	# 무기
+	var held_name: String = g.melee().name if p.melee_out else Data.WEAPONS[p.weapon].name
+	_text(Vector2(12, 334), held_name, Ui.TEXT, Ui.BOLD)
+	var ammo := "장전 중" if p.reload_t > 0.0 else "%d / %d" % [p.ammo[p.weapon], g.mag_size(p.weapon)]
+	if p.melee_out:
+		ammo = ""
+	_text(Vector2(74, 334), ammo, Ui.GOLD if p.reload_t > 0.0 else Ui.TEXT)
+	for i in 2:
+		var id: String = g.slots[i]
+		var r := Rect2(12 + i * 78, 340, 75, 14)
+		var on := id == p.weapon and not p.melee_out
+		view.draw_rect(r, Color("3d3a60") if on else Color("1b1a2b"))
+		view.draw_rect(r.grow(-0.5), Ui.GOLD if on else Ui.LINE, false, 1.0)
+		var text := "%d 비었음" % (i + 1)
+		if id != "":
+			text = "%d %s %d" % [i + 1, Data.WEAPONS[id].name, p.ammo[id]]
+		view.draw_string(Ui.SMALL, r.position + Vector2(5, 11), text, HORIZONTAL_ALIGNMENT_LEFT, 68, 10, (Ui.RED if int(p.ammo[id]) == 0 else (Data.TIER_COLORS[g.tiers[id]] as Color).lightened(0.3)) if id != "" else Color("55527a"))
+	var held: String = g.melee().name
+	_slot(Rect2(168, 340, 60, 14), "3 " + held, p.melee_out, Ui.TEXT)
+	for i in 2:
+		var r := Rect2(240 + i * 88, 340, 85, 14)
+		var key := "Q" if i == 0 else "E"
+		if i < g.actives.size():
+			var a := g.actives[i]
+			_slot(r, "%s %s" % [key, Data.ACTIVES[a.id].name], false, Ui.TEXT if a.cd <= 0.0 else Ui.DIM, 1.0 - a.cd / g.active_cd(a))
+		else:
+			_slot(r, key + " 비었음", false, Color("55527a"))
+	if g.gear.has("roll"):
+		_slot(Rect2(416, 340, 70, 14), "Ctrl 구르기", false, Ui.TEXT if p.dash_cd <= 0.0 else Ui.DIM, 1.0 - p.dash_cd / Data.PLAYER.dash_cd)
+
+	_threats()
+	if g.night == 1 and g.phase == "fight" and g.time_played < 12.0:
+		Ui.outlined(view, Vector2(320, 62), "WASD 이동   Shift 달리기   왼쪽 클릭 공격   1·2·3 무기   R 장전", Ui.TEXT, Ui.FONT, 12)
+		Ui.outlined(view, Vector2(320, 80), "머리는 크게 다치고, 다리를 쏘면 넘어진다. 연사하면 조준이 벌어진다", Ui.GOLD, Ui.FONT, 12)
+	if ban_t > 0.0:
+		var a := clampf(ban_t * 2.0, 0.0, 1.0)
+		view.draw_rect(Rect2(0, 92, 640, 56), Color(0.03, 0.02, 0.06, 0.6 * a))
+		Ui.outlined(view, Vector2(320, 122), ban_title, Color(Ui.TEXT, a), Ui.BOLD, 24)
+		Ui.outlined(view, Vector2(320, 140), ban_sub, Color(Ui.GOLD, a), Ui.FONT, 12)
+	if radio_t > 0.0:
+		Ui.outlined(view, Vector2(320, 168), radio_text.left(int((7.0 - radio_t) * 18.0)), Color(0.62, 0.8, 0.68, minf(1.0, radio_t)), Ui.FONT, 12)
+	if toast_t > 0.0:
+		Ui.outlined(view, Vector2(320, 74), toast_text, Color(Ui.GOLD, minf(1.0, toast_t)), Ui.BOLD, 12)
+	if g.phase == "dying":
+		var t := clampf((2.6 - g.phase_t - 0.4) / 0.8, 0.0, 1.0)
+		view.draw_rect(Rect2(0, 0, 640, 360), Color(0.02, 0.0, 0.01, 0.75 * t))
+		Ui.outlined(view, Vector2(320, 192), "YOU DIED", Color(0.72, 0.1, 0.12, t), Ui.BOLD, 48)
+	_crosshair(p)
+
+
+## 불이 꺼지면 내 주변만 보이고, 어둠 속에선 놈의 눈만 빛난다
+func _darkness() -> void:
+	var a := clampf(minf(g.dark_t, 6.0 - g.dark_t) * 3.0, 0.0, 1.0)
+	var c := g.player.pivot() - g.camera.position + Vector2(320, 180)
+	view.draw_texture_rect(dark_tex, Rect2(c - Vector2(700, 700), Vector2(1400, 1400)), false, Color(1, 1, 1, a))
+	if g.boss:
+		var e := Vector2(g.boss.x, g.boss.y + g.boss.d - g.boss.h + 4) - g.camera.position + Vector2(320, 180)
+		for i in 2:
+			view.draw_rect(Rect2(roundf(e.x) - 6 + i * 8, roundf(e.y), 4, 3), Color("ff4040"))
+
+
+func _slot(r: Rect2, text: String, on: bool, col: Color, fill := 0.0) -> void:
+	view.draw_rect(r, Color("3d3a60") if on else Color("1b1a2b"))
+	if fill > 0.0:
+		view.draw_rect(Rect2(r.position, Vector2(r.size.x * fill, r.size.y)), Color("3a5a7a") if fill >= 1.0 else Color("28324a"))
+	view.draw_rect(r.grow(-0.5), Ui.GOLD if on else Ui.LINE, false, 1.0)
+	view.draw_string(Ui.SMALL, r.position + Vector2(5, 11), text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 6, 10, col)
+
+
+func _threats() -> void:
+	# 화면 밖에서 오는 좀비를 가장자리 화살표로 알려 준다
+	var left := 0
+	var right := 0
+	for z in g.zombies:
+		var sx := z.x - g.cam_x + 320.0
+		if sx < -5.0:
+			left += 1
+		elif sx > 645.0:
+			right += 1
+	for side in [[left, 8.0, 1.0], [right, 632.0, -1.0]]:
+		if side[0] > 0:
+			var x: float = side[1]
+			var d: float = side[2]
+			view.draw_colored_polygon(PackedVector2Array([Vector2(x, 272), Vector2(x + 8 * d, 265), Vector2(x + 8 * d, 279)]), Ui.RED)
+			Ui.outlined(view, Vector2(x + 17 * d, 276), str(side[0]), Ui.RED, Ui.BOLD, 12)
+
+
+func _crosshair(p: Player) -> void:
+	if g.phase == "over" or g.phase == "dying":
+		return
+	var m := (g.input.aim - g.camera.position + Vector2(320, 180)) as Vector2
+	m = m.round()
+	var c: Color = {"head": Ui.GOLD, "legs": Color("73ccff"), "body": Color.WHITE}.get(g.hover_part, Color(1, 1, 1, 0.75))
+	if p.running:
+		c = Color(1, 1, 1, 0.25)
+	# 조준경: 반동만큼 벌어진다. 원의 크기가 실제로 탄이 퍼지는 폭이다
+	var r := 6.0
+	if not p.melee_out:
+		r = clampf(tan(deg_to_rad(p.spread_now())) * p.pivot().distance_to(g.input.aim), 6.0, 46.0)
+	view.draw_arc(m + Vector2(0.5, 0.5), r, 0, TAU, 32, Color(0, 0, 0, 0.5), 3.0)
+	view.draw_arc(m + Vector2(0.5, 0.5), r, 0, TAU, 32, c, 1.0)
+	for o: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+		var at := (m + o * (r - 2.0)).round()
+		var far := (m + o * (r + 3.0)).round()
+		view.draw_rect(Rect2(at.min(far), (far - at).abs() + Vector2.ONE), c)
+	view.draw_rect(Rect2(m.x, m.y, 1, 1), Ui.RED)
+	if p.reload_t > 0.0:
+		view.draw_arc(m + Vector2(0.5, 0.5), r + 6.0, -PI / 2, -PI / 2 + TAU * (1.0 - p.reload_t / p.reload_total), 24, Ui.GOLD, 2.0)
