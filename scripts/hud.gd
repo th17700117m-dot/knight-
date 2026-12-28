@@ -456,7 +456,7 @@ func _slot(r: Rect2, key: String, text: String, on: bool, col: Color, fill := 0.
 		view.draw_string(font, Vector2(r.end.x - w - 6.0, line), count, HORIZONTAL_ALIGNMENT_LEFT, -1, size, count_col)
 		room -= w + 2.0
 	if art != "":
-		_art(art, Rect2(r.position + Vector2(5, 2), Vector2(r.size.x - 10, 11)), 1.0 if on else 0.8)
+		_art(art, Rect2(r.position + Vector2(5, 1.8), Vector2(r.size.x - 10, 9.6)), 1.0 if on else 0.8)
 		view.draw_string(Ui.SMALL, Vector2(x, line), text, HORIZONTAL_ALIGNMENT_LEFT, room, 10, col)
 	else:
 		view.draw_string(Ui.SMALL, Vector2(x, line), text, HORIZONTAL_ALIGNMENT_LEFT, room, 10, col)
