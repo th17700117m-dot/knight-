@@ -4,6 +4,9 @@ extends Node
 var game: Game
 var ui := CanvasLayer.new()
 var root := Control.new()
+var scene := MenuScene.new()  ## 메뉴 뒤의 움직이는 그림. 메뉴를 다시 그려도 이어서 움직인다
+var intro: Intro = null
+var fade := ColorRect.new()  ## 메뉴가 밝아지는 동안의 검은 막
 
 
 func _ready() -> void:
@@ -12,10 +15,37 @@ func _ready() -> void:
 	add_child(ui)
 	root.size = Vector2(640, 360)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scene.run(false)
+	ui.add_child(scene)
 	ui.add_child(root)
+	fade.color = Color.BLACK
+	fade.position = Ui.FULL.position
+	fade.size = Ui.FULL.size
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fade.visible = false
+	ui.add_child(fade)
 	get_window().size_changed.connect(_fit_window)
 	_fit_window()
+	intro = Intro.new()  # 켤 때 한 번뿐이다. 메뉴로 돌아올 때는 나오지 않는다
+	intro.done.connect(_intro_done)
+	ui.add_child(intro)
+
+
+## 끝까지 봤으면 서서히, 건너뛰었으면 바로 밝아진다
+func _intro_done(skipped: bool) -> void:
 	show_menu()
+	fade.visible = true
+	fade.modulate.a = 1.0
+	var tw := create_tween()
+	tw.tween_property(fade, "modulate:a", 0.0, 0.25 if skipped else 2.0)
+	tw.tween_callback(fade.hide)
+
+
+func _drop_intro() -> void:
+	if intro:
+		intro.queue_free()
+		intro.hide()
+		intro = null
 
 
 ## 보통 창은 빈틈없이 채운다. 아주 길쭉한 창만 옆이나 위아래를 비운다
@@ -78,6 +108,8 @@ func _ask_new() -> void:
 func start_run() -> void:
 	Sfx.play("click")
 	_drop_game()
+	_drop_intro()
+	scene.run(false)
 	Ui.clear(root)
 	game = Game.new()
 	game.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -132,30 +164,38 @@ func resume() -> void:
 
 func show_menu() -> void:
 	_drop_game()
+	_drop_intro()
+	scene.run(true)
 	Ui.clear(root)
-	Ui.panel(root, Ui.FULL, Color("0f1114"), Color("0f1114"))
-	Ui.label(root, Rect2(24, 12, 270, 50), "30days", Ui.TEXT, Ui.BIG, 48)
-	if Save.recovered:
-		Ui.label(root, Rect2(26, 74, 270, 18), "깨진 기록을 예비 저장에서 되살렸다", Ui.RED)
+	var name_ := TextureRect.new()
+	name_.texture = preload("res://art/menu_title.png")
+	name_.position = Vector2(16, 8)
+	name_.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	Art.sharpen(name_)
+	root.add_child(name_)
 	var saved := not Save.run.is_empty()
-	Ui.button(root, Rect2(26, 98, 122, 28), "시작", _ask_new if saved else start_run, Ui.TEXT if saved else Ui.GOLD)
-	Ui.button(root, Rect2(154, 98, 122, 28), "이어하기 (day %d)" % _saved_day() if saved else "이어하기", start_run, Ui.GOLD, saved)
-	Ui.label(root, Rect2(26, 132, 270, 18), "클리어 %d번" % Save.wins, Ui.DIM)
-	var keys := [["W A S D", "이동"], ["Shift", "달리기 (사격, 장전 불가)"], ["Space / Ctrl", "점프 / 구르기 (해금 시)"],
-		["왼쪽 클릭", "공격"], ["1 / 2 / 3", "무기 1 / 무기 2 / 근접 무기"], ["4 / 5 / 6", "지뢰 / 철조망 / 바리케이드 설치"], ["R / Q, E", "장전 / 액티브 스킬"], ["Esc / F11", "일시정지 / 전체화면"]]
+	Ui.button(root, Rect2(22, 92, 156, 27), "시작", _ask_new if saved else start_run, Ui.TEXT if saved else Ui.GOLD)
+	Ui.button(root, Rect2(22, 123, 156, 27), "이어하기 (day %d)" % _saved_day() if saved else "이어하기", start_run, Ui.GOLD, saved)
+	Ui.button(root, Rect2(22, 154, 76, 24), "조합 도감", show_codex)
+	if has_method("show_bestiary"):
+		Ui.button(root, Rect2(102, 154, 76, 24), "좀비 도감", Callable(self, "show_bestiary"))
+	Ui.button(root, Rect2(22, 182, 156, 24), "게임 종료", func(): get_tree().quit())
+	Ui.label(root, Rect2(24, 209, 150, 16), "클리어 %d번" % Save.wins, Ui.DIM)
+	if Save.recovered:
+		Ui.label(root, Rect2(200, 8, 200, 16), "예비 저장으로 되살림", Ui.RED, Ui.FONT, 12, HORIZONTAL_ALIGNMENT_CENTER)
+	var keys := [["W A S D", "이동"], ["Shift", "달리기"], ["Space Ctrl", "점프 / 구르기"], ["클릭 R", "공격 / 장전"],
+		["1 2 3", "무기 / 무기 / 근접"], ["4 5 6", "지뢰 / 철조망 / 바리케이드"], ["Q E", "스킬"], ["Esc F11", "일시정지 / 전체화면"]]
 	for i in keys.size():
-		Ui.label(root, Rect2(26, 176 + i * 17, 80, 16), keys[i][0], Ui.TEXT, Ui.FONT)
-		Ui.label(root, Rect2(116, 176 + i * 17, 176, 16), keys[i][1], Ui.DIM, Ui.FONT)
-	Ui.settings(root, Vector2(317, 297), 19.0)
-	Ui.button(root, Rect2(26, 314, 122, 26), "조합 도감", show_codex)
-	Ui.button(root, Rect2(154, 130, 122, 24), "좀비 도감", show_bestiary)
-	Ui.button(root, Rect2(154, 314, 122, 26), "게임 종료", func(): get_tree().quit())
+		Ui.label(root, Rect2(24, 231 + i * 15, 72, 15), keys[i][0], Ui.TEXT, Ui.FONT)
+		Ui.label(root, Rect2(98, 231 + i * 15, 164, 15), keys[i][1], Color("a9aeb6"), Ui.FONT)
 
-	Ui.panel(root, Rect2(316, 14, 304, 278))
-	Ui.label(root, Rect2(328, 20, 180, 20), "스탯", Ui.TEXT, Ui.BOLD)
-	Ui.label(root, Rect2(500, 20, 108, 20), "%dG" % Save.gold, Ui.GOLD, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_RIGHT)
+	Ui.panel(root, Rect2(410, 12, 216, 270), Color(Ui.PANEL, 0.84))
+	Ui.label(root, Rect2(422, 18, 80, 20), "스탯", Ui.TEXT, Ui.BOLD)
+	Ui.label(root, Rect2(506, 18, 108, 20), "%dG" % Save.gold, Ui.GOLD, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in Data.STAT_ORDER.size():
-		_stat_row(46 + i * 40, Data.STAT_ORDER[i])
+		_stat_row(41 + i * 39, Data.STAT_ORDER[i])
+	Ui.panel(root, Rect2(318, 288, 308, 64), Color(Ui.PANEL, 0.7), Color(Ui.LINE, 0.6))
+	Ui.settings(root, Vector2(321, 291), 19.0)
 
 
 func show_codex() -> void:
@@ -178,12 +218,12 @@ func _stat_text(id: String, lv: int) -> String:
 func _stat_row(y: int, id: String) -> void:
 	var it: Dictionary = Data.STATS[id]
 	var lv: int = Save.stats[id]
-	Ui.label(root, Rect2(328, y, 90, 16), it.name, Ui.TEXT, Ui.BOLD)
-	Ui.label(root, Rect2(408, y, 104, 16), _stat_text(id, lv) + (" (최대)" if lv >= it.max else " → " + _stat_text(id, lv + 1)), Ui.GOLD if lv >= it.max else Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_RIGHT)
+	Ui.label(root, Rect2(422, y, 60, 16), it.name, Ui.TEXT, Ui.BOLD)
+	Ui.label(root, Rect2(474, y, 78, 16), _stat_text(id, lv) + ("" if lv >= it.max else " → " + _stat_text(id, lv + 1)), Ui.GOLD if lv >= it.max else Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in int(it.max):
-		Ui.panel(root, Rect2(328 + i * 18, y + 19, 16, 8), Ui.GOLD if i < lv else Color("1b1d21"))
+		Ui.panel(root, Rect2(422 + i * 13, y + 19, 12, 8), Ui.GOLD if i < lv else Color("1b1d21"))
 	var maxed: bool = lv >= it.max
-	Ui.button(root, Rect2(536, y + 3, 72, 24), "최대" if maxed else "%dG" % Data.stat_cost(lv), func():
+	Ui.button(root, Rect2(558, y + 3, 58, 24), "최대" if maxed else "%dG" % Data.stat_cost(lv), func():
 		Sfx.play("gold" if Save.upgrade(id) else "deny")
 		show_menu(), Ui.GOLD, not maxed and Save.gold >= Data.stat_cost(lv))
 

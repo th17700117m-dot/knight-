@@ -50,10 +50,10 @@ func _draw() -> void:
 	draw_arc(here, 3.0 + beat * 8.0, 0, TAU, 24, Color(Ui.HOT, 1.0 - beat), 1.4, true)
 	draw_circle(here, 4.0, Color(0.05, 0.03, 0.02))
 	draw_circle(here, 2.8, Ui.HOT)
-	draw_texture_rect_region(PROPS, Rect2(156, 128, 62, 56), Rect2(62, 0, 62, 56))
-	draw_texture_rect_region(PROPS, Rect2(-12, 0, 62, 56), Rect2(0, 0, 62, 56))
+	draw_texture_rect_region(PROPS, Rect2(152, 124, 62, 56), Rect2(62, 0, 62, 56))
+	draw_texture_rect_region(PROPS, Rect2(2, -2, 62, 56), Rect2(0, 0, 62, 56))
 	if fmod(t, 2.2) < 0.25:  # 무전기 불빛
-		draw_rect(Rect2(38, 20, 2, 2), Color("ff4030"))
+		draw_rect(Rect2(52, 18, 2, 2), Color("ff4030"))
 
 
 func _name(at: Vector2, text: String) -> void:

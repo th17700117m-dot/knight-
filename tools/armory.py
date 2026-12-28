@@ -5,7 +5,7 @@ import math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from pixel import OUTLINE, blotch, noise, ramp, rgb
+from pixel import K, OUTLINE, blotch, noise, ramp, rgb
 
 S = 8  # 1픽셀을 이만큼 크게 그린다
 
@@ -106,10 +106,10 @@ class Forge:
             t = t[win]
         # 둥근 명암 없이 딱 끊어지는 세 단계와 위쪽 밝은 줄 하나로만 칠한다
         if shade in ("cyl", "given"):
-            level = np.where(t < 0.62, 3.0, 1.0)
-            level = np.where((t > 0.1) & (t < 0.26) if shade == "cyl" else (t > 0.12) & (t < 0.3), 4.0 + (mat.gloss > 1.2), level)
+            level = np.where(t < 0.68, 3.0, 2.0)
+            level = np.where((t > 0.08) & (t < 0.2) if shade == "cyl" else (t > 0.1) & (t < 0.24), 4.0, level)
         else:
-            level = np.where(t < 0.78, 3.0, 2.0)
+            level = np.full(t.shape, 3.0)
 
         def moved(dy, dx):
             out = np.zeros_like(m)
@@ -119,7 +119,7 @@ class Forge:
         dim = m & ~moved(-5, 0)
         if shade == "flat":
             level = np.where(lit, 4.0, level)
-        level = np.where(dim, 0.0, level) + np.round(lift)
+        level = np.where(dim, 1.0, level) + np.round(lift)
         n = self.seed
         self.seed += 1
         a, b = (uu, vv) if along is None else (along[win], vv)
@@ -149,7 +149,11 @@ class Forge:
         return r[np.clip(np.round(level), 0, len(r) - 1).astype(int)]
 
     def flat(self, m, col, k=1.0, add=False):
-        """이미 그린 자리 위에만 덧칠한다"""
+        """이미 그린 자리 위에만 덧칠한다. 옅은 덧칠은 그림을 뿌옇게 만들 뿐이라 버리고, 나머지는 한 가지 색으로 덮는다"""
+        if not add:
+            if k < 0.45:
+                return
+            k = 1.0
         m = m & self.a
         c = np.array(rgb(col), float)
         self.px[m] = np.minimum(255, self.px[m] + c * k) if add else self.px[m] * (1 - k) + c * k
@@ -294,7 +298,7 @@ def spun(f, mid, steps=72, cell=80):
     return [shrink(pre.rotate(-i * 360.0 / steps, Image.BICUBIC), (cell, cell), 0, pal=pal) for i in range(steps)]
 
 
-def framed(f, tilt=0.0, size=(64, 56), k=2, fit=0.94):
+def framed(f, tilt=0.0, size=(64, 56), k=K, fit=0.96):
     """상점 그림. 칸에 꽉 차게 맞추고 k배 해상도로 뽑는다"""
     im = f.rgba()
     im = im.crop(im.getbbox())

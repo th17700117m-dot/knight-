@@ -375,7 +375,7 @@ func _belt() -> void:
 	var p := g.player
 	for i in 2:
 		var id: String = g.slots[i]
-		var r := Rect2(12 + i * 87, BELT, 85, TALL)
+		var r := Rect2(12 + i * 92, BELT, 90, TALL)
 		if id == "":
 			_hole(r, str(i + 1))
 			continue
@@ -388,11 +388,11 @@ func _belt() -> void:
 		_slot(r, str(i + 1), Data.WEAPONS[id].name, on, Ui.TEXT, 1.0 - p.reload_t / p.reload_total if load else p.heat if hot and on else 0.0,
 			"%d%%" % roundi(p.heat * 100) if hot else str(n), col, id, Color("7a4a1c") if load else Color("7a2620"))
 	if g.melee_id == "":
-		_hole(Rect2(186, BELT, 64, TALL), "3")
+		_hole(Rect2(196, BELT, 90, TALL), "3")
 	else:
-		_slot(Rect2(186, BELT, 64, TALL), "3", g.melee().name, p.melee_out, Ui.TEXT, 0.0, "", Ui.TEXT, g.melee_id)
+		_slot(Rect2(196, BELT, 90, TALL), "3", g.melee().name, p.melee_out, Ui.TEXT, 0.0, "", Ui.TEXT, g.melee_id)
 	for i in 2:
-		var r := Rect2(254 + i * 79, BELT, 77, TALL)
+		var r := Rect2(290 + i * 73, BELT, 71, TALL)
 		var key := "Q" if i == 0 else "E"
 		if i >= g.actives.size():
 			_hole(r, key)
@@ -401,19 +401,19 @@ func _belt() -> void:
 		var spent: bool = a.id == "aid" and g.aid_left(a) <= 0
 		var count := str(g.aid_left(a)) if a.id == "aid" else str(ceili(a.cd)) if a.cd > 0.0 else ""
 		_slot(r, key, Data.ACTIVES[a.id].name, g.active_on(a.id) or g.aiming == i, Ui.TEXT if a.cd <= 0.0 and not spent else Ui.DIM, 0.0 if spent else 1.0 - a.cd / g.active_cd(a.id), count)
-	var x := 414.0
+	var x := 437.0
 	if g.gear.has("roll"):
-		_slot(Rect2(x, BELT, 40, TALL), "Ctrl", "", false, Ui.TEXT, 1.0 - p.dash_cd / Data.PLAYER.dash_cd, "", Ui.TEXT, "roll")
-		x += 42.0
+		_slot(Rect2(x, BELT, 32, TALL), "Ctrl", "", false, Ui.TEXT, 1.0 - p.dash_cd / Data.PLAYER.dash_cd, "", Ui.TEXT, "roll")
+		x += 34.0
 	if g.pet != null:
 		var fill := 1.0
 		var count := ""
 		if g.pet.id == "survivor":
 			fill = g.pet.hp / Data.ALLY_HP
-			count = "%d%%" % ceili(fill * 100.0) if g.pet.up() else "쓰러짐"
+			count = "%d%%" % ceili(fill * 100.0)
 		elif g.pet.id == "boar":
 			fill = 1.0 - g.pet.cd / Data.BOAR_CD
-		_slot(Rect2(x, BELT, 60, TALL), "", Data.PETS[g.pet.id].name if count == "" or count.length() < 3 else "", false, Ui.TEXT if fill > 0.0 else Ui.RED, fill, count, Ui.TEXT if fill > 0.3 else Ui.RED, g.pet.id)
+		_slot(Rect2(x, BELT, 46, TALL), "", "", false, Ui.TEXT if fill > 0.0 else Ui.RED, fill, count, Ui.TEXT if fill > 0.3 else Ui.RED, g.pet.id)
 	for i in Data.PLACE_ORDER.size():
 		var id: String = Data.PLACE_ORDER[i]
 		var r := Rect2(520 + i * 37, BELT, 35, TALL)
@@ -433,33 +433,41 @@ func _hole(r: Rect2, key: String) -> void:
 	view.draw_string(Ui.TINY, Vector2(r.position.x + 5.5, r.end.y - 4.0), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.6, 0.63, 0.68, 0.55))
 
 
-## 아래쪽 칸 하나: 위에는 그림, 아래에는 단축키와 이름, 오른쪽 끝에 남은 수. 글자는 모두 한 밑선에 맞춘다
+## 칸에 다 들어가는 가장 큰 글씨로 이름을 쓴다
+func _name(at: Vector2, text: String, room: float, col: Color) -> void:
+	var small := Ui.SMALL.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x > room
+	view.draw_string(Ui.TINY if small else Ui.SMALL, at, text, HORIZONTAL_ALIGNMENT_LEFT, room, 8 if small else 10, col)
+
+
+## 아래쪽 칸 하나. 왼쪽에 그림과 단축키, 그 오른쪽 위에 이름, 오른쪽 아래에 남은 수. 그림이 없으면 단축키 옆에 이름을 쓴다
 func _slot(r: Rect2, key: String, text: String, on: bool, col: Color, fill := 0.0, count := "", count_col := Ui.TEXT, art := "", fill_col := Color("2f4a5e")) -> void:
 	var to := view.get_canvas_item()
 	if on:
 		r.position.y -= 2.0
 	var line := r.end.y - 4.0
 	Plate.paint(to, r, Color("4a4238") if on else Color("282c32"), Ui.HOT if on else Color("5a616b"))
-	if fill > 0.0 and fill < 1.0:  # 차오르는 막대는 바닥에 얇게 깔린다
+	if fill > 0.0 and fill < 1.0:
 		var in_ := r.grow(-2.5)
 		view.draw_rect(Rect2(in_.position.x + 3.0, in_.position.y, (in_.size.x - 6.0) * fill, in_.size.y), Color(fill_col, 0.75))
 	var x := r.position.x + 5.5
+	var bright := 1.0 if on else 0.85
+	var left := 0.0  # 그림이 차지한 폭
+	if art != "":
+		left = 25.0 if r.size.x > 70.0 else 14.0 if key == "" else r.size.x - 11.0 if count == "" else 15.0
+		_art(art, Rect2(x, r.position.y + (2.5 if key != "" else 3.0), left, 9.5 if key != "" else 18.0), bright)
 	if key != "":
 		view.draw_string(Ui.TINY, Vector2(x, line), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("ffd9a8") if on else Color("8f959f"))
-		x += Ui.TINY.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x + 2.5
-	var room := r.end.x - 6.0 - x
+	var width := 0.0
 	if count != "":
-		var big := count.length() < 3 and count_col != Ui.DIM
-		var font: Font = Ui.BOLD if big else Ui.SMALL
-		var size := 12 if big else 10
-		var w := font.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-		view.draw_string(font, Vector2(r.end.x - w - 6.0, line), count, HORIZONTAL_ALIGNMENT_LEFT, -1, size, count_col)
-		room -= w + 2.0
-	if art != "":
-		_art(art, Rect2(r.position + Vector2(5, 1.8), Vector2(r.size.x - 10, 9.6)), 1.0 if on else 0.8)
-		view.draw_string(Ui.SMALL, Vector2(x, line), text, HORIZONTAL_ALIGNMENT_LEFT, room, 10, col)
-	else:
-		view.draw_string(Ui.SMALL, Vector2(x, line), text, HORIZONTAL_ALIGNMENT_LEFT, room, 10, col)
+		var big := count.length() < 3
+		var font: Font = Ui.BOLD if big else Ui.SMALL if r.size.x > 60.0 else Ui.TINY
+		var size := 12 if big else 10 if r.size.x > 60.0 else 8
+		width = font.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 2.0
+		view.draw_string(font, Vector2(r.end.x - width - 4.0, line), count, HORIZONTAL_ALIGNMENT_LEFT, -1, size, count_col)
+	if art != "" and text != "":
+		_name(Vector2(x + left + 3.0, r.position.y + (11.0 if count != "" else 15.5)), text, r.end.x - 3.0 - x - left - 3.0, col)
+	elif text != "":
+		_name(Vector2(x + 2.0, r.position.y + 11.0), text, r.end.x - 4.0 - x, col)
 
 
 ## 물건 그림을 칸 안에 꽉 차게 그린다. 무기는 손에 든 것과 같은 누운 그림을 쓴다

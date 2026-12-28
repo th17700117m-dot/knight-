@@ -11,7 +11,7 @@ ART = Path(__file__).resolve().parent.parent / "art"
 LIGHT = np.array([-0.30, -0.72, 0.62])
 LIGHT = LIGHT / np.linalg.norm(LIGHT)
 OUTLINE = (14, 12, 20)
-K = 2  # 게임 안의 1칸에 찍는 도트 수(가로, 세로). 자리와 크기는 모두 게임 칸으로 적는다
+K = 1  # 게임 안의 1칸에 찍는 도트 수(가로, 세로). 자리와 크기는 모두 게임 칸으로 적는다
 
 
 def rgb(h):
