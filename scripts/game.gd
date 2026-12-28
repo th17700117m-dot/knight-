@@ -844,6 +844,13 @@ func max_hp() -> float:
 	return (Data.PLAYER.hp + Save.stat("hp") + bonus("hp")) * (0.5 if curses.has("blood") else 1.0) * (0.7 if curses.has("over") else 1.0)
 
 
+## 기본 체력 100을 100%로 친다. 최대 체력이 늘면 110%, 120%로 올라간다
+func hp_text() -> String:
+	if player.hp <= 0.0:
+		return "0%"
+	return "%d%%" % (roundi(max_hp()) if player.hp >= max_hp() else maxi(1, floori(player.hp)))
+
+
 func move_speed() -> float:
 	return Data.PLAYER.speed * (1.0 + Save.stat("speed")) * (1.0 + bonus("speed")) * (0.8 if curses.has("bone") else 1.0) * stim_mult()
 
@@ -1286,7 +1293,7 @@ func buy_heal() -> bool:
 	if curses.has("flesh") or dollars < Data.heal_price(night) or player.hp >= max_hp():
 		return false
 	dollars -= Data.heal_price(night)
-	player.hp = minf(max_hp(), player.hp + max_hp() * Data.HEAL_SHARE)
+	player.hp = minf(max_hp(), player.hp + Data.HEAL)
 	return true
 
 
@@ -1489,7 +1496,7 @@ func _stabbed(reach: float, who: RefCounted) -> Array:
 		if not z.dead:
 			var h := z.hit(from, to, 2.0)
 			if not h.is_empty():
-				out.append([z, h[0], h[1], from.lerp(to, h[0])])
+				out.append([z, h[0], "head" if h[1] == "arms" else h[1], from.lerp(to, h[0])])
 	out.sort_custom(func(a, b): return a[1] < b[1])
 	return out
 
@@ -1592,7 +1599,7 @@ func fire_laser(from: Vector2, angle: float, w: Dictionary, dmg: float, ally := 
 		if not z.dead:
 			var h := z.hit(from, to, w.get("beam", 6.0) / 2.0)
 			if not h.is_empty():
-				_bullet_hit(b, z, from.lerp(to, h[0]), h[1])
+				_bullet_hit(b, z, from.lerp(to, h[0]), "head" if h[1] == "arms" else h[1])
 	from += dir * float(w.len)
 	beams.append({"a": from, "b": to, "life": 0.08})
 	if w.has("beam"):
@@ -1683,7 +1690,12 @@ func _bullets(dt: float) -> void:
 				blast_d = z.d
 				alive = false
 				break
-			_bullet_hit(b, z, a.lerp(e, h[0]), h[2])
+			if h[2] == "arms" and not b.arrow and not b.flame:
+				hurt_arms(z, b.dmg * (Data.falloff(b, b.from.distance_to(a.lerp(e, h[0]))) if b.has("fall") else 1.0), a.lerp(e, h[0]), b.v, not b.turret)
+			else:
+				if h[2] == "arms" and b.arrow:  # 꿰뚫는 탄은 팔을 지나 머리에 박힌다
+					hurt_arms(z, b.dmg, a.lerp(e, h[0]), b.v, false)
+				_bullet_hit(b, z, a.lerp(e, h[0]), "head" if h[2] == "arms" else h[2])
 			if z.type == "armor" and b.has("armor_stop") and b.hit.is_empty() or z.type == "armor" and b.get("armor_stop", 1) == 0:
 				if not synergy("sabot"):  # 저격총은 중갑에서 멈추고, 대물 저격총은 첫 대상이 중갑일 때만 약해진다
 					b.pierce = mini(b.pierce, int(b.armor_stop))
@@ -1806,6 +1818,28 @@ func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2, part: String) -> void:
 			bullets[-1].fresh = true
 
 
+## 얼굴을 가린 팔이 대신 맞는다. 몸은 안 다치지만 많이 맞은 팔은 떨어져 나간다
+func hurt_arms(z: Zombie, dmg: float, at: Vector2, v: Vector2, mine: bool) -> void:
+	if z.dead or z.arms <= 0:
+		return
+	var crit := mine and randf() < crit_chance()
+	dmg *= (crit_mult() if crit else 1.0) * (first_mult(z) * giant_mult(z) if mine else 1.0)
+	z.arm_dmg += dmg
+	z.flash = 0.05
+	fx.blood(at, v.normalized(), 4, z.d)
+	fx.number(at, dmg, crit, false, false, false)
+	Sfx.play("hit", 0.7)
+	if mine:
+		hud.mark_hit(false, false)
+	if z.arm_dmg >= z.max_hp * Data.ARM_SHARE:
+		z.arm_dmg = 0.0
+		if z.arms == 2:
+			fx.drop(z, v)  # 무기를 쥔 팔이 먼저 떨어진다
+		z.arms -= 1
+		fx.sever(z, at, v)
+		Sfx.play("head", 0.9)
+
+
 ## 총알에 맞은 적에게 붙는 냉각, 맹독, 출혈
 func _afflict(z: Zombie, dmg: float) -> void:
 	if perk("cold") > 0.0:
@@ -1875,6 +1909,8 @@ func damage_zombie(z: Zombie, dmg: float, knock: float, at: Vector2, opt := {}) 
 		fx.number(at, dmg, opt.get("crit", false), opt.get("head", false), opt.has("dot"), opt.get("block", false))
 	if z.hp <= 0.0:
 		kill_zombie(z, opt)
+	elif opt.get("head", false):
+		z.raise_guard()
 
 
 func kill_zombie(z: Zombie, opt := {}) -> void:
@@ -1945,6 +1981,7 @@ func explode(at: Vector2, radius: float, dmg: float, player_dmg := 0.0, extra :=
 		Sfx.play("explode", 0.8)
 	shake(radius * 0.12)
 	freeze = maxf(freeze, 0.035)
+	fx.blow(at, radius)
 	for z: Zombie in zombies.duplicate():
 		if z.dead:
 			continue

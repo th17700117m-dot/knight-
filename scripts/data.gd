@@ -260,7 +260,7 @@ const PERKS := {
 	"mag": {"name": "대용량 탄창", "desc": "탄창 용량 +%d%%", "unit": 0.18, "show": 18.0, "max": 10.0},
 	"reload": {"name": "빠른 손", "desc": "장전 속도 +%d%%", "unit": 0.10, "show": 10.0, "max": 15.0},
 	"crit": {"name": "약점 포착", "desc": "치명타 확률 +%d%%", "unit": 0.05, "show": 5.0, "max": 14.0},
-	"hp": {"name": "튼튼한 몸", "desc": "최대 체력 +%d", "unit": 12.0, "show": 12.0},
+	"hp": {"name": "튼튼한 몸", "desc": "최대 체력 +%d%%", "unit": 12.0, "show": 12.0},
 	"speed": {"name": "경량화", "desc": "이동 속도 +%d%%", "unit": 0.05, "show": 5.0, "max": 8.0},
 	"greed": {"name": "현상금", "desc": "달러 +%d%%", "unit": 0.08, "show": 8.0, "max": 12.0, "off": true},  # 이제 안 나온다. 하던 판에서 산 것만 남아 있다
 	"critdmg": {"name": "치명상", "desc": "치명타 피해 +%d%%", "unit": 0.15, "show": 15.0, "max": 12.0},
@@ -366,6 +366,9 @@ const FUSE := 1.0  ## 폭발 좀비가 부풀다 터지기까지
 const BURST_RADIUS := 70.0
 const FLINCH := 0.06  ## 최대 체력의 이만큼을 한 번에 깎이면 움찔한다
 const PACK := 0.35  ## 개와 비둘기가 무리로 나올 확률
+const GUARD_TIME := 4.0  ## 머리를 맞고 살아남은 일반 좀비가 팔로 얼굴을 가리는 시간
+const GUARD_SLOW := 0.8
+const ARM_SHARE := 0.25  ## 팔 하나가 최대 체력의 이만큼 맞으면 떨어진다
 const LEG_SHARE := 0.35  ## 다리에 최대 체력의 이만큼 맞으면 넘어진다
 const DOWN_TIME := 2.2
 const DOWN_MULT := 1.5
@@ -377,7 +380,7 @@ const CRAWL_TALL := 20.0
 const ARMOR_MULT := 0.08  ## 중갑의 머리와 몸통이 받는 비율
 const ARMOR_BLAST := 0.5
 
-const HEAL_SHARE := 0.05  ## 치료 한 번에 차는 최대 체력의 비율
+const HEAL := 5.0  ## 치료 한 번에 차는 체력
 const REROLL_PRICE := 30
 
 const STAGES := ["폐허 도시", "지하철", "격리 병원"]

@@ -650,24 +650,88 @@ def upright(s, path, gaits):
     return out
 
 
-def zombie_rows(variants, path, size=(72, 72), origin=(36, 69), low=False, gaits=1, **style):
-    rows, lows = [], []
+def zombie_rows(variants, path, size=(72, 72), origin=(36, 69), low=False, gaits=1, losses=(), **style):
+    """losses: 팔을 잃거나 가드를 올린 그림. [이름 뒤에 붙는 글자, 바뀌는 것]"""
+    rows, lows, hurts, low_hurts = [], [], {}, {}
     name = path[:-4]
     for v in variants:
         s = {**style, **v}
         if name in ("walker", "armor"):
             s["held"] = []
             HANDS.setdefault(name, []).append(s["held"])
-        made = [zombie_frame(s, f, size, origin) for f in upright(s, path, gaits)]
+        poses = upright(s, path, gaits)
+        made = [zombie_frame(s, f, size, origin) for f in poses]
         rows.append([im for im, _ in made])
+        for key, more in losses:
+            t = {**s, **more}
+            if "held" in s:
+                t["held"] = []
+                HANDS.setdefault(name + key, []).append(t["held"])
+            # 가드 자세는 걷거나 서 있을 때만 쓴다
+            used = range(SETS[name]["attack"]) if more.get("guard") else range(len(poses))
+            idle = range(SETS[name]["idle"], SETS[name]["idle"] + 8)
+            blank = Image.new("RGBA", size)
+            out = []
+            for i, f in enumerate(poses):
+                if i in used or i in idle:
+                    out.append(zombie_frame(t, f, size, origin)[0])
+                else:
+                    out.append(blank)
+                    t["held"].append((0, 0, 0))
+            hurts.setdefault(key, []).append(out)
         HIT.setdefault(name, []).append([h for _, h in made])
         if low:
             made = zombie_low(s, name + "_low")
             lows.append([im for im, _ in made])
             HIT.setdefault(name + "_low", []).append([h for _, h in made if h])
+            for key, more in losses:
+                if "guard" not in more:
+                    low_hurts.setdefault(key, []).append([im for im, _ in zombie_low({**s, **more}, name + "_low")])
     sheet(rows, path)
+    for key, list_ in hurts.items():
+        sheet(list_, name + key + ".png")
+    for key, list_ in low_hurts.items():
+        sheet(list_, name + "_low" + key + ".png")
     if low:
         sheet(lows, name + "_low.png")
+
+
+def stump(m, off, sleeve):
+    """팔이 떨어져 나간 어깨. 찢긴 소매 끝에 살과 뼈가 보인다"""
+    s = (m.shoulder[0] + off, m.shoulder[1] + 1.0)
+    r = m.p["rarm"][0]
+    a, b = polar(s, 0.35, 2.4), polar(s, 0.35, 3.6)
+    m.c.limb(s, a, r, r * 0.95, sleeve)
+    m.c.limb(a, b, r * 0.85, r * 0.6, Mat("#8a1a22"), False)
+    m.c.dot(b[0], b[1], "#d8ccb0")
+    m.grip = (s, 0.0)
+
+
+def fallen_arms(variants):
+    """떨어져 나간 팔. 옷차림마다 한 줄, 15도마다 한 칸. 어깨 쪽이 뒤"""
+    rows = []
+    for s in variants:
+        p = s.get("plan", plan())
+        seed = s["seed"]
+        skin = Mat(s["skin"], rotten(0.24), seed=seed)
+        sleeve = Mat(s.get("sleeve", s["shirt"]), torn(skin.ramp, 0.25), seed=seed + 2)
+        up = skin if s.get("bare_arm") else sleeve
+        row = []
+        for i in range(24):
+            c = Canvas(40, 40, 20, 20)
+            c.turn(math.radians(i * 15 - 180), (0.0, 0.0))
+            a, e, w = (-p["uarm"], 1.5), (0.0, -1.0), (p["farm"] * 0.95, 1.5)
+            c.limb(a, e, *p["rarm"], up)
+            c.limb(e, w, *p["rfarm"], skin)
+            tip = (w[0] + p["hand"], w[1] + 0.8)
+            c.limb(w, tip, p["hand"], p["hand"] * 0.85, skin)
+            for k in (-1.4, 0.0, 1.4):
+                c.line(tip, (tip[0] + p["hand"] * 1.7, tip[1] + k), tuple(skin.ramp[1]))
+            c.limb(a, (a[0] - 1.0, a[1]), p["rarm"][0] * 0.95, p["rarm"][0] * 0.6, Mat("#8a1a22"), False)
+            c.dot(a[0] - 2.0, a[1], "#d8ccb0")
+            row.append(c.image())
+        rows.append(row)
+    sheet(rows, "arms.png")
 
 
 def zombie_draw(c, m, s, arms, i, look=None):
@@ -681,7 +745,14 @@ def zombie_draw(c, m, s, arms, i, look=None):
     boot = Mat(s.get("boot", "#2a2426"), seed=seed + 4)
     bare = s.get("bare_arm", False)
     fore = skin if bare or s.get("short", True) else sleeve
-    m.arm(*arms[1], skin if bare else sleeve, skin, fore, 0.8, claw=True)
+    lost = s.get("lost", 0)
+    if s.get("guard"):  # 두 팔뚝을 얼굴 앞에 세워 막는다
+        k = 0.05 * math.sin(i / 8 * math.tau)
+        arms = [(1.05 + k, 2.8 - k), (1.45 - k, 3.15 + k)]
+    if lost < 2:
+        m.arm(*arms[1], skin if bare else sleeve, skin, fore, 0.8, claw=True)
+    else:
+        stump(m, 0.8, skin if bare else sleeve)
     m.leg(1, pants, boot)
     if s.get("before_body"):
         s["before_body"](m, seed)
@@ -699,7 +770,10 @@ def zombie_draw(c, m, s, arms, i, look=None):
     if s.get("on_head"):
         s["on_head"](m, seed, i)
     c.turned = flat
-    m.arm(*arms[0], skin if bare else sleeve, skin, fore, -0.6, claw=True)
+    if lost < 1:
+        m.arm(*arms[0], skin if bare else sleeve, skin, fore, -0.6, claw=True)
+    else:
+        stump(m, -0.6, skin if bare else sleeve)
     if s.get("on_top"):
         s["on_top"](m, seed, i)
 
@@ -1051,7 +1125,7 @@ def hoodie(col):
 
 def zombies():
     grey = "#7d8a70"
-    zombie_rows([
+    walkers = [
         dict(seed=11, skin=grey, shirt="#a7a596", pants="#34363f", hair=short_hair("#2b2422"), on_body=tie),
         dict(seed=23, skin="#8a8c78", shirt="#6d4a48", pants="#3b4258", hair=patchy("#3a3028"), on_body=ribs),
         dict(seed=37, skin="#84907c", shirt="#5c6b58", pants="#4a3f36", hair=None, on_body=vest, on_head=helmet("#c8a03a")),
@@ -1062,7 +1136,9 @@ def zombies():
         dict(seed=227, skin="#9a9684", shirt="#7a6a4a", pants="#4a4640", hair=short_hair("#b0aca4"), on_body=ribs),
         dict(seed=229, skin="#87907c", shirt="#46527a", pants="#2e3038", hair=None, on_head=hoodie("#46527a")),
         dict(seed=233, skin="#90968a", shirt="#d0ccc4", pants="#c4c4c0", boot="#b0b0ac", hair=bob("#5a2c24"), plan=SLIM, on_body=ribs),
-    ], "walker.png", low=True, gaits=4)
+    ]
+    zombie_rows(walkers, "walker.png", low=True, gaits=4, losses=[("_g2", dict(guard=True)), ("_g1", dict(guard=True, lost=1)), ("_a1", dict(lost=1)), ("_a0", dict(lost=2))])
+    fallen_arms(walkers)
     zombie_rows([
         dict(seed=61, skin="#9a8b72", shirt="#7c3230", pants="#2c2e38", hair=short_hair("#1e1a1c")),
         dict(seed=67, skin="#948f7c", shirt="#3f5668", pants="#55504a", hair=patchy("#4a3a28"), bare_arm=True),

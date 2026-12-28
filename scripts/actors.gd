@@ -283,6 +283,7 @@ func _melee_arms(id: String, at: Vector2, face: int, swung: float, stab: float, 
 
 func _zombie(z: Zombie) -> void:
 	var id := z.sheet()
+	var skin := z.skin()
 	var row := z.row()
 	var white := z.flash > 0.0
 	var tint := Color.WHITE
@@ -315,7 +316,7 @@ func _zombie(z: Zombie) -> void:
 		var front := z.fall_dir == z.face
 		var last := 5 if front else 7
 		var step := mini(int(minf(z.fall_t / 0.06, z.down / 0.07)), last)
-		Art.draw(self, low, row, (s.fall if front else s.back) + step, feet - Vector2(0, hop), z.face, 0.0, tint, white)
+		Art.draw(self, low + ("_a%d" % z.arms if z.arms < 2 else ""), row, (s.fall if front else s.back) + step, feet - Vector2(0, hop), z.face, 0.0, tint, white)
 		return
 	var size := 1.0
 	if z.fuse > 0.0:
@@ -325,10 +326,10 @@ func _zombie(z: Zombie) -> void:
 			size = 1.0 + 0.35 * k
 	elif z.state == "morph":
 		size = lerpf(1.0, 0.7, z.timer / 2.0) + sin(z.timer * 40.0) * 0.04
-	if z.arm != "":
+	if z.arm != "" and not z.guarding():
 		var hand := z.hand()
 		Art.draw_held(self, z.arm, Vector2(hand.x, hand.y), hand.z, z.face, tint, white)
-	Art.draw(self, id, row, z.frame(), feet, z.face, 0.0, tint, white, size)
+	Art.draw(self, skin, row, z.frame(), feet, z.face, 0.0, tint, white, size)
 	if id == "final1" and z.state != "roll" and z.state != "morph":
 		if z.state == "aim":  # 곧 쏠 줄. 내 빨간 점과 헷갈리지 않게 주황색이다
 			draw_line(z.gun_at(), z.gun_at() + Vector2.from_angle(z.aim) * 460.0, Color(1.0, 0.65, 0.15, 0.6), 1.0, true)

@@ -5,6 +5,7 @@ extends Node2D
 const MAX_PARTS := 700
 const MAX_STAINS := 700
 const MAX_CORPSES := 26
+const MAX_PIECES := 24
 const CORPSE_TIME := 14.0
 const BLOOD := [Color("7a1620"), Color("981f2a"), Color("55101a")]
 const CASINGS := {"pistol": Color("e0b050"), "smg": Color("e0b050"), "shotgun": Color("c8402f"),
@@ -21,6 +22,7 @@ var rings: Array[Dictionary] = []
 var nums: Array[Dictionary] = []
 var ghosts: Array[Dictionary] = []
 var corpses: Array[Dictionary] = []
+var pieces: Array[Dictionary] = []  ## 바닥에 구르는 팔과 무기
 
 
 func setup(game: Game) -> void:
@@ -74,7 +76,7 @@ func corpse(z: Zombie, opt := {}) -> void:
 	if corpses.size() >= MAX_CORPSES:
 		corpses.pop_front()
 	var dir: int = 1 if opt.get("dir", Vector2.RIGHT).x >= 0.0 else -1
-	var c := {"id": z.sheet(), "row": z.row(), "x": z.x, "y": z.y, "d": z.d, "face": z.face, "t": 0.0, "vx": clampf(z.knock * 0.7, -140.0, 140.0), "vy": 0.0, "seq": []}
+	var c := {"id": z.sheet(), "lost": "_a%d" % z.arms if z.arms < 2 else "", "row": z.row(), "x": z.x, "y": z.y, "d": z.d, "face": z.face, "t": 0.0, "vx": clampf(z.knock * 0.7, -140.0, 140.0), "vy": 0.0, "seq": []}
 	corpses.append(c)
 	var s: Dictionary = Hitbox.SETS[z.sheet()]
 	if z.is_boss():
@@ -229,14 +231,73 @@ func no_burn(z: Zombie, at: Vector2) -> void:
 
 
 ## 들고 있던 무기를 떨어뜨린다
-func drop(z: Zombie) -> void:
+func drop(z: Zombie, v := Vector2.ZERO) -> void:
 	if z.arm == "":
 		return
 	var hand := z.hand()
-	if corpses.size() >= MAX_CORPSES:
-		corpses.pop_front()
-	corpses.append({"arm": z.arm, "x": hand.x, "y": hand.y - z.d, "d": z.d, "t": 0.0, "rot": hand.z, "face": z.face})
+	_piece({"held": z.arm, "x": hand.x, "y": hand.y - z.d, "d": z.d, "rot": hand.z, "face": z.face, "rest": 2.0}, v * 0.5)
 	z.arm = ""
+
+
+## 팔이 떨어져 맞은 쪽으로 빙글빙글 날아간다
+func sever(z: Zombie, at: Vector2, v: Vector2) -> void:
+	_piece({"row": z.row(), "x": at.x, "y": at.y - z.d, "d": z.d, "rot": randf() * TAU, "face": 1, "rest": 3.0, "wet": true}, v)
+	blood(at, v.normalized(), 14, z.d)
+
+
+func _piece(c: Dictionary, v: Vector2) -> void:
+	if pieces.size() >= MAX_PIECES:
+		pieces.pop_front()
+	var dir := signf(v.x)
+	c.t = 0.0
+	c.v = Vector2(dir * randf_range(45.0, 130.0), -randf_range(130.0, 220.0)) if v != Vector2.ZERO else Vector2(randf_range(-20.0, 20.0), 0.0)
+	c.spin = (dir if dir != 0.0 else 1.0) * randf_range(9.0, 16.0)
+	c.kicked = -9.0
+	pieces.append(c)
+
+
+## 폭발에 바닥의 조각이 튀어 오른다
+func blow(at: Vector2, r: float) -> void:
+	for c in pieces:
+		var v := Vector2(c.x - at.x, c.d - at.y)
+		if v.length() < r:
+			var k := 1.0 - v.length() / r
+			c.v = Vector2(signf(v.x) * (60.0 + 220.0 * k), -(110.0 + 210.0 * k))
+			c.spin = signf(v.x) * randf_range(10.0, 20.0)
+
+
+## 조각 하나의 움직임: 떨어지고, 튕기고, 구르다 눕는다. 밟고 지나가면 발에 차인다
+func _roll(c: Dictionary, dt: float) -> void:
+	c.t += dt
+	var ground_y: float = Data.GROUND - c.rest
+	if c.y < ground_y or c.v.y < 0.0:
+		c.v.y += 620.0 * dt
+		c.rot += c.spin * dt
+		if c.has("wet") and c.t < 1.5 and randf() < dt * 40.0:
+			part(Vector2(c.x, c.y + c.d), Vector2(randf_range(-15, 15), 0), BLOOD.pick_random(), 2.0, 1.2, {"stain": true, "floor": Data.GROUND + c.d})
+	c.y += c.v.y * dt
+	if c.y >= ground_y:
+		c.y = ground_y
+		if c.v.y > 70.0:
+			c.v = Vector2(c.v.x * 0.65, -c.v.y * 0.38)
+			c.spin *= 0.55
+			if c.has("wet"):
+				_stain(Vector2(c.x, Data.GROUND + c.d + 1.0), Color(0.3, 0.03, 0.05, 0.7), Vector2(randf_range(4, 9), randf_range(1, 3)))
+		else:
+			c.v.y = 0.0
+			c.v.x = move_toward(c.v.x, 0.0, 260.0 * dt)
+			# 가까운 쪽으로 넘어져 바닥에 눕는다
+			var flat := roundf(c.rot / PI) * PI
+			c.rot = move_toward(c.rot, flat, (3.0 + absf(c.v.x) * 0.1) * dt)
+	c.x += c.v.x * dt
+	if c.x < Data.WALL_X + 6.0 and c.v.x < 0.0:
+		c.x = Data.WALL_X + 6.0
+		c.v.x *= -0.5
+	var p := g.player
+	if c.v.y == 0.0 and c.t - c.kicked > 0.5 and p.on_ground() and absf(p.x - c.x) < 9.0 and absf(p.d - c.d) < 7.0 and absf(p.vx) > 20.0:
+		c.kicked = c.t
+		c.v = Vector2(signf(p.vx) * randf_range(50.0, 90.0), -randf_range(60.0, 100.0))
+		c.spin = signf(p.vx) * randf_range(7.0, 12.0)
 
 
 func ring(at: Vector2, r: float, col: Color, flat := false) -> void:
@@ -340,9 +401,6 @@ func tick(dt: float) -> void:
 				p.v = Vector2.ZERO
 	for c in corpses:
 		c.t += dt
-		if c.has("arm"):
-			c.y = minf(Data.GROUND, c.y + 260.0 * dt)
-			continue
 		c.vy += 620.0 * dt
 		if c.y >= Data.GROUND and c.vy >= 0.0:
 			c.y = Data.GROUND
@@ -351,6 +409,9 @@ func tick(dt: float) -> void:
 		else:
 			c.y = minf(Data.GROUND, c.y + c.vy * dt)
 		c.x = clampf(c.x + c.vx * dt, Data.WALL_X + 20.0, Data.WORLD_W + 40.0)
+	for c in pieces:
+		_roll(c, dt)
+	pieces = pieces.filter(func(c): return c.t < CORPSE_TIME)
 	corpses = corpses.filter(func(c): return c.t < CORPSE_TIME)
 	parts = parts.filter(func(p): return p.life > 0.0)
 	for n in nums:
@@ -385,10 +446,6 @@ func _draw_ground() -> void:
 		var k := minf(1.0, c.t / 0.32)
 		var tint := Color(0.72, 0.7, 0.74, clampf((CORPSE_TIME - c.t) / 2.0, 0.0, 1.0))
 		var at := Vector2(c.x, c.y + c.d)
-		if c.has("arm"):
-			var fallen: bool = c.y >= Data.GROUND
-			Art.draw_held(ground, c.arm, at + Vector2(0, -2), 0.12 if fallen else c.rot + c.t * 14.0, c.face, tint)
-			continue
 		if c.has("dir"):
 			Art.draw(ground, c.id, c.row, c.lie, at + Vector2(-c.dir * c.h * 0.4 * k, -5.0 * k), c.face, k * k * PI / 2.0 * c.dir, tint)
 		elif c.has("spin"):
@@ -396,10 +453,27 @@ func _draw_ground() -> void:
 			Art.draw(ground, c.id, c.row, s.lie if c.y >= Data.GROUND else s.tumble + int(c.t / 0.05) % 8, at, c.face, 0.0, tint)
 		else:
 			var step: Array = c.seq[mini(int(c.t / 0.06), c.seq.size() - 1)]
-			Art.draw(ground, c.id, c.row, step[0], at, step[1], 0.0, tint)
+			Art.draw(ground, c.id + c.lost, c.row, step[0], at, step[1], 0.0, tint)
+
+
+	for c in pieces:
+		if c.y >= Data.GROUND - c.rest:
+			_draw_piece(ground, c)
+
+
+func _draw_piece(on: CanvasItem, c: Dictionary) -> void:
+	var tint := Color(0.85, 0.83, 0.86, clampf((CORPSE_TIME - c.t) / 2.0, 0.0, 1.0))
+	var at := Vector2(c.x, c.y + c.d)
+	if c.has("held"):
+		Art.draw_held(on, c.held, at, c.rot, c.face, tint)
+	else:
+		Art.draw(on, "arms", c.row, posmod(roundi((rad_to_deg(c.rot) + 180.0) / 15.0), 24), at, 1, 0.0, tint)
 
 
 func _draw() -> void:
+	for c in pieces:
+		if c.y < Data.GROUND - c.rest:
+			_draw_piece(self, c)
 	for h in ghosts:
 		Art.draw(self, "hero", 0, h.frame, h.p, h.face, 0.0, Color(0.6, 0.8, 1.0, h.life * 2.2))
 	for p in parts:

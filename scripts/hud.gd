@@ -131,7 +131,7 @@ func _paint() -> void:
 	view.draw_rect(Rect2(12, 12, 130.0 * hp_lag, 10), Color("f0e0c0"))
 	view.draw_rect(Rect2(12, 12, 130.0 * p.hp / g.max_hp(), 10), Color("d8384a"))
 	view.draw_rect(Rect2(12, 12, 130.0 * p.hp / g.max_hp(), 3), Color("f06a70"))
-	_text(Vector2(150, 22), "%d" % ceili(p.hp), Ui.RED if low else Ui.TEXT, Ui.BOLD)
+	_text(Vector2(150, 22), g.hp_text(), Ui.RED if low else Ui.TEXT, Ui.BOLD)
 	for i in g.guard:  # 보호막이 남은 수
 		view.draw_rect(Rect2(12 + i * 9, 25, 7, 3), Color("7fc8ff"))
 	_text(Vector2(10, 40), "%d$" % g.dollars, Ui.CASH, Ui.BOLD)

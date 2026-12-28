@@ -77,7 +77,7 @@ func refresh() -> void:
 	Ui.button(root, Rect2(326, 194, 150, 22), "다시 뽑기  %d$" % g.reroll_price(),
 		func(): _try(g.reroll()), Ui.CASH, g.dollars >= g.reroll_price())
 	var full := g.player.hp >= g.max_hp()
-	var hp := "체력 (%d%%)" % (100 if full else clampi(roundi(g.player.hp / g.max_hp() * 100.0), 1, 99))
+	var hp := "체력 (%s)" % g.hp_text()
 	var price := Data.heal_price(g.night)
 	Ui.button(root, Rect2(480, 194, 150, 22), hp if full else hp + "  치료 불가" if g.curses.has("flesh") else "%s  %d$" % [hp, price],
 		func(): _try(g.buy_heal()), Ui.CASH, not g.curses.has("flesh") and not full and g.dollars >= price)

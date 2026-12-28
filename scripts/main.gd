@@ -169,7 +169,7 @@ func show_codex() -> void:
 
 func _stat_text(id: String, lv: int) -> String:
 	var per := float(Data.STATS[id].per)
-	return str(roundi(Data.PLAYER.hp + per * lv)) if id == "hp" else "+%d%%" % roundi(per * lv * 100.0)
+	return "%d%%" % roundi(Data.PLAYER.hp + per * lv) if id == "hp" else "+%d%%" % roundi(per * lv * 100.0)
 
 
 func _stat_row(y: int, id: String) -> void:

@@ -67,6 +67,9 @@ var fall_dir := 1
 var fall_t := 9.0  ## 넘어지기 시작한 뒤 지난 시간
 var crawl := false  ## 다리를 못 쓰게 되어 기어 다닌다
 var arm := ""  ## 들고 나온 근접 무기
+var arms := 2  ## 남은 팔. 가까운 팔(무기를 쥔 팔)부터 떨어진다
+var arm_dmg := 0.0
+var guard_t := 0.0  ## 팔로 얼굴을 가리는 시간
 var bomb := false  ## 수류탄을 쥔 새
 var mutant := false
 var told := -9.0  ## "면역"을 마지막으로 띄운 시각
@@ -125,6 +128,33 @@ func sheet() -> String:
 	if type == "final":
 		return "final%d" % stage
 	return type + "_low" if crawl else type
+
+
+## 그림 파일 이름. 팔을 잃었거나 가드를 올리면 같은 칸의 다른 그림을 쓴다
+func skin() -> String:
+	if guarding():
+		return "walker_g%d" % arms
+	return sheet() + ("_a%d" % arms if arms < 2 else "")
+
+
+## 팔로 얼굴을 가리고 있는가. 휘두를 땐 풀린다
+func guarding() -> bool:
+	return guard_t > 0.0 and arms > 0 and state == "walk" and strike <= 0.0 and hurt_t <= 0.0 and not crawl and down <= 0.0 and stun_t <= 0.0
+
+
+## 머리를 맞고도 살아 있으면 가드를 올린다
+func raise_guard() -> void:
+	if type == "walker" and arms > 0 and guard_t <= 0.0 and not crawl and down <= 0.0:
+		guard_t = Data.GUARD_TIME
+
+
+## 얼굴 앞에 세운 팔이 막는 자리
+func arm_rect() -> Rect2:
+	var r := part_rect("head").grow_individual(0.0, 2.0, 0.0, 4.0)
+	r.size.x *= 0.5
+	if face > 0:
+		r.position.x += r.size.x
+	return r.grow_individual(3.0 if face < 0 else 0.0, 0.0, 3.0 if face > 0 else 0.0, 0.0)
 
 
 ## 옷차림. 같은 종류라도 그림이 몇 줄 있다
@@ -247,7 +277,7 @@ func rect() -> Rect2:
 
 ## 무기를 쥔 손의 화면 자리와 무기 각도
 func hand() -> Vector3:
-	var h: Vector3 = Hitbox.HANDS[type][row()][frame()]
+	var h: Vector3 = Hitbox.HANDS["walker_g2" if guarding() and arms == 2 else type][row()][frame()]
 	return Vector3(x + h.x * face, y + d + h.y, h.z)
 
 
@@ -295,6 +325,10 @@ func hit(a: Vector2, b: Vector2, grow := 0.0) -> Array:
 		if k >= 0.0 and (first < 0.0 or k < first):
 			first = k
 			part = i
+	if guarding() and (b.x - a.x) * face < 0.0:
+		var k := Game.segment_hit(a, b, arm_rect().grow(grow))
+		if k >= 0.0 and (first < 0.0 or k <= first):
+			return [k, "arms"]
 	if first < 0.0:
 		return []
 	if list.size() == 1:
@@ -415,7 +449,7 @@ func set_state(s: String, sec: float) -> void:
 	timer = sec
 	state_len = sec
 	if s == "windup" or s.begins_with("pre_"):
-		att = {"pre_charge": 2, "pre_throw": 0, "pre_stomp": 1, "pre_dark": 1, "pre_call": 0}.get(s, 0 if arm != "" else randi() % 3)
+		att = {"pre_charge": 2, "pre_throw": 0, "pre_stomp": 1, "pre_dark": 1, "pre_call": 0}.get(s, 0 if arm != "" else 2 if arms == 0 else randi() % 3)
 
 
 func hitting(sec: float) -> void:
@@ -450,6 +484,7 @@ func tick(dt: float, g: Game) -> void:
 	flinched += dt
 	idle_t += dt
 	fall_t += dt
+	guard_t = maxf(0.0, guard_t - dt) if stun_t <= 0.0 and down <= 0.0 else 0.0
 	if fuse > 0.0 and ice_t <= 0.0:
 		fuse -= dt
 		if fuse <= 0.0:
@@ -486,6 +521,8 @@ func tick(dt: float, g: Game) -> void:
 	ice_t = maxf(0.0, ice_t - dt)
 	stun_t = maxf(0.0, stun_t - dt)
 	var slow := 1.0 - chill if chill_t > 0.0 else 1.0
+	if guarding():
+		slow *= Data.GUARD_SLOW
 	if g.gear.has("wire") and y >= Data.GROUND - 2.0:
 		for wx: float in Data.WIRE_X:
 			if absf(x - wx) < Data.WIRE_HALF:
@@ -505,7 +542,7 @@ func tick(dt: float, g: Game) -> void:
 	if (state == "walk" or state == "leap" and type != "dog" or state == "windup" and type == "bird") and stun_t <= 0.0:
 		face = 1 if dx >= 0.0 else -1
 	var move := 0.0
-	var reach := wide / 2.0 + 24.0 + (float(Data.FOE_ARMS[arm].far) if arm != "" else 0.0)
+	var reach := wide / 2.0 + 24.0 + (float(Data.FOE_ARMS[arm].far) if arm != "" else -12.0 if arms == 0 else 0.0)  # 팔이 없으면 바짝 붙어 문다
 	var gap := 34.0 if crawl else wide / 2.0 + 8.0  # 바리케이드에 붙어 서는 거리
 	var blocked := g.bar_hp > 0.0 and type != "bird" and x > Data.BAR_X
 	var breaking := blocked and not is_boss() and x < Data.BAR_X + gap + 6.0 and state in ["walk", "windup"]
