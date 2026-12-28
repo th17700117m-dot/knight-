@@ -102,8 +102,8 @@ func _paint() -> void:
 	view.draw_rect(Rect2(12, 12, 130.0 * p.hp / g.max_hp(), 10), Color("d8384a"))
 	view.draw_rect(Rect2(12, 12, 130.0 * p.hp / g.max_hp(), 3), Color("f06a70"))
 	_text(Vector2(150, 22), "%d" % ceili(p.hp), Ui.RED if low else Ui.TEXT, Ui.BOLD)
-	_text(Vector2(10, 40), "$%d" % g.dollars, Ui.CASH, Ui.BOLD)
-	_text(Vector2(20 + Ui.BOLD.get_string_size("$%d" % g.dollars, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, 40), "G%d" % Save.gold, Ui.GOLD, Ui.BOLD)
+	_text(Vector2(10, 40), "%d$" % g.dollars, Ui.CASH, Ui.BOLD)
+	_text(Vector2(20 + Ui.BOLD.get_string_size("%d$" % g.dollars, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, 40), "%dG" % Save.gold, Ui.GOLD, Ui.BOLD)
 
 	# 밤, 남은 좀비
 	_text(Vector2(630, 22), "%d일째 밤 / %d" % [g.night, Data.LAST_NIGHT], Ui.TEXT, Ui.BOLD, 12, true)
@@ -154,12 +154,24 @@ func _paint() -> void:
 			_slot(r, key + " 비었음", false, Color("55527a"))
 	if g.gear.has("roll"):
 		_slot(Rect2(424, 340, 70, 14), "Ctrl 구르기", false, Ui.TEXT if p.dash_cd <= 0.0 else Ui.DIM, 1.0 - p.dash_cd / Data.PLAYER.dash_cd)
+	if g.pet != null:
+		var it: Dictionary = Data.PETS[g.pet.id]
+		var text: String = it.name
+		var fill := 1.0
+		if g.pet.id == "survivor":
+			text = "생존자 쓰러짐" if not g.pet.up() else "생존자 %d%%" % ceili(g.pet.hp / Data.ALLY_HP * 100.0)
+			fill = g.pet.hp / Data.ALLY_HP
+		elif g.pet.id == "boar":
+			fill = 1.0 - g.pet.cd / Data.BOAR_CD
+		_slot(Rect2(497 if g.gear.has("roll") else 424, 340, 80, 14), text, false, Ui.TEXT if fill > 0.0 else Ui.RED, fill)
+	if g.marked != null:
+		_mark(g.marked)
 
 	_threats()
 	if ban_t > 0.0:
 		var a := clampf(ban_t * 2.0, 0.0, 1.0)
 		view.draw_rect(Rect2(-120, 92, 880, 56 if ban_cash == "" else 76), Color(0.03, 0.02, 0.06, 0.6 * a))
-		Ui.outlined(view, Vector2(320, 122), ban_title, Color(Ui.TEXT, a), Ui.BOLD, 24)
+		Ui.outlined(view, Vector2(320, 122), ban_title, Color(Ui.TEXT, a), Ui.BIG, 24)
 		Ui.outlined(view, Vector2(320, 140), ban_sub, Color(Ui.GOLD, a), Ui.FONT, 12)
 		if ban_cash != "":
 			Ui.outlined(view, Vector2(320, 160), ban_cash, Color(Ui.CASH, a), Ui.BOLD, 12)
@@ -170,7 +182,7 @@ func _paint() -> void:
 	if g.phase == "dying":
 		var t := clampf((2.6 - g.phase_t - 0.4) / 0.8, 0.0, 1.0)
 		view.draw_rect(Ui.FULL, Color(0.02, 0.0, 0.01, 0.75 * t))
-		Ui.outlined(view, Vector2(320, 192), "YOU DIED", Color(0.72, 0.1, 0.12, t), Ui.BOLD, 48)
+		Ui.outlined(view, Vector2(320, 192), "YOU DIED", Color(0.72, 0.1, 0.12, t), Ui.BIG, 48)
 	_crosshair(p)
 
 
@@ -205,6 +217,19 @@ func _slot(r: Rect2, text: String, on: bool, col: Color, fill := 0.0) -> void:
 		view.draw_rect(Rect2(r.position, Vector2(r.size.x * fill, r.size.y)), Color("3a5a7a") if fill >= 1.0 else Color("28324a"))
 	view.draw_rect(r.grow(-0.5), Ui.GOLD if on else Ui.LINE, false, 1.0)
 	view.draw_string(Ui.SMALL, r.position + Vector2(5, 11), text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 6, 10, col)
+
+
+## 부엉이의 표시. 안개와 정전 위에 그리고, 화면 밖이면 가장자리에 붙는다
+func _mark(z: Zombie) -> void:
+	var at := z.center() - g.camera.position + Vector2(320, 180)
+	at.x = clampf(at.x, 16.0, 624.0)
+	var r := Vector2(minf(z.w, 60.0) / 2.0 + 7.0, 20.0)
+	var c := Color("ffb040")
+	for sx in [-1, 1]:
+		for sy in [-1, 1]:
+			var p := (at + Vector2(r.x * sx, r.y * sy)).round()
+			view.draw_line(p, p - Vector2(6 * sx, 0), c, 1.5)
+			view.draw_line(p, p - Vector2(0, 6 * sy), c, 1.5)
 
 
 func _threats() -> void:

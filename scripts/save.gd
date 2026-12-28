@@ -14,7 +14,9 @@ var runs := 0
 var volume := 0.7
 var cleared := 0  ## 깬 가장 높은 난이도 (1부터, 0이면 아직)
 var fps := 60
-var full := true  ## 전체화면
+const MODES := ["전체화면", "전체화면(창)", "창모드"]
+const WINDOW := 2
+var mode := 0  ## 화면 모드 (MODES의 몇 번째)
 var screen := 2  ## 창일 때의 크기 (SCREENS의 몇 번째)
 var recovered := false  ## 저장이 깨져서 예비 저장을 읽었다
 var level := 0  ## 고른 난이도 (0부터)
@@ -42,11 +44,13 @@ func _fits(i: int) -> bool:
 
 ## 전체화면은 늘 모니터 해상도 그대로다. 창은 고른 크기로 가운데에 띄운다
 func apply_screen() -> void:
-	if not full and not _fits(screen):
-		full = true
-	if full:
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	if mode == WINDOW and not _fits(0):
+		mode = 0
+	if mode != WINDOW:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN if mode == 0 else DisplayServer.WINDOW_MODE_FULLSCREEN)
 		return
+	while not _fits(screen):
+		screen -= 1
 	var size: Vector2i = SCREENS[screen]
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_size(size)
@@ -54,35 +58,27 @@ func apply_screen() -> void:
 
 
 func screen_text() -> String:
-	var size: Vector2i = DisplayServer.screen_get_size() if full else SCREENS[screen]
+	var size: Vector2i = SCREENS[screen] if mode == WINDOW else DisplayServer.screen_get_size()
 	return "%d x %d" % [size.x, size.y]
 
 
-## 전체화면에서 크기를 줄이면 창으로 바뀌고, 창을 모니터만큼 키우면 전체화면이 된다
+## 해상도는 창모드에서만 고른다. 전체화면은 늘 모니터 해상도 그대로다
 func step_screen(d: int) -> void:
-	if full:
-		if d > 0 or not _fits(0):
-			return
-		full = false
-		screen = SCREENS.size() - 1
-		while not _fits(screen):
-			screen -= 1
-	elif screen + d >= SCREENS.size() or not _fits(maxi(0, screen + d)):
-		full = true
-	else:
-		screen = maxi(0, screen + d)
+	var to := clampi(screen + d, 0, SCREENS.size() - 1)
+	if mode != WINDOW or not _fits(to):
+		return
+	screen = to
 	apply_screen()
 
 
+func step_mode(d: int) -> void:
+	mode = clampi(mode + d, 0, MODES.size() - 1)
+	apply_screen()
+
+
+## F11: 창모드와 전체화면을 오간다
 func toggle_full() -> void:
-	if full:
-		if not _fits(0):
-			return
-		full = false
-		while not _fits(screen):
-			screen -= 1
-	else:
-		full = true
+	mode = 0 if mode == WINDOW else WINDOW
 	apply_screen()
 
 
@@ -126,7 +122,7 @@ func load_game() -> void:
 	wins = int(d.get("wins", 0))
 	runs = int(d.get("runs", 0))
 	volume = clampf(float(d.get("volume", 0.7)), 0.0, 1.0)
-	full = bool(d.get("full", true))
+	mode = clampi(int(d.get("mode", 0 if d.get("full", true) else WINDOW)), 0, WINDOW)
 	screen = clampi(int(d.get("screen", 2)), 0, SCREENS.size() - 1)
 	fps = int(d.get("fps", 60))
 	if not FPS.has(fps):
@@ -159,7 +155,7 @@ func save_game() -> void:
 		return
 	f.store_string(JSON.stringify({
 		"gold": gold, "stats": stats, "best_night": best_night,
-		"wins": wins, "runs": runs, "volume": volume, "run": run, "codex": codex, "fps": fps, "full": full, "screen": screen, "cleared": cleared,
+		"wins": wins, "runs": runs, "volume": volume, "run": run, "codex": codex, "fps": fps, "mode": mode, "screen": screen, "cleared": cleared,
 		"level": level, "top_level": top_level,
 	}, "\t"))
 	f.close()

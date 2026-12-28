@@ -240,7 +240,15 @@ func tick(dt: float, g: Game) -> void:
 	var gap := wide / 2.0 + 8.0  # 바리케이드에 붙어 서는 거리
 	var blocked := g.bar_hp > 0.0 and type != "bird" and x > Data.BAR_X
 	var breaking := blocked and not is_boss() and x < Data.BAR_X + gap + 6.0 and state in ["walk", "windup"]
-	if breaking:
+	# 주인공보다 앞에 생존자가 있으면 생존자부터 친다
+	var prey: Pet = null
+	if not breaking and g.pet != null and g.pet.up() and type in ["walker", "runner", "dog", "armor"] and state in ["walk", "windup"]:
+		var ax := g.pet.x - x
+		if absf(ax) < reach and absf(ax) < dist and absf(g.pet.d - d) < Data.LANE + 6.0:
+			prey = g.pet
+			face = 1 if ax >= 0.0 else -1
+			breaking = true
+	if breaking and prey == null:
 		face = -1
 	var dd := p.d - d
 	if g.flare_t > 0.0:
@@ -257,7 +265,7 @@ func tick(dt: float, g: Game) -> void:
 		"down":
 			pass
 		"break":
-			_break(g)
+			_break(g, prey)
 		"spitter":
 			move = _spitter(dist, g)
 		"bomber":
@@ -298,7 +306,7 @@ func tick(dt: float, g: Game) -> void:
 
 
 ## 앞을 막은 바리케이드부터 때린다
-func _break(g: Game) -> void:
+func _break(g: Game, prey: Pet) -> void:
 	if state == "walk":
 		if cooldown <= 0.0:
 			set_state("windup", 0.65 if type == "bomber" else 0.32)
@@ -306,7 +314,10 @@ func _break(g: Game) -> void:
 		if type == "bomber":
 			g.kill_zombie(self, {"fuse": true})
 			return
-		g.hurt_barricade(dmg)
+		if prey != null:
+			prey.hurt(dmg, x, g)
+		else:
+			g.hurt_barricade(dmg)
 		cooldown = 0.55
 		strike = 0.22
 		set_state("walk", 0.0)

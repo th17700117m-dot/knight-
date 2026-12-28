@@ -21,6 +21,7 @@ var dash_dd := 0.0
 var weapon := "pistol"
 var ammo := {}
 var fire_cd := 0.0
+var next_shot := {}
 var reload_t := 0.0
 var reload_total := 1.0
 var recoil := 0.0
@@ -133,6 +134,8 @@ func tick(dt: float, g: Game) -> void:
 	anim += maxf(absf(vx), absf(inp.move_y) * speed * 0.7) * dt * TAU / (80.0 if running else 52.0)
 
 	_cool(dt, g)
+	if g.perk("holster") > 0.0:
+		_holster(dt, g)
 	if not melee_out and not running:
 		if w.has("heat"):
 			_laser(g, w)
@@ -145,8 +148,6 @@ func tick(dt: float, g: Game) -> void:
 
 
 func _gun(dt: float, g: Game, w: Dictionary) -> void:
-	if g.perk("holster") > 0.0:
-		_holster(dt, g)
 	if reload_t > 0.0 and w.has("shell") and g.input.fire and int(ammo[weapon]) > 0:
 		reload_t = 0.0  # 한 발씩 넣는 총은 넣다 말고 쏠 수 있다
 	if reload_t > 0.0:
@@ -226,14 +227,16 @@ func _cool(dt: float, g: Game) -> void:
 
 
 func _holster(dt: float, g: Game) -> void:
-	var other: String = g.slots[1 - g.slots.find(weapon)]
-	if other == "" or int(ammo[other]) >= g.mag_size(other):
+	# 손에 안 든 총. 근접 무기를 들고 있으면 두 자루 다 해당된다
+	var away := g.slots.filter(func(id): return id != "" and (melee_out or id != weapon) and int(ammo[id]) < g.mag_size(id))
+	if away.is_empty():
 		holster_t = 0.0
 		return
 	holster_t += dt
 	if holster_t >= Data.HOLSTER_TIME:
 		holster_t = 0.0
-		ammo[other] = g.mag_size(other)
+		for id in away:
+			ammo[id] = g.mag_size(id)
 		Sfx.play("ready", 0.6)
 
 
@@ -244,12 +247,14 @@ func start_reload(g: Game) -> void:
 
 
 func equip(id: String, g: Game) -> void:
-	if (id == weapon and not melee_out) or not g.slots.has(id):
+	if id == "" or (id == weapon and not melee_out) or not g.slots.has(id):
 		return
+	# 총마다 다음 발까지 남은 시간을 기억한다. 바꿔 들었다 돌아와도 더 빨리 못 쏜다
+	next_shot[weapon] = g.time_played + fire_cd
 	weapon = id
 	melee_out = false
 	reload_t = 0.0
-	fire_cd = 0.15
+	fire_cd = maxf(0.15, float(next_shot.get(id, 0.0)) - g.time_played)
 	bloom = 0.0
 	Sfx.play("click")
 

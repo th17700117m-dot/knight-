@@ -8,7 +8,7 @@ from PIL import Image
 
 import numpy as np
 
-from pixel import Canvas, Mat, blotch, noise, ramp, sheet
+from pixel import ART, Canvas, Mat, blotch, noise, ramp, sheet
 
 FLESH = ramp("#8c2f35")
 BLOOD = ramp("#6d1019")
@@ -237,27 +237,139 @@ def hero_head(m):
     m.c.limb((m.neck[0] - 3, m.neck[1] + 1.5), (m.neck[0] - 6.5, m.neck[1] + 5.0), 1.5, 0.9, red)
 
 
-def hero():
+def hero(path="hero.png", head=None, pack_color="#5d5136"):
+    head = head or hero_head
+
     def frame(legs, lean, crouch=0.0):
         c = Canvas(72, 72, 36, 69)
         m = Man(c, plan(), legs, lean, -lean * 0.4, crouch)
         m.leg(1, JEANS, BOOTS)
-        pack = Mat("#5d5136", layers(band(0.3, 0.38, None, -2), folds(5)), seed=9)
+        pack = Mat(pack_color, layers(band(0.3, 0.38, None, -2), folds(5)), seed=9)
         back = m.shoulder
         c.limb((back[0] - 6.2, back[1] + 1.5), (back[0] - 6.8, back[1] + 10), 3.4, 3.8, pack)
         m.leg(0, JEANS, BOOTS)
         m.body(JACKET, JEANS)
         c.line((back[0] - 4, back[1] - 1), (back[0] - 1.5, back[1] + 9), "#463c26")
-        hero_head(m)
+        head(m)
         return c.image()
 
     stand = [(0.16, 0.12), (-0.14, 0.10)]
     rows = [
         [frame(walk(i, 0.52, 0.7), 0.05) for i in range(8)],
         [frame(walk(i, 0.85, 1.35, 0.25), 0.28) for i in range(8)],
-        [frame(stand, 0.03), frame([(0.9, 1.3), (-0.1, 0.8)], 0.1)] + [roll_frame(k) for k in range(4)] + [frame(stand, 0.03)] * 2,
+        [frame(stand, 0.03), frame([(0.9, 1.3), (-0.1, 0.8)], 0.1)] + [roll_frame(k) for k in range(4)] + [frame(stand, 0.03), kneel(head)],
     ]
-    sheet(rows, "hero.png")
+    sheet(rows, path)
+
+
+def kneel(head):
+    """쓰러지기 직전: 한쪽 무릎을 꿇고 고개를 숙인다"""
+    c = Canvas(72, 72, 36, 69)
+    m = Man(c, plan(), [(1.4, 1.45), (-0.05, 1.5)], 0.42, 0.45)
+    m.arm(0.35, 0.5, SLEEVE, GLOVE, off=1.5)
+    m.leg(1, JEANS, BOOTS)
+    m.leg(0, JEANS, BOOTS)
+    m.body(JACKET, JEANS)
+    head(m)
+    m.arm(0.75, 1.0, SLEEVE, GLOVE, off=-1.0)
+    return c.image()
+
+
+def survivor_head(m):
+    m.head(Mat("#b9835f"), short_hair("#6b5a48"))
+    x, y = m.skull
+    rx, ry = m.p["head"]
+    living_face(m.c, x, y, rx, ry)
+    m.c.limb((x + rx * 0.1, y + ry * 0.75), (x + rx * 0.6, y + ry * 0.6), 2.0, 1.6, Mat("#6b5a48", folds(2)))
+    cap = Mat("#56613c", folds(4))
+    m.c.limb((x - rx * 0.5, y - ry * 0.75), (x + rx * 0.4, y - ry * 0.8), 3.2, 2.9, cap)
+    m.c.limb((x + rx * 0.6, y - ry * 0.55), (x + rx * 1.7, y - ry * 0.4), 1.0, 0.7, cap)
+
+
+def survivor():
+    global JACKET, JEANS
+    keep = JACKET, JEANS
+    JACKET, JEANS = Mat("#8a5b30", layers(folds(5), band(0.45, 0.52, ramp("#3a2a1a"))), seed=31), Mat("#4a4a3c", folds(5), seed=32)
+    hero("survivor.png", survivor_head, "#3f4a3a")
+    JACKET, JEANS = keep
+
+
+def flyer(path, body, wing_color, beak, eye, owl=False):
+    row = []
+    feather = Mat(body, folds(2, -1), spread=0.8, seed=14)
+    far = Mat(wing_color, folds(2, -1))
+    for i in range(8):
+        c = Canvas(56, 48, 28, 28)
+        up = math.cos(i / 8 * math.tau)
+
+        def wing(m, k):
+            for j in range(5):
+                q = j / 4
+                e = (-13 + q * 9, -12 * up - 2 + q * (4 + 5 * up) + k)
+                c.limb((1 - q * 4, -1), e, 2.2, 0.9, m)
+        wing(far, -2)
+        if owl:
+            c.limb((-3, 2), (-10, 6), 2.6, 1.8, feather)
+            c.limb((-3, 1), (4, -1), 5.0, 5.0, feather)
+            c.limb((2, 1), (4, 2), 3.0, 2.6, Mat("#c8b89a", folds(2, -1)))
+            c.limb((7, -6), (8, -6), 5.0, 4.8, feather)
+            c.limb((8.5, -5.6), (9, -5.6), 3.6, 3.4, Mat("#c8b89a"))
+            c.poly([(3, -9), (3.5, -14), (6.5, -10.5)], feather)
+            c.poly([(9, -10.5), (12, -14), (12.2, -9)], feather)
+            for x in (7, 11):
+                c.dot(x, -7, eye, 2, 2)
+                c.dot(x + 1, -6, "#15131c")
+            c.dot(9.6, -4.4, beak, 1, 3)
+        else:
+            c.limb((-3, 1), (-13, 3), 2.4, 1.6, feather)
+            c.limb((-5, 0), (5, -1), 3.8, 3.4, feather)
+            c.limb((5, -2), (9, -4), 3.0, 2.8, feather)
+            c.limb((11, -3.6), (15.5, -2.4), 1.4, 0.6, Mat(beak))
+            c.dot(9.5, -5, eye, 1, 1)
+        c.line((-1, 4), (0, 7), "#8a7a5a")
+        c.line((2, 4), (3, 7), "#8a7a5a")
+        wing(feather, 0)
+        row.append(c.image())
+    sheet([row], path)
+
+
+def boar():
+    """0~7 달리기, 8 서기"""
+    row = []
+    coat = Mat("#5a4334", layers(folds(3, -0.7)), seed=21)
+    dark = Mat("#3b2c24", folds(3, -0.6), spread=0.6, seed=22)
+    for i in range(9):
+        c = Canvas(72, 44, 36, 41)
+        ph = i / 8 * math.tau
+        hop = abs(math.sin(ph)) * 1.6 if i < 8 else 0
+        fx, bx, y = 9.0, -11.0, -15 - hop
+
+        def leg(x, off, m):
+            a = math.sin(ph + off) * 0.7 if i < 8 else 0.05
+            knee = polar((x, y + 3), a, 6)
+            foot = polar(knee, a - (0.2 + max(0, math.cos(ph + off)) * 0.8 if i < 8 else 0.1), 6)
+            foot = (foot[0], min(foot[1], -1.2))
+            c.limb((x, y + 2), knee, 3.2, 1.9, m)
+            c.limb(knee, foot, 1.8, 1.3, m)
+            c.limb(foot, (foot[0] + 1.5, foot[1]), 1.3, 1.1, Mat("#201a18"))
+        leg(fx - 1, 1.2, dark)
+        leg(bx + 1, 4.0, dark)
+        c.limb((bx - 6, y - 3), (bx - 10, y + 1), 0.9, 0.7, dark)
+        c.limb((bx, y), (fx, y - 1), 7.0, 8.0, coat)
+        for k in range(9):
+            x = bx - 3 + k * 2.8
+            c.line((x, y - 7), (x - 1.5, y - 11), "#2a201c")
+        c.limb((fx + 4, y - 0.5), (fx + 12, y + 1.5), 6.2, 4.4, coat)
+        c.limb((fx + 13, y + 2.5), (fx + 18, y + 3.5), 3.4, 2.6, coat)
+        c.limb((fx + 20, y + 3.4), (fx + 20.4, y + 3.6), 2.2, 2.2, Mat("#8a5a50"))
+        c.poly([(fx + 5, y - 5), (fx + 4, y - 11), (fx + 9, y - 6)], dark)
+        c.dot(fx + 12, y - 1, "#e8d8a0", 2, 1)
+        c.line((fx + 15, y + 5.5), (fx + 17.5, y + 0.5), "#f0e8d0")
+        c.line((fx + 16, y + 5.5), (fx + 18.5, y + 0.5), "#d8ceb0")
+        leg(fx + 1, 0.0, coat)
+        leg(bx - 1, 2.8, coat)
+        row.append(c.image())
+    sheet([row], "boar.png")
 
 
 def roll_frame(k):
@@ -858,10 +970,10 @@ def g_spear(h):
 
 
 def g_hammer(h):
-    h.bar(8, 0, 40, 0, 1.4, WOOD)
-    h.q(34, -8, 43, 8, STEEL)
-    h.q(33, -9, 44, -6, LIGHT_STEEL)
-    h.q(33, 6, 44, 9, LIGHT_STEEL)
+    h.bar(8, 0, 38, 0, 1.4, WOOD)
+    h.q(33, -10, 45, 10, STEEL)
+    h.q(33, -11.5, 45, -8, BLACK)
+    h.q(33, 8, 45, 11.5, BLACK)
 
 
 def g_knife(h):
@@ -970,6 +1082,13 @@ def i_shield(c):
     c.poly([(-12, 0), (12, 0), (12, 5), (-12, 5)], WHITE, 0.5)
 
 
+def pet_icon(path, i, size):
+    im = Image.open(ART / path).convert("RGBA")
+    w, h = size
+    cols = im.width // w
+    return im.crop((i % cols * w, i // cols * h, (i % cols + 1) * w, (i // cols + 1) * h))
+
+
 def centered(im):
     """물건을 칸 가운데로 옮기고, 작은 건 두 배로 키운다"""
     im = im.crop(im.getbbox())
@@ -1051,8 +1170,14 @@ def icons():
         c = Canvas(64, 56, 32, 28)
         f(c)
         out.append(centered(c.image()))
+    pets = {"crow": (1, (56, 48)), "boar": (8, (72, 44)), "owl": (1, (56, 48)), "survivor": (16, (72, 72))}
+    for n, (i, size) in pets.items():
+        im = pet_icon(n + ".png", i, size)
+        if n == "survivor":  # 얼굴이 보이게 윗몸만
+            im = im.crop((20, 0, 56, 34)).crop(im.crop((20, 0, 56, 34)).getbbox())
+        out.append(centered(im))
     sheet([out], "icons.png")
-    return names + list(ICONS)
+    return names + list(ICONS) + list(pets)
 
 
 def write_hits():
@@ -1071,6 +1196,10 @@ def write_hits():
 
 if __name__ == "__main__":
     hero()
+    survivor()
+    flyer("crow.png", "#2f3040", "#1f1f2c", "#6a6a72", "#f0e8d0")
+    flyer("owl.png", "#7a5c40", "#5a432e", "#d8a040", "#ffd050", True)
+    boar()
     zombies()
     dog()
     bird()

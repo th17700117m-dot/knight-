@@ -18,6 +18,10 @@ const SHEETS := {
 	"final2": {"tex": preload("res://art/final2.png"), "size": Vector2(112, 96), "foot": Vector2(56, 92), "cycle": 62.0},
 	"final3": {"tex": preload("res://art/final3.png"), "size": Vector2(230, 190), "foot": Vector2(115, 186), "cycle": 88.0},
 	"arms": {"tex": preload("res://art/arms.png"), "size": Vector2(104, 104), "foot": Vector2(52, 52)},
+	"crow": {"tex": preload("res://art/crow.png"), "size": Vector2(56, 48), "foot": Vector2(28, 28)},
+	"owl": {"tex": preload("res://art/owl.png"), "size": Vector2(56, 48), "foot": Vector2(28, 28)},
+	"boar": {"tex": preload("res://art/boar.png"), "size": Vector2(72, 44), "foot": Vector2(36, 41)},
+	"survivor": {"tex": preload("res://art/survivor.png"), "size": Vector2(72, 72), "foot": Vector2(36, 69)},
 	"props": {"tex": preload("res://art/props.png"), "size": Vector2(40, 48), "foot": Vector2(20, 44)},
 	"car": {"tex": preload("res://art/car.png"), "size": Vector2(134, 48), "foot": Vector2(67, 30)},
 }

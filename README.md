@@ -6,6 +6,10 @@
 - 숫자(무기, 좀비, 가격, 등급 확률) 고치기: `scripts/data.gd`
 - 시험: `godot --headless res://tests/test.tscn`
 - 윈도우 실행 파일: `godot --headless --export-release Windows build/30days.exe`
+- 그림 다시 만들기: `python3 tools/gen_sprites.py`, `python3 tools/gen_scenes.py`. 맞는 자리(`scripts/hitbox.gd`)도 같이 만들어진다
 - 효과음 다시 만들기: `python3 tools/gen_sfx.py` (numpy 필요)
+- 그림이나 소리를 바꾼 뒤: `godot --headless --import`
+
+들어 있는 것: 총 12종, 근접 무기 8종, 장비 8종, 펫 4종, 액티브 3종, 조합 6종, 특수한 밤 3종, 위험한 거래 4종, 보스 3마리, 장소 3곳, 난이도 10단계.
 
 글꼴은 [Galmuri](https://github.com/quiple/galmuri) (SIL OFL 1.1, `fonts/OFL.md`).

@@ -35,6 +35,13 @@ var pickups: Array[Dictionary] = []
 var to_spawn := 0
 var spawn_t := 0.0
 var boss: Zombie = null
+var pets: Array[String] = []
+var pet_id := ""  ## 지금 데리고 다니는 펫
+var pet: Pet = null
+var ally_gun := ""  ## 생존자에게 쥐여 준 무기
+var ally_melee := ""
+var marked: Zombie = null  ## 부엉이가 표시한 적
+var cash_left := 0.0  ## 1달러가 안 되는 나머지
 var bar_hp := 0.0  ## 바리케이드에 남은 체력
 var bar_max := 1.0
 var bar_flash := 0.0
@@ -156,6 +163,8 @@ func set_slot(i: int, id: String) -> bool:
 	if slots[1 - i] == id:
 		slots[1 - i] = slots[i]
 	slots[i] = id
+	if ally_gun == id:  # 생존자에게서 돌려받는다
+		ally_gun = ""
 	if not slots.has(player.weapon):
 		player.weapon = id
 	return true
@@ -199,6 +208,8 @@ func start_night() -> void:
 		a.cd = 0.0
 	flare_t = 0.0
 	kit_used = false
+	marked = null
+	pet = Pet.make(pet_id, player) if pet_id != "" else null
 	bar_max = Data.BAR_HP * Data.hp_mult(night)
 	bar_hp = bar_max if gear.has("barricade") else 0.0
 	mines.clear()
@@ -237,6 +248,10 @@ func _world(dt: float) -> void:
 	_separate(dt)
 	_bullets(dt)
 	_turret(dt)
+	if pet != null:
+		pet.tick(dt, self)
+	if marked != null and marked.dead:
+		marked = null
 	_traps(dt)
 	_projectiles(dt)
 	_pickups(dt)
@@ -372,7 +387,7 @@ func _clear_night() -> void:
 	Save.best_night = maxi(Save.best_night, night)
 	Save.save_game()
 	Sfx.play("win", 0.8, 0.0)
-	hud.banner("%d일째 생존" % night, "구조까지 %d일" % (Data.LAST_NIGHT - night) if night < Data.LAST_NIGHT else "구조대는 없었다", "+$%d" % night_cash())
+	hud.banner("%d일째 생존" % night, "구조까지 %d일" % (Data.LAST_NIGHT - night) if night < Data.LAST_NIGHT else "구조대는 없었다", "+%d$" % night_cash())
 
 
 func _open_shop() -> void:
@@ -407,7 +422,7 @@ func can_save() -> bool:
 func _state(at: String) -> Dictionary:
 	return {"version": Save.RUN_VERSION, "phase": at, "level": level, "curses": curses.duplicate(), "next_event": next_event, "streak": streak,
 		"night": night, "dollars": dollars, "bosses": bosses, "kills": kills,
-		"time": time_played, "weapons": weapons.duplicate(), "slots": slots.duplicate(), "gear": gear.duplicate(), "melees": melees.duplicate(), "melee": melee_id, "perks": perks.duplicate(),
+		"time": time_played, "weapons": weapons.duplicate(), "slots": slots.duplicate(), "gear": gear.duplicate(), "melees": melees.duplicate(), "melee": melee_id, "pets": pets.duplicate(), "pet": pet_id, "ally_gun": ally_gun, "ally_melee": ally_melee, "perks": perks.duplicate(),
 		"tiers": tiers.duplicate(), "offers": offers.duplicate(true), "rerolls": rerolls, "revived": revived, "actives": actives.duplicate(true), "hp": player.hp, "weapon": player.weapon}
 
 
@@ -426,6 +441,10 @@ func _load_run(r: Dictionary) -> void:
 	gear.assign(r.gear)
 	melees.assign(r.get("melees", []))
 	melee_id = r.get("melee", "")
+	pets.assign(r.get("pets", []))
+	pet_id = r.get("pet", "")
+	ally_gun = r.get("ally_gun", "")
+	ally_melee = r.get("ally_melee", "")
 	if gear.has("axe"):  # 도끼가 장비였던 옛 저장
 		gear.erase("axe")
 		melees.append("axe")
@@ -468,7 +487,7 @@ func _end(won: bool) -> void:
 			Save.top_level = level + 1
 			Save.level = Save.top_level
 	Save.run = {}
-	var days := night if won or phase == "clear" else night - 1
+	var days := night if won or phase in ["clear", "shop"] else night - 1
 	var rows := Data.settle(days, kills, bosses, won, level)
 	Save.add_gold(Data.settle_total(rows))
 	phase = "over"
@@ -477,7 +496,18 @@ func _end(won: bool) -> void:
 
 ## 싸우던 중에 그만두면 죽은 것과 똑같이 정산한다
 func give_up() -> void:
+	shop.close()
 	_end(false)
+
+
+## 창을 닫을 때. 싸우던 날은 처음부터 이어지고, 이미 끝난 판은 정산한다
+func quit_save() -> void:
+	if phase == "dying":
+		_end(false)
+	elif phase == "clear" and night >= Data.LAST_NIGHT:
+		_end(true)
+	elif phase == "fight" or phase == "clear":
+		save_day()
 
 
 # --- 능력치 -----------------------------------------------------------
@@ -512,7 +542,7 @@ func crit_chance() -> float:
 
 
 func income_mult() -> float:
-	return (1.0 + Save.stat("income")) * (1.0 + bonus("greed")) * (1.6 if curses.has("eye") else 1.0)
+	return (Data.CROW_CASH if pet_id == "crow" else 1.0) * (1.0 + Save.stat("income")) * (1.0 + bonus("greed")) * (1.6 if curses.has("eye") else 1.0)
 
 
 func night_cash() -> int:
@@ -535,10 +565,6 @@ func damage_mult() -> float:
 	return v
 
 
-func weapon_mult_of(id: String) -> float:
-	return weapon_mult(id) if tiers.has(id) else 1.0
-
-
 func weapon_mult(id: String) -> float:
 	return 1.0 + 0.2 * (int(tiers[id]) - int(Data.WEAPONS[id].tier))
 
@@ -558,11 +584,11 @@ func mag_size(id: String) -> int:
 # --- 상점 규칙 ---------------------------------------------------------
 
 func owns(kind: String, id: String) -> bool:
-	return (weapons if kind == "weapon" else melees if kind == "melee" else gear).has(id)
+	return ({"weapon": weapons, "melee": melees, "pet": pets}.get(kind, gear) as Array).has(id)
 
 
 func item(kind: String, id: String) -> Dictionary:
-	return (Data.WEAPONS if kind == "weapon" else Data.MELEE if kind == "melee" else Data.GEAR)[id]
+	return ({"weapon": Data.WEAPONS, "melee": Data.MELEE, "pet": Data.PETS}.get(kind, Data.GEAR) as Dictionary)[id]
 
 
 func weapon_price(id: String, tier: int) -> int:
@@ -594,6 +620,9 @@ func _gain(kind: String, id: String, tier: int) -> void:
 		"melee":
 			melees.append(id)
 			melee_id = id
+		"pet":
+			pets.append(id)
+			call_pet(id)
 		"perk":
 			var add := 1.0 if Data.PERKS[id].has("tier") else float(Data.TIER_POWER[tier])
 			perks[id] = minf(perk(id) + add, Data.PERKS[id].get("max", 999.0))
@@ -608,6 +637,38 @@ func _gain(kind: String, id: String, tier: int) -> void:
 					a.level = int(a.level) + 1
 					return
 			actives.append({"id": id, "level": 1, "cd": 0.0})
+
+
+## 펫은 한 번에 하나만 나간다. 생존자를 부르면 놀고 있는 무기를 알아서 든다
+func call_pet(id: String) -> void:
+	pet_id = id
+	ally_gun = ""
+	ally_melee = ""
+	if id != "survivor":
+		return
+	var best := ""
+	for w in Data.WEAPON_ORDER:
+		if weapons.has(w) and not slots.has(w):
+			best = w
+	ally_gun = best
+	for m in Data.MELEE_ORDER:
+		if melees.has(m) and m != melee_id:
+			ally_melee = m
+
+
+## 생존자에게 무기를 준다. 이미 든 걸 다시 고르면 돌려받는다. 내가 쓰는 무기는 못 준다
+func give_ally(kind: String, id: String) -> bool:
+	if pet_id != "survivor" or not owns(kind, id):
+		return false
+	if kind == "weapon":
+		if slots.has(id):
+			return false
+		ally_gun = "" if ally_gun == id else id
+	else:
+		if melee_id == id:
+			return false
+		ally_melee = "" if ally_melee == id else id
+	return true
 
 
 func active_level(id: String) -> int:
@@ -660,7 +721,13 @@ func _roll_offer(used: Array) -> Dictionary:
 		if list.size():
 			var id: String = list.pick_random()
 			return {"kind": "melee", "id": id, "tier": tier, "price": Data.MELEE[id].price}
-	elif r < 0.6:
+	elif r < 0.57:
+		var list := Data.PET_ORDER.filter(func(id):
+			return open.call(id) and Data.PETS[id].tier == tier and not pets.has(id))
+		if list.size():
+			var id: String = list.pick_random()
+			return {"kind": "pet", "id": id, "tier": tier, "price": Data.PETS[id].price}
+	elif r < 0.66:
 		var list := Data.GEAR_ORDER.filter(func(id):
 			return open.call(id) and Data.GEAR[id].tier == tier and not gear.has(id))
 		if list.size():
@@ -695,7 +762,7 @@ func buy_offer(i: int) -> bool:
 	# 진열된 뒤 골드로 같은 장비를 샀을 수 있다
 	if o.kind == "active" and active_level(o.id) == 0 and actives.size() >= 2:
 		return false  # 한 번에 두 장을 사서 칸이 찬 경우
-	if o.kind in ["gear", "melee"] and owns(o.kind, o.id):
+	if o.kind in ["gear", "melee", "pet"] and owns(o.kind, o.id):
 		return false
 	if o.kind == "weapon" and int(tiers.get(o.id, -1)) >= int(o.tier):
 		return false
@@ -723,31 +790,37 @@ func melee() -> Dictionary:
 func melee_hit() -> void:
 	var m := melee()
 	var saw: bool = m.style == "saw"
-	Sfx.play("saw" if saw else "swing")
+	if melee_sweep(m, player, 1.0):
+		shake(1.0 if saw else 4.0)
+		if not saw:
+			freeze = maxf(freeze, 0.04)
+
+
+## who(주인공이나 생존자)가 앞에 있는 적을 친다. 맞은 적이 있으면 true
+func melee_sweep(m: Dictionary, who: RefCounted, power: float) -> bool:
+	var saw: bool = m.style == "saw"
+	Sfx.play("saw" if saw else "swing", 1.0 if who == player else 0.5)
 	var near: Array[Zombie] = []
 	for z in zombies:
-		var d := (z.x - player.x) * player.face
-		if not z.dead and d >= (-m.reach if m.has("around") else -10.0) and d <= m.reach + z.w / 2.0 and absf(z.y - player.y) <= 80.0 and absf(z.d - player.d) <= Data.LANE + m.wide:
+		var d: float = (z.x - who.x) * who.face
+		if not z.dead and d >= (-m.reach if m.has("around") else -10.0) and d <= m.reach + z.w / 2.0 and absf(z.y - who.y) <= 80.0 and absf(z.d - who.d) <= Data.LANE + m.wide:
 			near.append(z)
-	near.sort_custom(func(a, b): return absf(a.x - player.x) < absf(b.x - player.x))
+	near.sort_custom(func(a, b): return absf(a.x - who.x) < absf(b.x - who.x))
 	for z: Zombie in near.slice(0, m.hits):
-		var dmg: float = m.dmg * damage_mult()
+		var dmg: float = m.dmg * damage_mult() * power
 		if z.down > 0.0:
 			dmg *= (1.0 + 2.0 * perk("stomp")) * float(m.get("down", 1.0))
-		hurt_legs(z, dmg, player.face)
+		hurt_legs(z, dmg, who.face)
 		if z.type == "armor" and z.down <= 0.0 and not m.has("armor"):
 			dmg *= 0.3
-		damage_zombie(z, dmg, player.face * m.knock, z.center(), {"dir": Vector2(player.face, -0.4).normalized(), "soft": saw})
+		damage_zombie(z, dmg, who.face * m.knock, z.center(), {"dir": Vector2(who.face, -0.4).normalized(), "soft": saw})
 		if m.has("around") and not z.dead and not z.is_boss() and z.type != "bird" and z.down <= 0.0:
-			z.topple(player.face)
+			z.topple(who.face)
 		# 맞은 놈은 하던 공격이 끊긴다
 		if not z.is_boss() and z.type != "bomber" and z.state == "windup":
 			z.set_state("walk", 0.0)
 			z.cooldown = maxf(z.cooldown, 0.4)
-	if near.size():
-		shake(1.0 if saw else 4.0)
-		if not saw:
-			freeze = maxf(freeze, 0.04)
+	return near.size() > 0
 
 
 func add_bullet(from: Vector2, angle: float, w: Dictionary, dmg: float, opt := {}) -> void:
@@ -772,11 +845,11 @@ func ray_end(from: Vector2, angle: float) -> Vector2:
 
 
 ## 레이저는 한 줄에 있는 놈을 전부 지진다
-func fire_laser(from: Vector2, angle: float, w: Dictionary, dmg: float) -> void:
+func fire_laser(from: Vector2, angle: float, w: Dictionary, dmg: float, ally := false) -> void:
 	var dir := Vector2.from_angle(angle)
 	var to := ray_end(from, angle)
 	var b := {"dmg": dmg, "v": dir * float(w.speed), "knock": float(w.knock), "blast": 0.0, "bounced": false,
-		"turret": false, "last": false, "arrow": false, "flame": false, "beam": true}
+		"turret": ally, "last": false, "arrow": false, "flame": false, "beam": true}
 	for z: Zombie in zombies.duplicate():
 		if not z.dead:
 			var h := z.hit(from, to, 3.0)
@@ -936,6 +1009,8 @@ func hurt_legs(z: Zombie, dmg: float, dir: float) -> void:
 func damage_zombie(z: Zombie, dmg: float, knock: float, at: Vector2, opt := {}) -> void:
 	if z.dead or z.immune():
 		return
+	if z == marked:
+		dmg *= Data.MARK_MULT
 	z.hp -= dmg
 	if z.type == "final" and z.stage < 3:
 		var line := z.max_hp * (3 - z.stage) / 3.0
@@ -967,7 +1042,10 @@ func kill_zombie(z: Zombie, opt := {}) -> void:
 	if not fused:
 		kills += 1
 		streak += 1
-		var cash := int(round(float(z.info.cash) * income_mult() * (1.0 + streak_bonus()) * (2.0 if event == "blood" else 1.0)))
+		# 1달러가 안 되는 몫은 모아 두었다가 다음에 준다
+		cash_left += float(z.info.cash) * income_mult() * (1.0 + streak_bonus()) * (2.0 if event == "blood" else 1.0)
+		var cash := int(cash_left + 0.0001)
+		cash_left -= cash
 		if curses.has("flesh"):
 			heal(2.0)
 		if opt.get("head", false) and perk("exec") > 0.0:
@@ -1024,6 +1102,8 @@ func explode(at: Vector2, radius: float, dmg: float, player_dmg := 0.0) -> void:
 				{"chain": true, "dir": Vector2(dir, -0.6).normalized()})
 	if player_dmg > 0.0 and absf(at.x - Data.BAR_X) < radius:
 		hurt_barricade(player_dmg)
+	if player_dmg > 0.0 and pet != null and floor_dist(at, pet.x, pet.d) < radius:
+		pet.hurt(player_dmg, at.x, self)
 	if player_dmg > 0.0 and floor_dist(at, player.x, player.d) < radius:
 		hurt_player(player_dmg, at.x)
 
@@ -1232,7 +1312,7 @@ func _pickups(dt: float) -> void:
 	for c in pickups:
 		c.age += dt
 		var to := Vector3(player.x - c.p.x, player.y - 26.0 - c.p.y, player.d - c.d)
-		if c.age > 0.35 and (c.pull or to.length() < 95.0 or c.age > 9.0):
+		if c.age > 0.35 and (c.pull or to.length() < (Data.CROW_PICKUP if pet_id == "crow" else Data.PICKUP_RANGE) or c.age > 9.0):
 			var step := to.normalized() * minf(to.length(), (240.0 + c.age * 60.0) * dt)
 			c.p += Vector2(step.x, step.y)
 			c.d += step.z

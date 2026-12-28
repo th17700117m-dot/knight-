@@ -39,7 +39,11 @@ func _draw() -> void:
 	var order := g.zombies.duplicate()
 	order.sort_custom(func(a, b): return a.d < b.d)
 	var show_player := g.phase != "over"
+	var show_pet := g.pet != null and show_player
 	for z: Zombie in order:
+		if show_pet and not g.pet.flies() and g.pet.d < z.d:
+			_pet(g.pet)
+			show_pet = false
 		if show_player and g.player.d < z.d:
 			_draw_player()
 			show_player = false
@@ -47,10 +51,36 @@ func _draw() -> void:
 		_zombie(z)
 	if show_player:
 		_draw_player()
+	if show_pet:
+		_pet(g.pet)
 	if g.gear.has("turret") and g.phase != "over":
 		_turret()
 	if g.phase == "fight" or g.phase == "clear":
 		_pointer()
+
+
+func _pet(p: Pet) -> void:
+	var feet := Vector2(p.x, p.y + p.d)
+	if p.flies():
+		_box(p.x - 5, Data.GROUND + p.d - 1, 10, 2, Color(0, 0, 0, 0.3))
+		Art.draw(self, p.id, 0, p.frame(), feet, p.face)
+		return
+	_shadow(p.x, 34 if p.id == "boar" else 20, p.y, p.d)
+	var white := p.flash > 0.0
+	Art.draw(self, p.id, 0, p.frame(), feet, p.face, 0.0, Color.WHITE, white)
+	if p.id != "survivor" or p.state == "down":
+		return
+	if p.swing > 0.0 or g.ally_gun == "":
+		if g.ally_melee != "":
+			_melee_arms(Data.MELEE[g.ally_melee], g.ally_melee, p.pivot(), p.face, p.swing, white)
+	else:
+		var ang := p.aim if absf(wrapf(p.aim - (0.0 if p.face > 0 else PI), -PI, PI)) < PI / 2.0 else (0.0 if p.face > 0 else PI)
+		if p.reload_t > 0.0:
+			ang += 0.6 * p.face
+		Art.draw_arms(self, g.ally_gun, p.pivot() - Vector2.from_angle(ang) * p.recoil * 0.7, ang, p.face, white)
+	if p.hp < Data.ALLY_HP:
+		_box(p.x - 13, feet.y - 78, 26, 4, Color("1b1a2b"))
+		_box(p.x - 12, feet.y - 77, 24.0 * p.hp / Data.ALLY_HP, 2, Color("6fd08a"))
 
 
 func _draw_player() -> void:
@@ -100,24 +130,7 @@ func _player(p: Player) -> void:
 	if p.dash_t > 0.0:
 		return
 	if p.melee_out:
-		var m := g.melee()
-		var k := 1.0 - p.swing / Data.SWING if p.swing > 0.0 else 0.0
-		var a := deg_to_rad(-58.0)
-		var at := p.pivot()
-		match m.style:
-			"swing":
-				if p.swing > 0.0:
-					a = lerpf(-1.5, 1.1, k)
-					draw_set_transform(at.round(), 0.0, Vector2(p.face, 1))
-					draw_arc(Vector2.ZERO, float(m.reach) - 10.0, -1.5, a, 14, Color(1, 1, 1, 0.3), 5.0)
-					draw_set_transform(Vector2.ZERO)
-			"thrust":
-				a = 0.1
-				at.x += p.face * sin(k * PI) * float(m.get("poke", 13.0))
-			"saw":
-				a = 0.12
-				at += Vector2(randf_range(-1, 1), randf_range(-1, 1)) if p.swing > 0.0 else Vector2.ZERO
-		Art.draw_arms(self, g.melee_id, at, a if p.face > 0 else PI - a, p.face, white)
+		_melee_arms(g.melee(), g.melee_id, p.pivot(), p.face, p.swing, white)
 		return
 	var id := p.weapon
 	if int(p.ammo[id]) <= 0 and Hitbox.ARMS.has(id + "_empty"):
@@ -130,6 +143,25 @@ func _player(p: Player) -> void:
 	elif p.reload_t > 0.0:
 		ang += sin(clampf(p.reload_t / p.reload_total, 0.0, 1.0) * PI) * 0.8 * p.face
 	Art.draw_arms(self, id, at - Vector2.from_angle(ang) * p.recoil * 0.7, ang, p.face, white)
+
+
+func _melee_arms(m: Dictionary, id: String, at: Vector2, face: int, swing: float, white: bool) -> void:
+	var k := 1.0 - swing / Data.SWING if swing > 0.0 else 0.0
+	var a := deg_to_rad(-58.0)
+	match m.style:
+		"swing":
+			if swing > 0.0:
+				a = lerpf(-1.5, 1.1, k)
+				draw_set_transform(at.round(), 0.0, Vector2(face, 1))
+				draw_arc(Vector2.ZERO, float(m.reach) - 10.0, -1.5, a, 14, Color(1, 1, 1, 0.3), 5.0)
+				draw_set_transform(Vector2.ZERO)
+		"thrust":
+			a = 0.1
+			at.x += face * sin(k * PI) * float(m.get("poke", 13.0))
+		"saw":
+			a = 0.12
+			at += Vector2(randf_range(-1, 1), randf_range(-1, 1)) if swing > 0.0 else Vector2.ZERO
+	Art.draw_arms(self, id, at, a if face > 0 else PI - a, face, white)
 
 
 func _zombie(z: Zombie) -> void:

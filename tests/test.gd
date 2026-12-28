@@ -33,6 +33,7 @@ func _ready() -> void:
 	_combat_rules()
 	_v2_rules()
 	_v3_rules()
+	_review_rules()
 	_full_runs()
 	for spare in ["", ".bak", ".tmp", ".broken"]:
 		DirAccess.remove_absolute(Save.path + spare)
@@ -485,10 +486,10 @@ func _v3_rules() -> void:
 		check(absf(tur.turret.x - tur.player.x) < 25.0 and tur.turret.y < tur.player.y + tur.player.d - 60.0, "포탑이 머리 위에 있다")
 	tur.zombies.clear()
 	tur.add_zombie("walker", tur.player.x + 200.0)
-	var hp0: float = tur.zombies[0].hp
+	var target: Zombie = tur.zombies[0]
 	for i in 60:
 		tur.tick(1.0 / 60.0)
-	check(tur.zombies.is_empty() or tur.zombies[0].hp < hp0, "포탑이 알아서 쏜다")
+	check(target.dead or target.hp < target.max_hp, "포탑이 알아서 쏜다")
 	tur.free()
 	# 장비 8종
 	var k := new_game()
@@ -566,6 +567,7 @@ func _v3_rules() -> void:
 	check(Data.WEAPON_ORDER.size() == 12 and Data.MELEE_ORDER.size() == 8 and Data.GEAR_ORDER.size() == 8, "총 12, 근접 8, 장비 8")
 	for id in Data.WEAPON_ORDER + Data.MELEE_ORDER + Data.GEAR_ORDER:
 		check(Hitbox.ICONS.has(id), id + " 그림")
+	_pets()
 	Save.stats.reload = 10
 	var r := new_game()
 	check(is_equal_approx(r.reload_mult(), 1.0 / 1.4), "장전 속도 +4%씩 10칸이면 1.4배")
@@ -656,6 +658,139 @@ func _v3_rules() -> void:
 	print("첫 좀비가 화면에 보일 때까지 %.1f초" % t)
 	check(t > 8.0 and t < 30.0, "첫 좀비가 오기까지 뜸이 있다")
 	c.free()
+
+
+func _pets() -> void:
+	var g := new_game()
+	for id in Data.PET_ORDER:
+		g._gain("pet", id, 1)
+		check(g.pet_id == id, id + " 사면 바로 나온다")
+	for id in ["rifle", "shotgun", "sniper"]:
+		g._gain("weapon", id, 2)
+	g._gain("melee", "bat", 1)
+	g._gain("melee", "shield", 2)
+	check(g.slots == (["pistol", "sniper"] as Array[String]), "총 두 칸 %s" % [g.slots])
+	check(not g.give_ally("weapon", "sniper") and not g.give_ally("melee", "shield"), "내가 쓰는 무기는 못 준다")
+	check(g.give_ally("weapon", "rifle") and g.give_ally("melee", "bat") and g.ally_gun == "rifle", "생존자에게 무기를 준다")
+	var saved := g._state("shop")
+	var copy := new_game()
+	copy._load_run(JSON.parse_string(JSON.stringify(saved)))
+	check(copy.pets.size() == 4 and copy.pet_id == "survivor" and copy.ally_gun == "rifle" and copy.ally_melee == "bat", "펫 저장")
+	copy.free()
+	check(g.set_slot(0, "rifle") and g.ally_gun == "", "내가 끼우면 돌려받는다")
+	g.give_ally("weapon", "shotgun")
+	g.give_ally("weapon", "shotgun")
+	check(g.ally_gun == "", "다시 누르면 돌려받는다")
+	# 생존자: 쏘고, 맞고, 무릎 꿇고, 다음 날 일어난다
+	for gun: String in Data.WEAPON_ORDER:
+		g.ally_gun = gun
+		if not g.weapons.has(gun):
+			g._gain("weapon", gun, Data.WEAPONS[gun].tier)
+		g.ally_gun = gun
+		g.phase = "shop"
+		g.night = 0
+		g.start_night()
+		g.to_spawn = 0
+		g.player.hp = 100.0
+		g.zombies.clear()
+		var z := g.add_zombie("walker", 430.0)
+		z.hp = 9999.0
+		z.max_hp = 9999.0
+		z.d = g.pet.d
+		z.entered = true
+		for i in 100:
+			g.tick(1.0 / 60.0)
+		check(z.hp < 9999.0, "생존자가 %s로 쏜다" % gun)
+	g.zombies.clear()
+	g.pet.reload_t = 0.0
+	var near := g.add_zombie("walker", g.pet.x + 30.0)
+	near.d = g.pet.d
+	near.entered = true
+	g.pet._survivor(1.0 / 60.0, g)
+	check(near.hp < near.max_hp and g.pet.swing > 0.0, "붙으면 근접으로 친다")
+	g.pet.iframe = 0.0
+	g.pet.hurt(9999.0, 900.0, g)
+	check(not g.pet.up() and g.pet.frame() == 23, "체력이 다하면 무릎 꿇는다")
+	g.phase = "shop"
+	g.start_night()
+	check(g.pet.up() and g.pet.hp == Data.ALLY_HP, "다음 날 다시 일어난다")
+	# 까마귀
+	g.call_pet("crow")
+	check(is_equal_approx(g.income_mult(), 1.02), "까마귀는 달러 2%")
+	# 멧돼지: 5마리엔 가만있고 6마리면 돌진한다. 피해만으로는 다 못 죽인다
+	for n in [5, 6]:
+		g.call_pet("boar")
+		g.phase = "shop"
+		g.night = 0
+		g.start_night()
+		g.to_spawn = 0
+		g.zombies.clear()
+		for i in n:
+			var z := g.add_zombie("walker", 420.0 + i * 5.0)
+			z.d = g.pet.d
+		for i in 90:
+			g.pet.tick(1.0 / 60.0, g)
+		var fell := g.zombies.filter(func(z): return z.down > 0.0).size()
+		check(fell == (n if n == 6 else 0) and g.zombies.all(func(z): return not z.dead), "멧돼지 %d마리 중 %d 넘어짐" % [n, fell])
+	# 부엉이
+	g.call_pet("owl")
+	g.phase = "shop"
+	g.start_night()
+	g.to_spawn = 0
+	g.zombies.clear()
+	for id in ["walker", "bomber", "armor"]:
+		g.add_zombie(id, 500.0).entered = true
+	g.pet.tick(1.0 / 60.0, g)
+	check(g.marked != null and g.marked.type == "bomber", "부엉이는 가장 위험한 적을 고른다")
+	var before: float = g.marked.hp
+	g.damage_zombie(g.marked, 10.0, 0.0, Vector2.ZERO)
+	check(is_equal_approx(before - g.marked.hp, 11.5), "표시된 적은 피해 15% 더")
+	g.free()
+
+
+## 코드를 다시 읽다 찾은 것들
+func _review_rules() -> void:
+	var g := new_game()
+	g.player.equip(g.slots[1], g)
+	g.swap_weapon()
+	g.tick(0.016)
+	check(g.player.weapon == "pistol", "빈 칸으로는 못 바꾼다")
+	g.weapons = ["pistol", "breaker"]
+	g.tiers.breaker = 4
+	g.slots = ["pistol", "breaker"]
+	g.player.ammo.breaker = 2
+	g.player.equip("breaker", g)
+	g.player.fire_cd = 1.0
+	g.player.equip("pistol", g)
+	g.player.equip("breaker", g)
+	check(g.player.fire_cd > 0.9, "바꿔 들었다 돌아와도 더 빨리 못 쏜다")
+	g.perks.holster = 1.0
+	g.player.ammo.breaker = 0
+	g.player.ammo.pistol = 0
+	g.melees.append("knife")
+	g.melee_id = "knife"
+	g.player.draw_melee(g)
+	for i in 300:
+		g.player.tick(1.0 / 60.0, g)
+	check(g.player.ammo.breaker == 2 and g.player.ammo.pistol == 12, "근접 무기를 들면 두 총이 다 장전된다")
+	g.night = 4
+	g.phase = "clear"
+	g.quit_save()
+	check(not Save.run.is_empty(), "밤이 끝나는 순간에 창을 닫아도 판이 남는다")
+	g.phase = "dying"
+	var before := Save.gold
+	g.quit_save()
+	check(Save.gold > before and Save.run.is_empty(), "죽는 중에 창을 닫아도 골드를 받는다")
+	g.free()
+	g = new_game()
+	var got := []
+	g.run_ended.connect(func(r): got.append(r.days))
+	g.night = 4
+	g._open_shop()
+	g.give_up()
+	check(got == [4] and not g.shop.visible, "상점에서 포기하면 버틴 날을 다 쳐준다")
+	g.free()
+	Save.run = {}
 
 
 func _full_runs() -> void:

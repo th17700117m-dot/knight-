@@ -2,9 +2,11 @@ class_name Ui
 extends RefCounted
 ## 글꼴, 색, 버튼 모양을 한곳에서 정한다
 
-const FONT := preload("res://fonts/Galmuri11.ttf")
-const BOLD := preload("res://fonts/Galmuri11-Bold.ttf")
-const SMALL := preload("res://fonts/Galmuri9.ttf")
+## 한 글자를 15칸으로 그린 도트 글꼴. 획이 많은 글자도 안 뭉친다
+const FONT := preload("res://fonts/Galmuri14.ttf")
+const SMALL := FONT
+const BIG := preload("res://fonts/Galmuri11-Bold.ttf")  ## 24보다 큰 제목
+static var BOLD := _bold()
 const TEXT := Color("e8e4f0")
 const DIM := Color("8f8ba8")
 const CASH := Color("7fdc8c")
@@ -103,28 +105,40 @@ static func center(layer: CanvasLayer) -> void:
 
 ## 소리, FPS, 해상도, 전체화면. 메뉴와 일시정지에서 같이 쓴다
 static func settings(parent: Node, at: Vector2) -> void:
-	_setting(parent, at, func(): return "소리 %d%%" % int(round(Save.volume * 100)), func(d: int):
+	var all: Array[Callable] = []  # 하나를 바꾸면 다른 칸도 다시 읽는다
+	_setting(parent, at, all, func(): return "소리 %d%%" % int(round(Save.volume * 100)), func(d: int):
 		Save.volume = clampf(snappedf(Save.volume + d * 0.1, 0.1), 0.0, 1.0)
 		Sfx.apply_volume())
-	_setting(parent, at + Vector2(154, 0), func(): return "FPS %d" % Save.fps, func(d: int):
+	_setting(parent, at + Vector2(154, 0), all, func(): return "FPS %d" % Save.fps, func(d: int):
 		Save.fps = Save.FPS[clampi(Save.FPS.find(Save.fps) + d, 0, Save.FPS.size() - 1)]
 		Save.apply_fps())
-	_setting(parent, at + Vector2(0, 24), Save.screen_text, Save.step_screen)
-	_setting(parent, at + Vector2(154, 24), func(): return "전체화면" if Save.full else "창", func(_d: int): Save.toggle_full())
+	_setting(parent, at + Vector2(0, 24), all, func(): return Save.MODES[Save.mode], Save.step_mode)
+	_setting(parent, at + Vector2(154, 24), all, Save.screen_text, Save.step_screen, func(): return Save.mode == Save.WINDOW)
+	var refresh := func():
+		for f in all:
+			f.call()
+	refresh.call()
+	var win := parent.get_window()
+	win.size_changed.connect(refresh)  # F11로 바꿔도 따라간다
+	parent.get_child(-1).tree_exiting.connect(func(): win.size_changed.disconnect(refresh))
 
 
-static func _setting(parent: Node, at: Vector2, text: Callable, step: Callable) -> void:
-	var l := label(parent, Rect2(at.x + 22, at.y, 104, 20), text.call(), TEXT, FONT, 12, HORIZONTAL_ALIGNMENT_CENTER)
-	var refresh := func(): l.text = text.call()
-	parent.get_window().size_changed.connect(refresh)  # F11이나 옆 칸에서 바꿔도 따라간다
-	l.tree_exiting.connect(func(): parent.get_window().size_changed.disconnect(refresh))
+static func _setting(parent: Node, at: Vector2, all: Array[Callable], text: Callable, step: Callable, usable := Callable()) -> void:
+	var l := label(parent, Rect2(at.x + 22, at.y, 104, 20), "", TEXT, FONT, 12, HORIZONTAL_ALIGNMENT_CENTER)
 	var press := func(d: int):
 		step.call(d)
 		Save.save_game()
 		Sfx.play("click")
-		refresh.call()
-	button(parent, Rect2(at.x, at.y, 20, 20), "<", press.bind(-1))
-	button(parent, Rect2(at.x + 128, at.y, 20, 20), ">", press.bind(1))
+		for f in all:
+			f.call()
+	var less := button(parent, Rect2(at.x, at.y, 20, 20), "<", press.bind(-1))
+	var more := button(parent, Rect2(at.x + 128, at.y, 20, 20), ">", press.bind(1))
+	all.append(func():
+		var ok: bool = usable.is_null() or usable.call()
+		l.text = text.call()
+		l.modulate.a = 1.0 if ok else 0.45
+		less.disabled = not ok
+		more.disabled = not ok)
 
 
 ## 조합 도감. 만들어 본 조합만 보이고 나머지는 물음표다. 메뉴와 상점에서 같이 쓴다
@@ -150,3 +164,11 @@ static func keep_words(text: String) -> String:
 	for word in text.split(" "):
 		out.append("\u2060".join(word.split("")))
 	return " ".join(out)
+
+
+static func _bold() -> FontVariation:
+	var f := FontVariation.new()
+	f.base_font = FONT
+	f.variation_embolden = 0.45
+	f.spacing_top = 1
+	return f

@@ -71,7 +71,7 @@ const WEAPONS := {
 	"breaker": {"tier": 4, "kick": 9.0, "kick_max": 10.0, "name": "브레이커", "desc": "단일 공격력이 가장 높다. 관통하지 않는다", "price": 1700, "gold": 40,
 		"dmg": 380.0, "rate": 1.0, "mag": 2, "reload": 2.4, "spread": 0.4, "pellets": 1,
 		"speed": 1200.0, "knock": 380.0, "shake": 9.0, "recoil": 12.0, "pierce": 0, "len": 41, "life": 0.8},
-	"laser": {"tier": 4, "kick": 0.0, "kick_max": 0.0, "name": "레이저", "desc": "일직선의 적을 모두 공격한다. 과열되면 쏠 수 없다", "price": 2300, "gold": 50,
+	"laser": {"tier": 4, "kick": 0.0, "kick_max": 0.0, "name": "레이저", "desc": "일직선의 적을 모두 공격한다. 과열되면 못 쏜다", "price": 2300, "gold": 50,
 		"dmg": 13.0, "rate": 14.0, "mag": 1, "reload": 2.4, "spread": 0.0, "pellets": 1,
 		"speed": 900.0, "knock": 14.0, "shake": 0.8, "recoil": 1.0, "pierce": 0, "len": 38, "life": 0.6, "heat": 0.032},
 }
@@ -80,7 +80,7 @@ const GEAR_ORDER := ["roll", "mine", "medkit", "vest", "wire", "mag", "barricade
 const GEAR := {
 	"roll": {"tier": 1, "name": "전술 부츠", "desc": "Ctrl 키로 구를 수 있다. 구르는 동안 무적이다", "price": 120, "gold": 5},
 	"mine": {"tier": 1, "name": "지뢰", "desc": "매일 밤 3개를 설치한다. 적이 밟으면 폭발한다", "price": 250, "gold": 8},
-	"medkit": {"tier": 1, "name": "구급상자", "desc": "체력이 30% 아래가 되면 35% 회복한다. 하룻밤에 한 번", "price": 280, "gold": 9},
+	"medkit": {"tier": 1, "name": "구급상자", "desc": "하룻밤에 한 번, 체력이 30% 아래가 되면 35% 회복한다", "price": 280, "gold": 9},
 	"vest": {"tier": 2, "name": "방탄조끼", "desc": "받는 피해가 25% 줄어든다", "price": 350, "gold": 10},
 	"mag": {"tier": 2, "name": "전술 탄창", "desc": "헤드샷을 맞히면 30% 확률로 탄약이 충전된다", "price": 450, "gold": 14},
 	"barricade": {"tier": 3, "name": "바리케이드", "desc": "길을 막고 적의 공격을 먼저 받는다. 매일 밤 새로 세운다", "price": 650, "gold": 17},
@@ -124,6 +124,26 @@ const WIRE_DPS := 14.0
 const WIRE_SLOW := 0.45
 const WIRE_HALF := 34.0
 const WIRE_X := [430.0, 640.0]
+const PET_ORDER := ["crow", "boar", "owl", "survivor"]
+const PETS := {
+	"crow": {"tier": 1, "name": "까마귀", "desc": "달러 획득 범위가 넓어지고 달러를 2% 더 얻는다", "price": 300, "gold": 10},
+	"boar": {"tier": 2, "name": "멧돼지", "desc": "적이 6마리 이상 뭉치면 돌진해 넘어뜨린다", "price": 500, "gold": 15},
+	"owl": {"tier": 2, "name": "부엉이", "desc": "가장 위험한 적을 표시한다. 그 적에게 주는 피해 +15%", "price": 550, "gold": 16},
+	"survivor": {"tier": 3, "name": "생존자", "desc": "무기를 주면 함께 싸운다. 쓰러지면 다음 날 온다", "price": 900, "gold": 24},
+}
+const PICKUP_RANGE := 95.0
+const CROW_PICKUP := 190.0
+const CROW_RANGE := 340.0
+const CROW_CASH := 1.02
+const BOAR_PACK := 6
+const BOAR_CD := 9.0
+const BOAR_DMG := 14.0
+const MARK_MULT := 1.15
+const THREAT := {"walker": 1.0, "runner": 2.0, "dog": 2.2, "bird": 2.5, "spitter": 3.5, "armor": 4.0, "bomber": 5.0, "boss": 20.0, "final": 20.0}
+## 생존자: 체력, 공격력 비율, 총을 쏘는 거리
+const ALLY_HP := 120.0
+const ALLY_POWER := 0.5
+const ALLY_RANGE := 330.0
 const BAR_X := 540.0
 const BAR_HP := 400.0
 const MINE_X := [720.0, 900.0, 1080.0]
@@ -141,37 +161,37 @@ const TURRET := {"dmg": 9.0, "rate": 4.0, "range": 460.0}
 ## 스킬: tier 등급으로만 나오고, 살 때마다 1단계씩 오른다.
 const PERKS := {
 	"dmg": {"name": "강화탄", "desc": "공격력 +%d%%", "unit": 0.10, "show": 10.0},
-	"rate": {"name": "속사", "desc": "연사 속도 +%d%%", "unit": 0.07, "show": 7.0, "max": 10.0},
-	"mag": {"name": "대용량 탄창", "desc": "탄창 +%d%%", "unit": 0.18, "show": 18.0, "max": 10.0},
+	"rate": {"name": "속사", "desc": "공격 속도 +%d%%", "unit": 0.07, "show": 7.0, "max": 10.0},
+	"mag": {"name": "대용량 탄창", "desc": "탄창 용량 +%d%%", "unit": 0.18, "show": 18.0, "max": 10.0},
 	"reload": {"name": "빠른 손", "desc": "장전 속도 +%d%%", "unit": 0.10, "show": 10.0, "max": 15.0},
 	"crit": {"name": "급소 노리기", "desc": "치명타 확률 +%d%%", "unit": 0.05, "show": 5.0, "max": 14.0},
 	"hp": {"name": "튼튼한 몸", "desc": "최대 체력 +%d", "unit": 12.0, "show": 12.0},
 	"speed": {"name": "생존 본능", "desc": "이동 속도 +%d%%", "unit": 0.05, "show": 5.0, "max": 8.0},
 	"greed": {"name": "현상금", "desc": "달러 +%d%%", "unit": 0.08, "show": 8.0, "max": 12.0},
 	"legs": {"name": "무릎 부수기", "desc": "다리 피해 +50%", "tier": 1, "max": 3.0},
-	"last": {"name": "마지막 발", "desc": "탄창의 끝 발은 피해 3배", "tier": 1, "max": 3.0},
+	"last": {"name": "마지막 발", "desc": "탄창의 마지막 총알은 피해 3배", "tier": 1, "max": 3.0},
 	"wall": {"name": "배수진", "desc": "왼쪽 벽 가까이서 피해 +40%", "tier": 1, "max": 3.0},
-	"stomp": {"name": "짓밟기", "desc": "넘어진 놈에게 근접 피해 3배", "tier": 1, "max": 2.0},
-	"exec": {"name": "처형인", "desc": "머리로 죽이면 3초간 장전 속도 2배", "tier": 2, "max": 2.0},
-	"demo": {"name": "데몰리셔", "desc": "공격당하면 앞으로 수류탄이 나간다", "tier": 3, "max": 3.0},
-	"fire": {"name": "소이탄", "desc": "맞은 좀비가 불탄다", "tier": 2, "max": 3.0},
-	"bounce": {"name": "도탄", "desc": "25% 확률로 옆에 튄다", "tier": 2, "max": 3.0},
+	"stomp": {"name": "짓밟기", "desc": "넘어진 적에게 근접 피해 3배", "tier": 1, "max": 2.0},
+	"exec": {"name": "처형인", "desc": "헤드샷으로 처치하면 3초간 장전 속도 2배", "tier": 2, "max": 2.0},
+	"demo": {"name": "데몰리셔", "desc": "공격당하면 앞으로 수류탄을 던진다", "tier": 3, "max": 3.0},
+	"fire": {"name": "소이탄", "desc": "맞은 적이 불타며 지속 피해를 받는다", "tier": 2, "max": 3.0},
+	"bounce": {"name": "도탄", "desc": "25% 확률로 총알이 옆의 적에게 튄다", "tier": 2, "max": 3.0},
 	"leech": {"name": "흡혈", "desc": "처치할 때 체력 +1", "tier": 2, "max": 3.0},
-	"pierce": {"name": "관통탄", "desc": "한 명 더 뚫는다", "tier": 3, "max": 3.0},
-	"boom": {"name": "시체 폭발", "desc": "18% 확률로 시체가 터진다", "tier": 3, "max": 3.0},
+	"pierce": {"name": "관통탄", "desc": "총알이 적 한 명을 더 관통한다", "tier": 3, "max": 3.0},
+	"boom": {"name": "시체 폭발", "desc": "처치한 적이 18% 확률로 폭발한다", "tier": 3, "max": 3.0},
 	"rage": {"name": "궁지", "desc": "체력이 절반 아래면 피해 +60%", "tier": 4, "max": 2.0},
 	"holster": {"name": "등 뒤 장전", "desc": "넣어 둔 총이 천천히 장전된다", "tier": 4, "max": 1.0},
-	"revive": {"name": "두 번째 숨", "desc": "쓰러져도 한 번 일어난다", "tier": 5, "max": 1.0},
+	"revive": {"name": "두 번째 숨", "desc": "쓰러지면 체력 50%로 한 번 되살아난다", "tier": 5, "max": 1.0},
 }
 const HOLSTER_TIME := 4.0
 ## 두 특성을 함께 가지면 켜지는 조합 효과
 const SYNERGIES := {
-	"inferno": {"need": ["fire", "boom"], "name": "화염 폭발", "desc": "불타는 좀비는 무조건 터짐"},
+	"inferno": {"need": ["fire", "boom"], "name": "화염 폭발", "desc": "불타는 적을 처치하면 무조건 폭발"},
 	"pinball": {"need": ["bounce", "crit"], "name": "파편", "desc": "튄 총알은 무조건 치명타"},
 	"vampire": {"need": ["leech", "crit"], "name": "피의 갈증", "desc": "치명타 처치는 체력 +4"},
-	"train": {"need": ["pierce", "dmg"], "name": "관통 가속", "desc": "뚫을 때마다 피해 +30%"},
-	"carpet": {"need": ["grenade", "demo"], "name": "융단폭격", "desc": "수류탄이 두 배로 나간다"},
-	"reaper": {"need": ["last", "reload"], "name": "사신의 손", "desc": "마지막 발로 죽이면 바로 장전"},
+	"train": {"need": ["pierce", "dmg"], "name": "관통 가속", "desc": "관통할 때마다 피해 +30%"},
+	"carpet": {"need": ["grenade", "demo"], "name": "융단폭격", "desc": "수류탄 개수 두 배"},
+	"reaper": {"need": ["last", "reload"], "name": "사신의 손", "desc": "마지막 총알로 처치하면 바로 장전"},
 }
 
 ## 맞은 부위마다 곱하는 피해. 부위의 자리는 그림에서 뽑은 hitbox.gd 에 있다
@@ -236,12 +256,12 @@ const LEVEL_GOLD := 0.3
 ## 골드로 올리는 영구 스탯. 밸런싱은 나중에 (임시 숫자)
 const STAT_ORDER := ["hp", "atk", "reload", "speed", "crit", "income"]
 const STATS := {
-	"atk": {"name": "공격력", "per": 0.05, "text": "+5%", "max": 10},
-	"hp": {"name": "체력", "per": 10.0, "text": "+10", "max": 10},
-	"speed": {"name": "이동 속도", "per": 0.03, "text": "+3%", "max": 10},
-	"reload": {"name": "장전 속도", "per": 0.04, "text": "+4%", "max": 10},
-	"crit": {"name": "치명타", "per": 0.02, "text": "+2%", "max": 10},
-	"income": {"name": "수입", "per": 0.05, "text": "+5%", "max": 10},
+	"atk": {"name": "공격력", "per": 0.05, "max": 10},
+	"hp": {"name": "체력", "per": 10.0, "max": 10},
+	"speed": {"name": "이동 속도", "per": 0.03, "max": 10},
+	"reload": {"name": "장전 속도", "per": 0.04, "max": 10},
+	"crit": {"name": "치명타", "per": 0.02, "max": 10},
+	"income": {"name": "수입", "per": 0.05, "max": 10},
 }
 
 const ZOMBIES := {
