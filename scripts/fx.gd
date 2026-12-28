@@ -3,7 +3,9 @@ extends Node2D
 ## 타격감 담당: 피, 탄피, 불꽃, 폭발, 피해 숫자, 총알 그리기. 바닥 핏자국은 계속 남는다.
 
 const MAX_PARTS := 700
-const MAX_STAINS := 500
+const MAX_STAINS := 700
+const MAX_CORPSES := 26
+const CORPSE_TIME := 14.0
 const BLOOD := [Color("7a1620"), Color("981f2a"), Color("55101a")]
 const CASINGS := {"pistol": Color("e0b050"), "smg": Color("e0b050"), "shotgun": Color("c8402f"),
 	"rifle": Color("d8a040"), "sniper": Color("f0c860"), "lmg": Color("e0b050"), "rpg": Color("6a6f58")}
@@ -18,6 +20,7 @@ var lights: Array[Dictionary] = []
 var rings: Array[Dictionary] = []
 var nums: Array[Dictionary] = []
 var ghosts: Array[Dictionary] = []
+var corpses: Array[Dictionary] = []
 
 
 func setup(game: Game) -> void:
@@ -57,13 +60,21 @@ func blood(at: Vector2, dir: Vector2, n: int, d: float) -> void:
 
 func gore(z: Zombie, dir: Vector2) -> void:
 	var c := z.center()
-	var n := int(8 + z.w * 0.8)
+	var n := int(16 + z.w * 0.9)
 	blood(c, dir, n, z.d)
 	var skin: Color = Actors.SKIN[z.type]
-	for i in int(4 + z.w * 0.3):
+	for i in int(6 + z.w * 0.3):
 		var v := dir * randf_range(20, 130) + Vector2(randf_range(-80, 80), randf_range(-190, -50))
 		part(c + Vector2(randf_range(-4, 4), randf_range(-z.h * 0.4, z.h * 0.4)), v,
 			skin if i % 2 == 0 else Actors.CLOTH[z.type], randf_range(3, 5), 2.6, {"bounce": true, "floor": Data.GROUND + z.d})
+
+
+## 쓰러진 몸은 잠깐 바닥에 남는다
+func corpse(z: Zombie, dir: int) -> void:
+	if corpses.size() >= MAX_CORPSES:
+		corpses.pop_front()
+	corpses.append({"id": z.sheet(), "row": z.row(), "x": z.x, "y": z.y, "d": z.d, "face": z.face,
+		"dir": z.fall_dir if z.down > 0.0 else dir, "h": z.tall, "t": 1.0 if z.down > 0.0 else 0.0})
 
 
 func gore_player(p: Player) -> void:
@@ -138,7 +149,7 @@ func number(at: Vector2, dmg: float, crit: bool, head: bool, dot: bool, block :=
 
 
 func ghost(p: Player) -> void:
-	ghosts.append({"x": p.x, "y": p.y + p.d, "life": 0.16})
+	ghosts.append({"p": Vector2(p.x, p.y + p.d), "frame": p.frame(), "face": p.face, "life": 0.16})
 
 
 func _stain(p: Vector2, col: Color, size: Vector2) -> void:
@@ -165,6 +176,10 @@ func tick(dt: float) -> void:
 			else:
 				p.p.y = p.floor
 				p.v = Vector2.ZERO
+	for c in corpses:
+		c.t += dt
+		c.y = minf(Data.GROUND, c.y + 260.0 * dt)
+	corpses = corpses.filter(func(c): return c.t < CORPSE_TIME)
 	parts = parts.filter(func(p): return p.life > 0.0)
 	for n in nums:
 		n.life -= dt
@@ -184,15 +199,20 @@ func tick(dt: float) -> void:
 func _draw_ground() -> void:
 	for s in stains:
 		ground.draw_rect(s.r, s.c)
-	for f in g.fires:
-		for i in 5:
-			var h := 4.0 + 5.0 * absf(sin(f.t * 9.0 + i * 1.9 + f.x)) * minf(1.0, f.t)
-			ground.draw_rect(Rect2(roundf(f.x) - 13 + i * 5, roundf(Data.GROUND + f.d - h), 5, roundf(h)), Color("e0581c") if i % 2 == 0 else Color("ffb040"))
+	for c in corpses:
+		var k := minf(1.0, c.t / 0.32)
+		var tint := Color(0.72, 0.7, 0.74, clampf((CORPSE_TIME - c.t) / 2.0, 0.0, 1.0))
+		var at := Vector2(c.x, c.y + c.d)
+		var lying := 8 if c.id == "final1" else 10
+		if c.id == "dog":  # 배를 보이고 눕는다
+			Art.draw(ground, c.id, c.row, lying, at - Vector2(0, 24.0 * k), c.face, PI * k * c.dir, tint)
+		else:
+			Art.draw(ground, c.id, c.row, lying, at + Vector2(-c.dir * c.h * 0.4 * k, -5.0 * k), c.face, k * k * PI / 2.0 * c.dir, tint)
 
 
 func _draw() -> void:
 	for h in ghosts:
-		draw_rect(Rect2(roundf(h.x) - 5, roundf(h.y) - 26, 10, 26), Color(0.5, 0.75, 1.0, h.life * 2.2))
+		Art.draw(self, "hero", 0, h.frame, h.p, h.face, 0.0, Color(0.6, 0.8, 1.0, h.life * 2.2))
 	for p in parts:
 		var s: float = maxf(1.0, roundf(p.s))
 		var c: Color = p.c
@@ -202,7 +222,7 @@ func _draw() -> void:
 	for b in g.bullets:
 		if b.flame:
 			var k: float = 1.0 - b.life / 0.42
-			var s := roundf(3.0 + k * 9.0)
+			var s := roundf(4.0 + k * 14.0)
 			draw_rect(Rect2((b.p - Vector2(s, s) / 2.0).round(), Vector2(s, s)), Color([Color("fff0a0"), Color("ffa030"), Color("d8481c")][clampi(int(k * 3.0), 0, 2)], 0.85 - k * 0.4))
 			continue
 		if b.arrow:
@@ -220,10 +240,18 @@ func _draw() -> void:
 			draw_set_transform(Vector2.ZERO)
 			continue
 		var tail: Vector2 = b.p - b.v.normalized() * minf(b.o.distance_to(b.p) + 4.0, 26.0)
-		var c := Color("9fe8ff") if b.turret else (Color("ff9a50") if g.perk("fire") > 0 else Color("ffe9a0"))
+		var c := Color("9fe8ff") if b.turret or b.has("arc") else (Color("ff9a50") if g.perk("fire") > 0 else Color("ffe9a0"))
 		draw_line(tail, b.p, Color(c, 0.45), 2.0)
 		draw_line(tail.lerp(b.p, 0.5), b.p, c, 1.0 if b.turret else 2.0)
 	for b in g.beams:
+		if b.has("arc"):
+			var pts := PackedVector2Array([b.a])
+			for i in range(1, 6):
+				pts.append(b.a.lerp(b.b, i / 6.0) + Vector2(randf_range(-7, 7), randf_range(-7, 7)))
+			pts.append(b.b)
+			draw_polyline(pts, Color(0.35, 0.7, 1.0, 0.5), 4.0)
+			draw_polyline(pts, Color(0.85, 0.97, 1.0), 1.5)
+			continue
 		draw_line(b.a, b.b, Color(0.2, 0.75, 1.0, 0.35), 8.0)
 		draw_line(b.a, b.b, Color(0.5, 0.95, 1.0, 0.8), 4.0)
 		draw_line(b.a, b.b, Color.WHITE, 1.0)
@@ -243,23 +271,17 @@ func _draw() -> void:
 	for c in g.cars:
 		var land := Vector2(c.to.x, Data.GROUND + c.to.y)
 		for i in 2:
-			draw_rect(Rect2(land.x - 34 + i * 4, land.y - 9 + i * 2, 68 - i * 8, 18 - i * 4), Color(1.0, 0.25, 0.2, 0.18 + 0.12 * sin(c.t * 40.0)))
+			draw_rect(Rect2(land.x - 60 + i * 6, land.y - 11 + i * 3, 120 - i * 12, 22 - i * 6), Color(1.0, 0.25, 0.2, 0.18 + 0.12 * sin(c.t * 40.0)))
 		var a: Vector2 = Vector2(c.from.x, c.from.y + c.d0)
-		var at: Vector2 = a.lerp(land, c.t) - Vector2(0, sin(c.t * PI) * 90.0)
-		draw_set_transform(at.round(), c.t * 5.0)
-		draw_rect(Rect2(-24, -8, 48, 12), Color("5a3a38"))
-		draw_rect(Rect2(-13, -17, 26, 10), Color("4a3032"))
-		draw_rect(Rect2(-10, -15, 9, 7), Color("20222c"))
-		for k in [-17, 9]:
-			draw_rect(Rect2(k, 1, 8, 7), Color("121219"))
-		draw_set_transform(Vector2.ZERO)
+		var at: Vector2 = a.lerp(land, c.t) - Vector2(0, sin(c.t * PI) * 80.0)
+		Art.draw(self, "car", 0, 0, at, 1, c.t * 5.0)
 	for w in g.waves:
 		# 바닥 전체를 훑고 지나가니 점프로 넘어야 한다
 		for i in 8:
 			var x := roundf(w.x) + (i % 2) * 4 - 2
 			var y := Data.GROUND + i * Data.DEPTH / 7.0
-			draw_rect(Rect2(x - 7, y - 5, 14, 5), Color("a89a80"))
-			draw_rect(Rect2(x - 4, y - 11, 8, 11), Color("d8caa8"))
+			draw_rect(Rect2(x - 10, y - 6, 20, 6), Color("a89a80"))
+			draw_rect(Rect2(x - 5, y - 15, 10, 15), Color("d8caa8"))
 	for r in rings:
 		var k: float = 1.0 - r.life / r.max
 		draw_arc(r.p, r.r * (0.35 + 0.65 * k), 0, TAU, 28, Color(1, 0.9, 0.7, 1.0 - k), 3.0 * (1.0 - k) + 1.0)
@@ -277,4 +299,4 @@ func _draw_glow() -> void:
 		var c: Color = [Color(0.24, 0.18, 0.09), Color(0.1, 0.17, 0.15), Color(0.13, 0.17, 0.2)][g.backdrop.stage]
 		if x == 640 and fmod(g.time_played, 5.0) < 0.5 and fmod(g.time_played, 0.12) < 0.06:
 			continue  # 고장 난 등이 깜빡인다
-		glow.draw_texture_rect(light_tex, Rect2(x - 80, Data.GROUND - 130, 160, 190), false, c)
+		glow.draw_texture_rect(light_tex, Rect2(x - 120, Data.GROUND - 190, 240, 300), false, c)

@@ -18,17 +18,21 @@ static func play(g: Game) -> void:
 		return
 	var d := near.x - p.x
 	# 사람처럼 조준이 흔들리고, 가끔 손을 뗀다. 중갑은 다리부터 노린다
-	var part := 0.15 if near.type == "armor" and near.down <= 0.0 else 0.6
-	i.aim = Vector2(near.x, near.y + near.d - near.h * part + randf_range(-16, 16) * absf(d) / 200.0)
-	i.fire = absf(d) < 300.0 and randf() < 0.7
-	i.melee = absf(d) < 32.0
+	var part := near.part_rect("legs" if near.type == "armor" else "body").get_center()
+	i.aim = part + Vector2(0, randf_range(-26, 26) * absf(d) / 200.0)
+	i.fire = absf(d) < 340.0 and randf() < 0.7
+	# 장전 중에 붙으면 근접을 들고, 떨어지면 다시 총을 든다
+	if absf(d) < 46.0 and p.reload_t > 0.0:
+		p.draw_melee(g)
+	elif absf(d) > 80.0 and p.melee_out:
+		p.equip(p.weapon, g)
 	i.q = g.zombies.size() > 5
 	i.e = g.zombies.size() > 8 or p.reload_t > 0.0
-	if absf(d) < 130.0:
+	if absf(d) < 150.0:
 		i.move = -signf(d)
 		if p.x < Data.WALL_X + 30.0:  # 벽에 몰리면 굴러서 빠져나간다
 			i.move = 1.0 if absf(d) < 40.0 else 0.0
-		i.dash = absf(d) < 36.0
+		i.dash = absf(d) < 50.0
 		i.move_y = signf(p.d - near.d) if absf(p.d - near.d) > 1.0 else 1.0
 		if (p.d < 4.0 and i.move_y < 0.0) or (p.d > Data.DEPTH - 4.0 and i.move_y > 0.0):
 			i.move_y = 0.0
@@ -48,8 +52,8 @@ static func play(g: Game) -> void:
 
 
 static func buy(g: Game) -> void:
-	if g.player.hp < g.max_hp() * 0.6:
-		g.buy_heal()
+	while g.player.hp < g.max_hp() * 0.8 and g.buy_heal():
+		pass
 	for round in 3:
 		for i in g.offers.size():
 			if not g.offers[i].is_empty():

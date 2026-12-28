@@ -3,7 +3,7 @@ extends Node
 
 const IDS := ["pistol", "smg", "shotgun", "rifle", "sniper", "lmg", "bow", "flame", "laser", "reload", "ready",
 	"hit", "head", "die", "explode", "coin", "gold", "buy", "deny", "hurt", "dash", "jump",
-	"spit", "roar", "stomp", "night", "win", "lose", "click", "turret", "swing", "rpg", "radio", "clank"]
+	"spit", "roar", "stomp", "night", "win", "lose", "click", "turret", "swing", "saw", "tesla", "breaker", "rpg", "radio", "clank"]
 const MIN_GAP_MS := 35
 
 var streams := {}

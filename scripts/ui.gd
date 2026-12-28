@@ -38,6 +38,8 @@ static func label(parent: Node, r: Rect2, text: String, col := TEXT, font: Font 
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(l)
 	l.position = r.position
+	if wrap:
+		text = keep_words(text)
 	l.size = r.size  # 줄바꿈 폭이 정해진 뒤에 글을 넣어야 높이가 맞는다
 	l.text = text
 	l.size = r.size
@@ -90,15 +92,61 @@ static func clear(n: Node) -> void:
 		c.queue_free()
 
 
-static func volume_row(parent: Node, at: Vector2) -> void:
-	var l := label(parent, Rect2(at.x, at.y, 74, 20), "", TEXT, FONT, 12, HORIZONTAL_ALIGNMENT_CENTER)
-	var show := func(): l.text = "소리 %d%%" % int(round(Save.volume * 100))
-	var step := func(d: float):
-		Save.volume = clampf(snappedf(Save.volume + d, 0.1), 0.0, 1.0)
+## 창 모양이 16:9가 아니면 화면이 조금 넓어진다. 가운데 640x360 바깥까지 덮는 넉넉한 네모
+const FULL := Rect2(-120, -80, 880, 520)
+
+
+## 640x360으로 짠 화면을 창 한가운데에 놓는다
+static func center(layer: CanvasLayer) -> void:
+	layer.offset = (layer.get_viewport().get_visible_rect().size - Vector2(640, 360)) / 2.0
+
+
+## 소리, FPS, 해상도, 전체화면. 메뉴와 일시정지에서 같이 쓴다
+static func settings(parent: Node, at: Vector2) -> void:
+	_setting(parent, at, func(): return "소리 %d%%" % int(round(Save.volume * 100)), func(d: int):
+		Save.volume = clampf(snappedf(Save.volume + d * 0.1, 0.1), 0.0, 1.0)
+		Sfx.apply_volume())
+	_setting(parent, at + Vector2(154, 0), func(): return "FPS %d" % Save.fps, func(d: int):
+		Save.fps = Save.FPS[clampi(Save.FPS.find(Save.fps) + d, 0, Save.FPS.size() - 1)]
+		Save.apply_fps())
+	_setting(parent, at + Vector2(0, 24), Save.screen_text, Save.step_screen)
+	_setting(parent, at + Vector2(154, 24), func(): return "전체화면" if Save.full else "창", func(_d: int): Save.toggle_full())
+
+
+static func _setting(parent: Node, at: Vector2, text: Callable, step: Callable) -> void:
+	var l := label(parent, Rect2(at.x + 22, at.y, 104, 20), text.call(), TEXT, FONT, 12, HORIZONTAL_ALIGNMENT_CENTER)
+	var refresh := func(): l.text = text.call()
+	parent.get_window().size_changed.connect(refresh)  # F11이나 옆 칸에서 바꿔도 따라간다
+	l.tree_exiting.connect(func(): parent.get_window().size_changed.disconnect(refresh))
+	var press := func(d: int):
+		step.call(d)
 		Save.save_game()
-		Sfx.apply_volume()
 		Sfx.play("click")
-		show.call()
-	button(parent, Rect2(at.x - 22, at.y, 20, 20), "-", step.bind(-0.1))
-	button(parent, Rect2(at.x + 76, at.y, 20, 20), "+", step.bind(0.1))
-	show.call()
+		refresh.call()
+	button(parent, Rect2(at.x, at.y, 20, 20), "<", press.bind(-1))
+	button(parent, Rect2(at.x + 128, at.y, 20, 20), ">", press.bind(1))
+
+
+## 조합 도감. 만들어 본 조합만 보이고 나머지는 물음표다. 메뉴와 상점에서 같이 쓴다
+static func codex(parent: Node, back: Callable) -> void:
+	panel(parent, FULL, Color("12111e"), Color("12111e"))
+	label(parent, Rect2(40, 24, 300, 24), "조합 도감  %d / %d" % [Save.codex.size(), Data.SYNERGIES.size()], TEXT, BOLD)
+	var y := 58
+	for id in Data.SYNERGIES:
+		var it: Dictionary = Data.SYNERGIES[id]
+		var known: bool = Save.codex.has(id)
+		panel(parent, Rect2(40, y, 560, 36), PANEL, GOLD if known else LINE)
+		var parts: Array = it.need.map(func(p): return (Data.PERKS[p] if Data.PERKS.has(p) else Data.ACTIVES[p]).name)
+		label(parent, Rect2(52, y, 110, 36), it.name if known else "???", GOLD if known else DIM, BOLD)
+		label(parent, Rect2(166, y, 190, 36), " + ".join(parts) if known else "??? + ???", TEXT if known else DIM)
+		label(parent, Rect2(360, y, 230, 36), it.desc if known else "", DIM, FONT, 12, HORIZONTAL_ALIGNMENT_RIGHT)
+		y += 42
+	button(parent, Rect2(240, 320, 160, 26), "돌아가기", back)
+
+
+## 한글은 아무 글자에서나 줄이 바뀐다. 글자 사이에 안 보이는 이음표를 넣어 띄어쓰기에서만 바뀌게 한다
+static func keep_words(text: String) -> String:
+	var out := PackedStringArray()
+	for word in text.split(" "):
+		out.append("\u2060".join(word.split("")))
+	return " ".join(out)

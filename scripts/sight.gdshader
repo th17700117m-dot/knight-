@@ -9,7 +9,7 @@ uniform vec4 tint : source_color = vec4(0.0, 0.0, 0.01, 0.96);
 uniform float amount = 1.0;
 
 void fragment() {
-	vec2 d = floor(UV * vec2(640.0, 360.0)) - center;
+	vec2 d = floor(UV * vec2(880.0, 520.0)) - center;
 	float l = length(d);
 	float see = 1.0 - smoothstep(radius * 0.6, radius, l);
 	float along = dot(d / max(l, 0.001), dir);

@@ -1,6 +1,8 @@
 extends Node
 ## 판이 끝나도 남는 것: 골드, 영구 스탯, 기록, 소리 크기
 
+const SCREENS := [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3840, 2160)]
+const FPS := [60, 100, 144, 200, 240]
 const RUN_VERSION := 2  ## 한 판의 저장 모양이 바뀌면 올린다
 
 var path := "user://save.json"
@@ -10,7 +12,11 @@ var best_night := 0
 var wins := 0
 var runs := 0
 var volume := 0.7
-var aim_line := true
+var cleared := 0  ## 깬 가장 높은 난이도 (1부터, 0이면 아직)
+var fps := 60
+var full := true  ## 전체화면
+var screen := 2  ## 창일 때의 크기 (SCREENS의 몇 번째)
+var recovered := false  ## 저장이 깨져서 예비 저장을 읽었다
 var level := 0  ## 고른 난이도 (0부터)
 var top_level := 0  ## 열린 난이도
 var codex := []  ## 한 번이라도 만들어 본 조합
@@ -19,6 +25,74 @@ var run := {}  ## 상점에서 멈춘 판. 비어 있으면 이어할 판이 없
 
 func _ready() -> void:
 	load_game()
+	apply_fps()
+	apply_screen()
+
+
+## 수직동기화를 끄고 상한만 건다. 그래야 모니터 주사율보다 높은 값도 먹는다
+func apply_fps() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = fps
+
+
+func _fits(i: int) -> bool:
+	var monitor := DisplayServer.screen_get_size()
+	return SCREENS[i].x < monitor.x and SCREENS[i].y < monitor.y
+
+
+## 전체화면은 늘 모니터 해상도 그대로다. 창은 고른 크기로 가운데에 띄운다
+func apply_screen() -> void:
+	if not full and not _fits(screen):
+		full = true
+	if full:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		return
+	var size: Vector2i = SCREENS[screen]
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	DisplayServer.window_set_size(size)
+	DisplayServer.window_set_position(DisplayServer.screen_get_position() + (DisplayServer.screen_get_size() - size) / 2)
+
+
+func screen_text() -> String:
+	var size: Vector2i = DisplayServer.screen_get_size() if full else SCREENS[screen]
+	return "%d x %d" % [size.x, size.y]
+
+
+## 전체화면에서 크기를 줄이면 창으로 바뀌고, 창을 모니터만큼 키우면 전체화면이 된다
+func step_screen(d: int) -> void:
+	if full:
+		if d > 0 or not _fits(0):
+			return
+		full = false
+		screen = SCREENS.size() - 1
+		while not _fits(screen):
+			screen -= 1
+	elif screen + d >= SCREENS.size() or not _fits(maxi(0, screen + d)):
+		full = true
+	else:
+		screen = maxi(0, screen + d)
+	apply_screen()
+
+
+func toggle_full() -> void:
+	if full:
+		if not _fits(0):
+			return
+		full = false
+		while not _fits(screen):
+			screen -= 1
+	else:
+		full = true
+	apply_screen()
+
+
+func _read(from: String) -> Dictionary:
+	if not FileAccess.file_exists(from):
+		return {}
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(from)) != OK or not json.data is Dictionary:
+		return {}
+	return json.data
 
 
 func load_game() -> void:
@@ -33,21 +107,33 @@ func load_game() -> void:
 	codex = []
 	for id in Data.STAT_ORDER:
 		stats[id] = 0
-	if not FileAccess.file_exists(path):
-		return
-	var d = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if not d is Dictionary:
-		# 깨진 저장 파일은 덮어쓰기 전에 따로 남겨 둔다
-		DirAccess.copy_absolute(path, path + ".broken")
-		return
+	cleared = 0
+	recovered = false
+	var d := _read(path)
+	if d.is_empty():
+		if FileAccess.file_exists(path):  # 깨진 저장 파일은 덮어쓰기 전에 따로 남겨 둔다
+			DirAccess.copy_absolute(path, path + ".broken")
+		# 바꿔치기하다 꺼졌으면 .tmp가 최신이고, 아니면 바로 전 저장(.bak)을 읽는다
+		for spare: String in [path + ".tmp", path + ".bak"]:
+			d = _read(spare)
+			if not d.is_empty():
+				recovered = true
+				break
+		if d.is_empty():
+			return
 	gold = maxi(0, int(d.get("gold", 0)))
 	best_night = int(d.get("best_night", 0))
 	wins = int(d.get("wins", 0))
 	runs = int(d.get("runs", 0))
 	volume = clampf(float(d.get("volume", 0.7)), 0.0, 1.0)
-	aim_line = bool(d.get("aim_line", true))
+	full = bool(d.get("full", true))
+	screen = clampi(int(d.get("screen", 2)), 0, SCREENS.size() - 1)
+	fps = int(d.get("fps", 60))
+	if not FPS.has(fps):
+		fps = 60
 	top_level = clampi(int(d.get("top_level", mini(wins, 1))), 0, Data.MAX_LEVEL - 1)
 	level = clampi(int(d.get("level", 0)), 0, top_level)
+	cleared = clampi(int(d.get("cleared", top_level)), 0, Data.MAX_LEVEL)
 	var c = d.get("codex", [])
 	if c is Array:
 		codex = c.filter(func(id): return Data.SYNERGIES.has(id))
@@ -65,7 +151,7 @@ func load_game() -> void:
 
 
 func save_game() -> void:
-	# 임시 파일에 다 쓴 뒤 바꿔치기해서, 쓰는 도중 꺼져도 기존 저장이 남는다
+	# 임시 파일에 다 쓰고 제대로 써졌는지 읽어 본 뒤에만 바꿔치기한다. 바로 전 저장은 .bak으로 남는다
 	var tmp := path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
@@ -73,10 +159,16 @@ func save_game() -> void:
 		return
 	f.store_string(JSON.stringify({
 		"gold": gold, "stats": stats, "best_night": best_night,
-		"wins": wins, "runs": runs, "volume": volume, "run": run, "codex": codex, "aim_line": aim_line,
+		"wins": wins, "runs": runs, "volume": volume, "run": run, "codex": codex, "fps": fps, "full": full, "screen": screen, "cleared": cleared,
 		"level": level, "top_level": top_level,
 	}, "\t"))
 	f.close()
+	if _read(tmp).is_empty():
+		push_error("저장 실패: 디스크에 다 쓰지 못했다")
+		DirAccess.remove_absolute(tmp)
+		return
+	if not _read(path).is_empty():
+		DirAccess.rename_absolute(path, path + ".bak")
 	DirAccess.rename_absolute(tmp, path)
 
 

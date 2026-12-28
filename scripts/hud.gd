@@ -9,6 +9,7 @@ var hp_lag := 1.0
 var ban_title := ""
 var ban_sub := ""
 var ban_t := 0.0
+var ban_cash := ""
 var radio_text := ""
 var radio_t := 0.0
 var toast_text := ""
@@ -31,15 +32,19 @@ func _ready() -> void:
 	view.size = Vector2(640, 360)
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	view.draw.connect(_paint)
-	sight.size = Vector2(640, 360)
+	sight.position = Ui.FULL.position
+	sight.size = Ui.FULL.size
 	sight.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sight.material = ShaderMaterial.new()
 	sight.material.shader = preload("res://scripts/sight.gdshader")
 	add_child(sight)
+	Ui.center(self)
+	get_window().size_changed.connect(func(): Ui.center(self))
 	add_child(view)
 
 
-func banner(title: String, sub: String) -> void:
+func banner(title: String, sub: String, cash := "") -> void:
+	ban_cash = cash
 	ban_title = title
 	ban_sub = sub
 	ban_t = 2.4
@@ -84,7 +89,7 @@ func _paint() -> void:
 	if g.boss and (g.dark_t > 0.0):
 		_eyes()
 	if g.event == "blood" and g.phase == "fight":
-		view.draw_rect(Rect2(0, 0, 640, 360), Color(0.6, 0.02, 0.04, 0.13))
+		view.draw_rect(Ui.FULL, Color(0.6, 0.02, 0.04, 0.13))
 	var p := g.player
 	var low := p.hp / g.max_hp() < 0.3
 	var red := maxf(hurt * 0.5, (0.18 + 0.1 * sin(Time.get_ticks_msec() * 0.006)) if low else 0.0)
@@ -98,7 +103,7 @@ func _paint() -> void:
 	view.draw_rect(Rect2(12, 12, 130.0 * p.hp / g.max_hp(), 3), Color("f06a70"))
 	_text(Vector2(150, 22), "%d" % ceili(p.hp), Ui.RED if low else Ui.TEXT, Ui.BOLD)
 	_text(Vector2(10, 40), "$%d" % g.dollars, Ui.CASH, Ui.BOLD)
-	_text(Vector2(70, 40), "%dG" % Save.gold, Ui.GOLD, Ui.BOLD)
+	_text(Vector2(20 + Ui.BOLD.get_string_size("$%d" % g.dollars, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, 40), "G%d" % Save.gold, Ui.GOLD, Ui.BOLD)
 
 	# 밤, 남은 좀비
 	_text(Vector2(630, 22), "%d일째 밤 / %d" % [g.night, Data.LAST_NIGHT], Ui.TEXT, Ui.BOLD, 12, true)
@@ -137,8 +142,8 @@ func _paint() -> void:
 			if id == "laser":
 				text = "%d 레이저 %d%%" % [i + 1, roundi(p.heat * 100)]
 		view.draw_string(Ui.SMALL, r.position + Vector2(5, 11), text, HORIZONTAL_ALIGNMENT_LEFT, 78, 10, (Ui.RED if int(p.ammo[id]) == 0 or (id == "laser" and p.overheated) else (Data.TIER_COLORS[g.tiers[id]] as Color).lightened(0.3)) if id != "" else Color("55527a"))
-	var held: String = g.melee().name
-	_slot(Rect2(186, 340, 60, 14), "3 " + held, p.melee_out, Ui.TEXT)
+	var none := g.melee_id == ""
+	_slot(Rect2(186, 340, 62, 14), "3 비었음" if none else "3 " + g.melee().name, p.melee_out, Color("55527a") if none else Ui.TEXT)
 	for i in 2:
 		var r := Rect2(252 + i * 86, 340, 83, 14)
 		var key := "Q" if i == 0 else "E"
@@ -151,21 +156,20 @@ func _paint() -> void:
 		_slot(Rect2(424, 340, 70, 14), "Ctrl 구르기", false, Ui.TEXT if p.dash_cd <= 0.0 else Ui.DIM, 1.0 - p.dash_cd / Data.PLAYER.dash_cd)
 
 	_threats()
-	if g.night == 1 and g.phase == "fight" and g.time_played < 12.0:
-		Ui.outlined(view, Vector2(320, 62), "WASD 이동   Shift 달리기   왼쪽 클릭 공격   1·2·3 무기   R 장전", Ui.TEXT, Ui.FONT, 12)
-		Ui.outlined(view, Vector2(320, 80), "머리는 크게 다치고, 다리를 쏘면 넘어진다. 연사하면 조준이 벌어진다", Ui.GOLD, Ui.FONT, 12)
 	if ban_t > 0.0:
 		var a := clampf(ban_t * 2.0, 0.0, 1.0)
-		view.draw_rect(Rect2(0, 92, 640, 56), Color(0.03, 0.02, 0.06, 0.6 * a))
+		view.draw_rect(Rect2(-120, 92, 880, 56 if ban_cash == "" else 76), Color(0.03, 0.02, 0.06, 0.6 * a))
 		Ui.outlined(view, Vector2(320, 122), ban_title, Color(Ui.TEXT, a), Ui.BOLD, 24)
 		Ui.outlined(view, Vector2(320, 140), ban_sub, Color(Ui.GOLD, a), Ui.FONT, 12)
+		if ban_cash != "":
+			Ui.outlined(view, Vector2(320, 160), ban_cash, Color(Ui.CASH, a), Ui.BOLD, 12)
 	if radio_t > 0.0:
 		Ui.outlined(view, Vector2(320, 168), radio_text.left(int((7.0 - radio_t) * 18.0)), Color(0.62, 0.8, 0.68, minf(1.0, radio_t)), Ui.FONT, 12)
 	if toast_t > 0.0:
 		Ui.outlined(view, Vector2(320, 74), toast_text, Color(Ui.GOLD, minf(1.0, toast_t)), Ui.BOLD, 12)
 	if g.phase == "dying":
 		var t := clampf((2.6 - g.phase_t - 0.4) / 0.8, 0.0, 1.0)
-		view.draw_rect(Rect2(0, 0, 640, 360), Color(0.02, 0.0, 0.01, 0.75 * t))
+		view.draw_rect(Ui.FULL, Color(0.02, 0.0, 0.01, 0.75 * t))
 		Ui.outlined(view, Vector2(320, 192), "YOU DIED", Color(0.72, 0.1, 0.12, t), Ui.BOLD, 48)
 	_crosshair(p)
 
@@ -178,11 +182,11 @@ func _update_sight() -> void:
 	if not sight.visible:
 		return
 	var m: ShaderMaterial = sight.material
-	m.set_shader_parameter("center", g.player.pivot() - g.camera.position + Vector2(320, 180))
+	m.set_shader_parameter("center", g.player.pivot() - g.camera.position + Vector2(320, 180) - Ui.FULL.position)
 	m.set_shader_parameter("dir", Vector2.from_angle(g.player.aim))
 	var boss_dark := g.dark_t > 0.0
 	m.set_shader_parameter("amount", clampf(minf(g.dark_t, 6.0 - g.dark_t) * 3.0, 0.0, 1.0) if boss_dark else 1.0)
-	m.set_shader_parameter("radius", 230.0 if fog else 95.0)
+	m.set_shader_parameter("radius", 270.0 if fog else 130.0)
 	m.set_shader_parameter("cone", 0.9 if night_dark else 0.0)
 	m.set_shader_parameter("flash", 0.0 if fog else clampf(g.player.recoil / 4.0, 0.0, 0.8))
 	m.set_shader_parameter("tint", Color(0.2, 0.22, 0.26, 0.95) if fog else Color(0.0, 0.0, 0.01, 0.96))
@@ -190,7 +194,7 @@ func _update_sight() -> void:
 
 ## 어둠 속에선 놈의 눈만 빛난다
 func _eyes() -> void:
-	var e := Vector2(g.boss.x, g.boss.y + g.boss.d - g.boss.h + 4) - g.camera.position + Vector2(320, 180)
+	var e := g.boss.part_rect("head").get_center() - g.camera.position + Vector2(320, 180)
 	for i in 2:
 		view.draw_rect(Rect2(roundf(e.x) - 6 + i * 8, roundf(e.y), 4, 3), Color("ff4040"))
 
@@ -225,22 +229,22 @@ func _crosshair(p: Player) -> void:
 	if g.phase == "over" or g.phase == "dying":
 		return
 	var m := (g.input.aim - g.camera.position + Vector2(320, 180)) as Vector2
-	m = m.round()
 	var c: Color = {"head": Ui.GOLD, "legs": Color("73ccff"), "body": Color.WHITE}.get(g.hover_part, Color(1, 1, 1, 0.75))
 	if p.running:
 		c = Color(1, 1, 1, 0.25)
-	# 조준경: 반동만큼 벌어진다. 원의 크기가 실제로 탄이 퍼지는 폭이다
-	var r := 6.0
+	# 조준경: 반동만큼 벌어지지만, 화면을 가리지 않게 실제 퍼지는 폭보다 작게 그린다
+	var r := 4.0
 	if not p.melee_out:
-		r = clampf(tan(deg_to_rad(p.spread_now())) * p.pivot().distance_to(g.input.aim), 6.0, 46.0)
-	view.draw_arc(m + Vector2(0.5, 0.5), r, 0, TAU, 32, Color(0, 0, 0, 0.5), 3.0)
-	view.draw_arc(m + Vector2(0.5, 0.5), r, 0, TAU, 32, c, 1.0)
+		var wide := tan(deg_to_rad(p.spread_now())) * p.pivot().distance_to(g.input.aim)
+		r = clampf(3.0 + wide * 0.22, 4.0, 11.0)
+	var mid := m + Vector2(0.5, 0.5)
+	view.draw_arc(mid, r, 0, TAU, 32, Color(0, 0, 0, 0.45), 2.4, true)
+	view.draw_arc(mid, r, 0, TAU, 32, c, 1.0, true)
 	for o: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
-		var at := (m + o * (r - 2.0)).round()
-		var far := (m + o * (r + 3.0)).round()
-		view.draw_rect(Rect2(at.min(far), (far - at).abs() + Vector2.ONE), c)
-	view.draw_rect(Rect2(m.x, m.y, 1, 1), Ui.RED)
+		view.draw_line(mid + o * (r - 1.0), mid + o * (r + 2.5), c, 1.0)
+	if p.melee_out or p.running:
+		view.draw_rect(Rect2(m, Vector2.ONE), c)
 	if p.weapon == "laser" and p.heat > 0.0 and not p.melee_out:
-		view.draw_arc(m + Vector2(0.5, 0.5), r + 6.0, -PI / 2, -PI / 2 + TAU * p.heat, 24, Ui.RED if p.overheated else Color("50d8ff"), 2.0)
+		view.draw_arc(mid, r + 4.0, -PI / 2, -PI / 2 + TAU * p.heat, 32, Ui.RED if p.overheated else Color("50d8ff"), 1.6, true)
 	if p.reload_t > 0.0:
-		view.draw_arc(m + Vector2(0.5, 0.5), r + 6.0, -PI / 2, -PI / 2 + TAU * (1.0 - p.reload_t / p.reload_total), 24, Ui.GOLD, 2.0)
+		view.draw_arc(mid, r + 4.0, -PI / 2, -PI / 2 + TAU * (1.0 - p.reload_t / p.reload_total), 32, Ui.GOLD, 1.6, true)

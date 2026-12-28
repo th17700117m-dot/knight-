@@ -27,6 +27,7 @@ var recoil := 0.0
 var melee_out := false  ## 3번: 근접 무기를 들고 있다
 var rush_t := 0.0
 var running := false
+var moving := false
 var bloom := 0.0  ## 연사로 벌어진 각도(도)
 var rest := 0.0
 var melee_cd := 0.0
@@ -37,15 +38,15 @@ var overheated := false
 
 
 func pivot() -> Vector2:
-	return Vector2(x, y + d - 15.0)
+	return Vector2(x, y + d - 43.0)
 
 
 func muzzle() -> Vector2:
-	return pivot() + Vector2.from_angle(aim) * (float(Data.WEAPONS[weapon].len) + 5.0)
+	return pivot() + Vector2.from_angle(aim) * float(Data.WEAPONS[weapon].len)
 
 
 func rect() -> Rect2:
-	return Rect2(x - 5.0, y + d - 26.0, 10.0, 26.0)
+	return Rect2(x - 6.0, y + d - 58.0, 12.0, 58.0)
 
 
 ## 지금 쏘면 위아래로 이만큼(도) 흩어진다
@@ -57,12 +58,27 @@ func on_ground() -> bool:
 	return y >= Data.GROUND
 
 
+## 그림 칸: 0~7 걷기, 8~15 달리기, 16 서기, 17 점프, 18~21 구르기
+func frame() -> int:
+	if dash_t > 0.0:
+		return 18 + clampi(int((1.0 - dash_t / Data.PLAYER.dash_time) * 4.0), 0, 3)
+	if not on_ground():
+		return 17
+	if not moving:
+		return 16
+	var k := posmod(int(anim / TAU * 8.0), 8)
+	if vx * face < 0.0:  # 뒷걸음질
+		k = 7 - k
+	return k + (8 if running and vx * face >= 0.0 else 0)
+
+
 func tick(dt: float, g: Game) -> void:
 	flash = maxf(0.0, flash - dt)
 	iframe = maxf(0.0, iframe - dt)
 	dash_cd = maxf(0.0, dash_cd - dt)
-	fire_cd = maxf(0.0, fire_cd - dt)
-	melee_cd = maxf(0.0, melee_cd - dt)
+	# 0 아래로 남은 몫을 다음 발에서 갚는다. 그래야 FPS가 달라도 연사 속도가 같다
+	fire_cd = maxf(-dt, fire_cd - dt)
+	melee_cd = maxf(-dt, melee_cd - dt)
 	swing = maxf(0.0, swing - dt)
 	rush_t = maxf(0.0, rush_t - dt)
 	recoil = move_toward(recoil, 0.0, 45.0 * dt)
@@ -83,6 +99,8 @@ func tick(dt: float, g: Game) -> void:
 		reload_t = 0.0
 	if w.has("slow") and inp.fire and not running and not melee_out and reload_t <= 0.0:
 		speed *= w.slow
+	if melee_out and inp.fire and not running:
+		speed *= float(g.melee().get("slow", 1.0))
 	vx = move_toward(vx, dir * speed, 900.0 * dt)
 	if dash_t <= 0.0:
 		d = clampf(d + inp.move_y * speed * Data.DEPTH_SPEED * dt, 0.0, Data.DEPTH)
@@ -105,13 +123,14 @@ func tick(dt: float, g: Game) -> void:
 		g.fx.ghost(self)
 	x = clampf(x + (vx + push) * dt, Data.WALL_X + 6.0, Data.WORLD_W - 40.0)
 	if not on_ground() or vy < 0.0:
+		y += vy * dt + 0.5 * Data.PLAYER.gravity * dt * dt
 		vy += Data.PLAYER.gravity * dt
-		y += vy * dt
 		if y >= Data.GROUND:
 			y = Data.GROUND
 			vy = 0.0
 			g.fx.dust(Vector2(x, y + d), 3)
-	anim += maxf(absf(vx), absf(inp.move_y) * speed * 0.7) * dt * 0.13
+	moving = absf(vx) > 8.0 or inp.move_y != 0.0
+	anim += maxf(absf(vx), absf(inp.move_y) * speed * 0.7) * dt * TAU / (80.0 if running else 52.0)
 
 	_cool(dt, g)
 	if not melee_out and not running:
@@ -119,9 +138,9 @@ func tick(dt: float, g: Game) -> void:
 			_laser(g, w)
 		else:
 			_gun(dt, g, w)
-	if (inp.melee or (melee_out and inp.fire)) and not running and melee_cd <= 0.0:
-		melee_cd = g.melee().cd
-		swing = 0.16
+	if melee_out and inp.fire and not running and melee_cd <= 0.0:
+		melee_cd = minf(0.0, melee_cd) + float(g.melee().cd)
+		swing = Data.SWING
 		g.melee_hit()
 
 
@@ -135,7 +154,9 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 		if reload_t <= 0.0:
 			if w.has("shell") and int(ammo[weapon]) + 1 < g.mag_size(weapon):
 				ammo[weapon] = int(ammo[weapon]) + 1
+				var late := reload_t
 				start_reload(g)
+				reload_t += late
 			else:
 				ammo[weapon] = g.mag_size(weapon)
 				Sfx.play("ready")
@@ -147,7 +168,7 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 		return
 	if fire_cd > 0.0:
 		return
-	fire_cd = 1.0 / (float(w.rate) * g.rate_mult())
+	fire_cd = minf(0.0, fire_cd) + 1.0 / (float(w.rate) * g.rate_mult())
 	ammo[weapon] = int(ammo[weapon]) - 1
 	var last: bool = ammo[weapon] == 0 and g.perk("last") > 0.0
 	var dmg: float = w.dmg * g.damage_mult() * g.weapon_mult(weapon)
@@ -157,6 +178,9 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 	var opt := {"last": true} if last else {}
 	if w.has("blast") and g.hover == null and g.input.aim.y > Data.GROUND:
 		opt.stop = m.distance_to(g.input.aim)  # 바닥을 찍으면 그 자리에서 터진다
+	# 총구보다 가까이 붙은 놈도 맞게, 그럴 땐 어깨에서부터 날아간다
+	if g.zombies.any(func(z): return not z.hit(pivot(), m, 1.5).is_empty()):
+		m = pivot()
 	for i in int(w.pellets):
 		var a := aim + deg_to_rad(randf_range(-1.0, 1.0) * spread_now())
 		g.add_bullet(m, a, w, dmg, opt)
@@ -167,9 +191,9 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 	g.shake(w.shake)
 	g.cam_kick -= Vector2.from_angle(aim) * float(w.recoil) * 0.5
 	if not w.has("arrow"):
-		g.fx.muzzle(m, aim, w.recoil)
+		g.fx.muzzle(muzzle(), aim, w.recoil)
 	if Fx.CASINGS.has(weapon):
-		g.fx.casing(pivot() + Vector2.from_angle(aim) * 4.0, face, weapon, Data.GROUND + d)
+		g.fx.casing(pivot() + Vector2.from_angle(aim) * 13.0, face, weapon, Data.GROUND + d)
 	Sfx.play(weapon)
 
 
@@ -177,12 +201,12 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 func _laser(g: Game, w: Dictionary) -> void:
 	if not g.input.fire or overheated or fire_cd > 0.0:
 		return
-	fire_cd = 1.0 / (float(w.rate) * g.rate_mult())
+	fire_cd = minf(0.0, fire_cd) + 1.0 / (float(w.rate) * g.rate_mult())
 	heat += float(w.heat) / (1.0 + g.bonus("mag"))
 	rest = 0.0
 	recoil = w.recoil
 	g.shake(w.shake)
-	g.fire_laser(muzzle(), aim, w, w.dmg * g.damage_mult() * g.weapon_mult(weapon))
+	g.fire_laser(pivot(), aim, w, w.dmg * g.damage_mult() * g.weapon_mult(weapon))
 	Sfx.play("laser", 0.7)
 	if heat >= 1.0:
 		heat = 1.0
@@ -230,8 +254,8 @@ func equip(id: String, g: Game) -> void:
 	Sfx.play("click")
 
 
-func draw_melee() -> void:
-	if melee_out:
+func draw_melee(g: Game) -> void:
+	if melee_out or g.melee_id == "":
 		return
 	melee_out = true
 	reload_t = 0.0
