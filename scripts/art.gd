@@ -30,9 +30,13 @@ const SHEETS := {
 	"fight_cop": {"tex": preload("res://art/fight_cop.png"), "size": Vector2(72, 72), "foot": Vector2(36, 69)},
 	"survivor": {"tex": preload("res://art/survivor.png"), "size": Vector2(72, 72), "foot": Vector2(36, 69)},
 	"items": {"tex": preload("res://art/items.png"), "size": Vector2(80, 80), "foot": Vector2(40, 40)},
+	"brute": {"tex": preload("res://art/brute.png"), "size": Vector2(190, 170), "foot": Vector2(90, 166)},
+	"fused": {"tex": preload("res://art/fused.png"), "size": Vector2(200, 150), "foot": Vector2(90, 146)},
+	"icons": {"tex": preload("res://art/icons.png"), "size": ICON, "foot": Vector2.ZERO},
 	"drops": {"tex": preload("res://art/drops.png"), "size": Vector2(40, 40), "foot": Vector2(20, 20)},
 	"limbs": {"tex": preload("res://art/limbs.png"), "size": Vector2(32, 32), "foot": Vector2(16, 16)},
 	"held": {"tex": preload("res://art/held.png"), "size": Vector2(60, 60), "foot": Vector2(30, 30)},
+	"pieces": {"tex": preload("res://art/pieces.png"), "size": Vector2(72, 84), "foot": Vector2(34, 58)},
 	"props": {"tex": preload("res://art/props.png"), "size": Vector2(40, 48), "foot": Vector2(20, 44)},
 }
 

@@ -20,14 +20,10 @@ func _box(x: float, y: float, w: float, h: float, c: Color) -> void:
 
 
 func _draw() -> void:
-	_wire()
+	for w in g.wires:
+		Art.draw(self, "pieces", 0, 3 + _odd(w), Vector2(w.x, Data.GROUND + w.d))
 	for m in g.mines:
 		Art.draw(self, "props", 0, 2, Vector2(m.x, Data.GROUND + m.d))
-	if g.bar_hp > 0.0:
-		var k := g.bar_hp / g.bar_max
-		_barricade(0 if k > 0.66 else 1 if k > 0.33 else 2, g.bar_x, Color(Art.WHITE, Art.WHITE, Art.WHITE) if g.bar_flash > 0.0 else Color.WHITE)
-		_box(g.bar_x - 16, Data.GROUND - 48, 32, 4, Color("1b1a2b"))
-		_box(g.bar_x - 15, Data.GROUND - 47, 30.0 * k, 2, Color("e0a050"))
 	for c in g.pickups:
 		var y: float = c.p.y + c.d
 		var a := _cash_alpha(c)
@@ -54,17 +50,20 @@ func _draw() -> void:
 	for s in g.sentries:
 		_sentry(s)
 	# 안쪽에 있는 것부터 그려야 앞뒤가 맞는다
-	var order := g.zombies.duplicate()
+	var order: Array = g.zombies + g.bars
 	order.sort_custom(func(a, b): return a.d < b.d)
 	var show_player := g.phase != "over"
 	var show_pet := g.pet != null and show_player
-	for z: Zombie in order:
+	for z in order:
 		if show_pet and not g.pet.flies() and g.pet.d < z.d:
 			_pet(g.pet)
 			show_pet = false
 		if show_player and g.player.d < z.d:
 			_draw_player()
 			show_player = false
+		if z is Dictionary:
+			_barricade(z)
+			continue
 		_shadow(z.x, z.w * 1.3, z.y, z.d)
 		_zombie(z)
 	if show_player:
@@ -178,25 +177,36 @@ func _place_area() -> void:
 	var ok := busy or g.can_place(g.placing, at)
 	var c := AIM if ok else Color("ff5a48")
 	var ghost := Color(c.lerp(Color.WHITE, 0.4), 0.6)
+	var foot := Game.spot_rect(g.placing, at)
+	foot.position.y += Data.GROUND
+	if not busy:
+		_grid(foot.get_center())
+	draw_rect(foot, Color(c, 0.2))
+	draw_rect(foot, Color(c, 0.9), false, 1.2)
+	at.y += Data.GROUND
 	match g.placing:
-		"mine":
-			draw_set_transform(Vector2(at.x, Data.GROUND + at.y), 0.0, Vector2(1.0, 0.55))
-			draw_circle(Vector2.ZERO, 14.0, Color(c, 0.18))
-			draw_arc(Vector2.ZERO, 14.0, 0.0, TAU, 40, Color(c, 0.9), 1.4, true)
-			draw_set_transform(Vector2.ZERO)
-			Art.draw(self, "props", 0, 2, Vector2(at.x, Data.GROUND + at.y), 1, 0.0, ghost)
-		"wire":
-			draw_texture_rect_region(WIRE, Rect2(roundf(at.x) - 52.0, Data.GROUND - 46.0, 104, 160), Rect2(g.wires.size() % 2 * 104, 0, 104, 160), ghost)
-			draw_rect(Rect2(at.x - Data.WIRE_HALF, Data.GROUND, Data.WIRE_HALF * 2.0, Data.DEPTH), Color(c, 0.14))
-			draw_rect(Rect2(at.x - Data.WIRE_HALF, Data.GROUND, Data.WIRE_HALF * 2.0, Data.DEPTH), Color(c, 0.8), false, 1.2)
-		"barricade":
-			_barricade(0, at.x, ghost)
-			draw_rect(Rect2(at.x - 14.0, Data.GROUND, 28.0, Data.DEPTH), Color(c, 0.14))
-			draw_rect(Rect2(at.x - 14.0, Data.GROUND, 28.0, Data.DEPTH), Color(c, 0.8), false, 1.2)
+		"mine": Art.draw(self, "props", 0, 2, at, 1, 0.0, ghost)
+		"wire": Art.draw(self, "pieces", 0, 3, at, 1, 0.0, ghost)
+		"barricade": Art.draw(self, "pieces", 0, 0, at, 1, 0.0, ghost)
 	if busy:  # 설치하는 중
 		var top := g.player.pivot() - Vector2(0, 38)
 		_box(top.x - 16, top.y, 32, 5, Color("14101c"))
 		_box(top.x - 15, top.y + 1, 30.0 * (1.0 - g.place_t / Data.PLACE_TIME), 3, AIM)
+
+
+## 놓을 자리 둘레에만 옅게 보이는 바닥 칸
+func _grid(at: Vector2) -> void:
+	var cell := Data.CELL
+	var from := roundi((at.x - Data.WALL_X) / cell.x) - 4
+	for i in 9:
+		var x := Data.WALL_X + (from + i) * cell.x
+		if x < Data.WALL_X:
+			continue
+		var fade := 1.0 - absf(x - at.x) / (cell.x * 5.0)
+		draw_line(Vector2(x, Data.GROUND), Vector2(x, Data.GROUND + Data.DEPTH), Color(1, 1, 1, 0.16 * fade), 0.6)
+		for r in Data.CELL_ROWS + 1 if i < 8 else 0:
+			var y := Data.GROUND + r * cell.y
+			draw_line(Vector2(x, y), Vector2(x + cell.x, y), Color(1, 1, 1, 0.16 * fade), 0.6)
 
 
 ## 던질 스킬이 실제로 닿는 바닥. 여러 개가 겹치면 하나로 합친 테두리를 그린다
@@ -499,17 +509,19 @@ func _guard(mid: Vector2) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-const WIRE := preload("res://art/wire.png")
-const BARRICADE := preload("res://art/barricade.png")
+## 바리케이드 한 조각. 다친 뒤에만 남은 체력을 보인다
+func _barricade(b: Dictionary) -> void:
+	var k: float = b.hp / g.bar_max
+	var at := Vector2(b.x, Data.GROUND + b.d)
+	Art.draw(self, "pieces", 0, 0 if k > 0.66 else 1 if k > 0.33 else 2, at, 1, 0.0, Color.WHITE, b.flash > 0.0)
+	if k < 1.0:
+		_box(at.x - 11, at.y - 50, 22, 3, Color("1b1a2b"))
+		_box(at.x - 10.5, at.y - 49.5, 21.0 * k, 2, Color("e0a050"))
 
 
-func _barricade(step: int, x: float, tint: Color) -> void:
-	draw_texture_rect_region(BARRICADE, Rect2(x - 48.0, Data.GROUND - 46.0, 96, 160), Rect2(step * 96, 0, 96, 160), tint)
-
-
-func _wire() -> void:
-	for i in g.wires.size():
-		draw_texture_rect_region(WIRE, Rect2(g.wires[i] - 52.0, Data.GROUND - 46.0, 104, 160), Rect2(i % 2 * 104, 0, 104, 160))
+## 이웃한 조각끼리 다른 그림이 되게 한다
+func _odd(o: Dictionary) -> int:
+	return posmod(roundi(o.x / Data.CELL.x / 2.0) + roundi(o.d / Data.CELL.y / 2.0), 2)
 
 
 ## 기절한 적의 머리 위를 도는 별

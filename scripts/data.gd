@@ -151,8 +151,8 @@ const GEAR := {
 	"medkit": {"name": "구급상자", "desc": "체력이 30% 아래가 되면 35% 회복한다", "price": 40, "daily": true},
 	"vest": {"name": "방탄조끼", "desc": "받는 피해가 25% 줄어든다", "price": 350, "gold": 10},
 	"mag": {"name": "전술 탄창", "desc": "헤드샷을 맞히면 30% 확률로 탄약이 충전된다", "price": 450, "gold": 14},
-	"barricade": {"name": "바리케이드", "desc": "길을 막고 적의 공격을 먼저 받는다", "price": 70, "daily": true},
-	"wire": {"name": "철조망", "desc": "밟은 적에게 피해를 주고 느려지게 한다", "price": 50, "daily": true},
+	"barricade": {"name": "바리케이드", "desc": "3개를 설치한다. 길을 막고 적의 공격을 먼저 받는다", "price": 70, "daily": true},
+	"wire": {"name": "철조망", "desc": "3개를 설치한다. 밟은 적에게 피해를 주고 느려지게 한다", "price": 50, "daily": true},
 	"turret": {"name": "전투 드론", "desc": "머리 위를 따라다니며 적을 자동으로 공격한다", "price": 850, "gold": 22},
 }
 ## 근접은 3번으로 무기를 들어야만 쓸 수 있다. 바꿔 들면 하던 장전은 취소된다.
@@ -207,11 +207,15 @@ const FAR := {"strike": 420.0, "sentry": 150.0}  ## 조준할 수 있는 거리.
 const THROW_FAR := 280.0
 const GRENADE_DMG := 110.0
 const GRENADE_RADIUS := 78.0
-const WIRE_DPS := 14.0
+const WIRE_DPS := 20.0
 const WIRE_SLOW := 0.45
-const WIRES := 2  ## 한 번 사면 깔 수 있는 수
-const WIRE_HALF := 34.0
-const WIRE_X := [430.0, 640.0]  ## 봇이 까는 자리
+## 설치물은 바닥의 네모 칸에 맞춰 놓는다. 가로는 칸 수대로, 깊이는 여섯 줄
+const CELL := Vector2(24.0, DEPTH / 6.0)
+const CELL_ROWS := 6
+const CELLS := {"mine": Vector2i(1, 1), "barricade": Vector2i(1, 2), "wire": Vector2i(2, 2)}  ## 차지하는 칸
+const PIECES := 3  ## 한 번 사면 받는 조각 수
+const WALL_PATIENCE := 4.0  ## 바리케이드를 못 돌아가면 이만큼 뒤에 부수기 시작한다
+const WIRE_X := 460.0  ## 봇이 까는 자리
 const PET_ORDER := ["crow", "boar", "owl", "survivor"]
 const PETS := {
 	"crow": {"name": "까마귀", "desc": "달러 획득 범위가 증가하고, 달러를 2% 더 얻는다", "price": 300, "gold": 10},
@@ -241,7 +245,7 @@ const ALLY_RANGE := 380.0
 const ALLY_SPEED := 0.6  ## 다리를 절어서 주인공보다 느리다
 const ALLY_SPREAD := 0.4  ## 대신 총이 덜 퍼지고 멀어도 약해지지 않는다
 const BAR_X := 540.0  ## 봇이 놓는 자리
-const PLACE_FAR := 110.0  ## 설치물을 놓을 수 있는 거리
+const PLACE_FAR := 130.0  ## 설치물을 놓을 수 있는 거리
 const PLACE_TIME := 1.0  ## 싸우는 중에 설치하느라 멈춰 서는 시간
 const PLACE_ORDER := ["mine", "wire", "barricade"]
 const BAR_HP := 400.0

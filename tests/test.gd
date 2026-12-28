@@ -34,30 +34,15 @@ func _quiet(g: Game) -> void:
 
 
 func _ready() -> void:
-	Save.path = "user://test_save.json"
-	Save.settings_path = "user://test_settings.cfg"
+	Save.path = "user://test_save_%d.json" % OS.get_process_id()
+	Save.settings_path = "user://test_settings_%d.cfg" % OS.get_process_id()
 	DirAccess.remove_absolute(Save.path)
 	Save.load_game()
-	_save_rules()
-	_shop_rules()
-	_combat_rules()
-	_v2_rules()
-	_v3_rules()
-	_review_rules()
-	_daily_rules()
-	_cash_rules()
-	_spear_rules()
-	_rank_rules()
-	_order_rules()
-	_skill_rules()
-	_foe_rules()
-	_stat_rules()
-	_sixty_rules()
-	_melee_evo_rules()
-	_evo_rules()
-	_guard_rules()
-	_wave_rules()
-	_full_runs()
+	# ONLY=_evo_rules,_wave_rules 처럼 고르면 그것만 돌린다. 여러 개를 나눠 한꺼번에 돌릴 때 쓴다
+	var only := OS.get_environment("ONLY")
+	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_full_runs"]:
+		if only == "" or only.split(",").has(rule):
+			call(rule)
 	for spare in ["", ".bak", ".tmp", ".broken"]:
 		DirAccess.remove_absolute(Save.path + spare)
 	print("검사 %d개, 실패 %d개" % [checks, fails])
@@ -197,6 +182,8 @@ func _combat_rules() -> void:
 	m.input.fire = true
 	m.tick(1.0 / 60.0)
 	m.input.fire = false
+	for i in 15:
+		m.tick(1.0 / 60.0)
 	check(near.hp < near.max_hp and near.state == "walk" and near.knock > 0.0, "3번으로 근접을 들고 치면 밀쳐 내고 공격을 끊는다")
 	near.hp = near.max_hp
 	near.d = m.player.d + 40.0
@@ -575,8 +562,10 @@ func _v3_rules() -> void:
 	k.night = 0
 	k.start_night()
 	_quiet(k)
-	check(k.kit == {"mine": 3, "barricade": 1} and k.bar_hp == 0.0, "산 설치물은 손에 들고 시작한다")
-	check(k.place("barricade", Vector2(Data.BAR_X, 40.0)) and k.bar_hp == Data.BAR_HP and not k.place("barricade", Vector2(300.0, 40.0)), "바리케이드는 하나만 놓는다")
+	check(k.kit == {"mine": 3, "barricade": 3} and k.bars.is_empty(), "산 설치물은 손에 들고 시작한다")
+	for n in 3:
+		check(k.place("barricade", Vector2(Data.BAR_X, (n * 2 + 1) * Data.CELL.y)), "바리케이드 %d번째 조각을 놓는다" % (n + 1))
+	check(not k.place("barricade", Vector2(300.0, 40.0)) and is_equal_approx(k.bar_max * 3.0, Data.BAR_HP), "바리케이드는 세 조각이고 체력을 나눠 가진다")
 	k.mines.clear()
 	k.player.x = 200.0
 	k.player.iframe = 0.0
@@ -585,24 +574,40 @@ func _v3_rules() -> void:
 	var worst := 9999.0
 	for i in 60 * 5:
 		k.tick(1.0 / 60.0)
-		if k.bar_hp > 0.0:
+		if k.bars.size() == 3:
 			for z in k.zombies:
 				worst = minf(worst, z.x)
-	check(worst > Data.BAR_X and k.bar_hp < k.bar_max, "바리케이드가 막고 대신 맞는다 (%.0f, 체력 %.0f)" % [worst, k.bar_hp])
+	check(worst > Data.BAR_X - 12.0 and k.bars.any(func(b): return b.hp < k.bar_max), "길을 다 막으면 부수려고 한다 (%.0f)" % worst)
 	for i in 60 * 60:
-		if k.bar_hp > 0.0:
+		if k.bars.size() == 3:
 			k.tick(1.0 / 60.0)
-	check(k.bar_hp <= 0.0, "바리케이드는 언젠가 부서진다")
+	check(k.bars.size() < 3, "바리케이드는 언젠가 부서진다")
 	k.player.hp = 9999.0
-	for i in 60 * 5:
+	for i in 60 * 9:
 		k.tick(1.0 / 60.0)
-	check(k.zombies.filter(func(z): return z.type != "spitter").all(func(z): return z.x < Data.BAR_X), "부서지면 다시 온다")
+	check(k.zombies.filter(func(z): return z.type != "spitter").all(func(z): return z.x < Data.BAR_X), "빈 곳으로 돌아서 온다 (%s)" % [k.zombies.map(func(z): return [z.type, roundi(z.x), roundi(z.d), z.state])])
+	# 두 조각만 놓으면 남은 틈으로 온다
 	k.zombies.clear()
-	k.bar_hp = 400.0
+	k.bars.clear()
+	k.kit.barricade = 2
+	k.place("barricade", Vector2(Data.BAR_X, Data.CELL.y))
+	k.place("barricade", Vector2(Data.BAR_X, 3.0 * Data.CELL.y))
+	for n in 6:
+		k.add_zombie("walker", 600.0 + n * 14.0).d = 8.0 + n * 15.0
+	for i in 60 * 14:
+		k.player.hp = 9999.0
+		k.tick(1.0 / 60.0)
+	check(k.zombies.all(func(z): return z.x < Data.BAR_X), "틈으로 몰려서 모두 지나온다 (%s)" % [k.zombies.map(func(z): return roundi(z.x))])
+	k.zombies.clear()
+	k.bars.clear()
+	k.kit.barricade = 3
+	for n in 3:
+		k.place("barricade", Vector2(Data.BAR_X, (n * 2 + 1) * Data.CELL.y))
 	var boss := k.add_zombie("boss", 600.0)
 	for i in 60 * 8:
 		k.tick(1.0 / 60.0)
-	check(k.bar_hp <= 0.0, "보스는 바리케이드를 부수고 온다 (%.0f)" % boss.x)
+	check(k.bars.size() < 3, "보스는 바리케이드를 부수고 온다 (%.0f)" % boss.x)
+	k.bars.clear()
 	k.zombies.clear()
 	k.waves.clear()
 	k.cars.clear()
@@ -781,8 +786,10 @@ func _pets() -> void:
 	var near := g.add_zombie("walker", g.pet.x + 30.0)
 	near.d = g.pet.d
 	near.entered = true
-	g.pet._survivor(1.0 / 60.0, g)
-	check(near.hp < near.max_hp and g.pet.swing > 0.0, "붙으면 근접으로 친다")
+	for i in 45:
+		near.x = g.pet.x + 30.0
+		g.pet._survivor(1.0 / 60.0, g)
+	check(near.hp < near.max_hp and g.pet.close, "붙으면 근접으로 친다")
 	g.pet.iframe = 0.0
 	g.pet.hurt(9999.0, 900.0, g)
 	check(not g.pet.up() and g.pet.state == "down" and g.pet.frame() >= int(Hitbox.SETS.survivor.kneel), "체력이 다하면 무릎 꿇는다")
@@ -840,7 +847,7 @@ func _daily_rules() -> void:
 	var b := new_game(true)
 	check(b.phase == "shop" and b.bought.size() == 4 and not b.buy_daily("mine"), "이어하기로 같은 아침에 두 번 못 산다")
 	b.leave_shop()
-	check(b.kit == {"mine": 3, "wire": 2, "barricade": 1} and b.gear.has("wire"), "산 밤에 설치할 수 있다")
+	check(b.kit == {"mine": 3, "wire": 3, "barricade": 3} and b.gear.has("wire"), "산 밤에 설치할 수 있다")
 	b.hurt_player(1.0, 900.0)
 	b.save_day()
 	Save.load_game()
@@ -1959,14 +1966,15 @@ func _melee_evo_rules() -> void:
 	g.input.fire = true
 	run.call(g, 70)
 	g.input.fire = false
-	run.call(g, 2)
-	check(not g.blade.is_empty(), "모았다 놓으면 카람빗이 날아간다")
 	var cuts := 0
-	for i in 120:
+	var flew := false
+	for i in 132:
 		var last := z.hp
+		flew = flew or not g.blade.is_empty()
 		z.x = 620.0
 		g.tick(1.0 / 60.0)
 		cuts += int(z.hp < last)
+	check(flew, "모았다 놓으면 카람빗이 날아간다")
 	check(cuts == 2 and g.blade.is_empty(), "갈 때와 올 때 한 번씩 베고 손으로 돌아온다 (%d번)" % cuts)
 	g.free()
 	# 철조망 배트: 직접 맞은 적만 날아간다
@@ -2249,14 +2257,14 @@ func _wave_rules() -> void:
 		g.tick(1.0 / 60.0)
 	check(g.resting() and is_equal_approx(g.pickups[0].age, old), "쉬는 동안 돈이 안 사라진다")
 	# 쉬는 동안엔 바로, 싸울 땐 1초 멈춰서 놓는다
-	g.kit = {"mine": 3, "wire": 2, "barricade": 1}
+	g.kit = {"mine": 3, "wire": 3, "barricade": 3}
 	var p := g.player
 	p.x = 400.0
 	g.wait_release = false
 	g.pick_place("mine")
 	check(g.placing == "mine", "4번으로 지뢰를 고른다")
 	g.input.aim = Vector2(900.0, Data.GROUND + 30.0)
-	check(g.place_spot() == Vector2(400.0 + Data.PLACE_FAR, 30.0), "멀리 겨눠도 가까운 자리까지만")
+	check(g.place_spot() == Game.snap("mine", Vector2(400.0 + Data.PLACE_FAR, 30.0)), "멀리 겨눠도 가까운 자리까지만")
 	g.input.fire = false
 	g.tick(1.0 / 60.0)
 	g.input.fire = true
@@ -2285,7 +2293,7 @@ func _wave_rules() -> void:
 	check(took > 55 and took < 66 and absf(p.x - at) < 6.0, "싸울 땐 1초 멈춰서 놓는다 (%d, %.1f)" % [took, p.x - at])
 	g.input.move = 0.0
 	g.input.fire = false
-	check(not g.can_place("barricade", Vector2(g.wires[0] + 10.0, 40.0)) and g.can_place("barricade", Vector2(g.wires[0] - 90.0, 40.0)), "철조망과 겹치지 않는다")
+	check(not g.can_place("barricade", Vector2(g.wires[0].x + 10.0, g.wires[0].d)) and g.can_place("barricade", Vector2(g.wires[0].x - 160.0, 40.0)), "철조망과 겹치지 않는다 (%s, %.0f %.0f)" % [g.wires, p.x, p.d])
 	g.input.cancel = true
 	g.tick(1.0 / 60.0)
 	check(g.placing == "", "오른쪽 단추로 그만둔다")

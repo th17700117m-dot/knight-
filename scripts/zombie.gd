@@ -51,6 +51,7 @@ const LEAP_SHOW := 130.0  ## 개가 뛰어오를 때의 세로 속도. 오름과
 var hurt_t := 0.0  ## 움찔하는 중
 var hurt_head := false
 var flinched := 9.0
+var stuck_t := 0.0  ## 바리케이드에 막혀 있던 시간
 var still_t := 0.0  ## 제자리에 선 시간
 var idle_t := randf() * 3.0
 var way := 1  ## 덮치는 방향. 덮치는 동안엔 못 바꾼다
@@ -251,6 +252,11 @@ func _fit() -> void:
 
 func is_boss() -> bool:
 	return type == "boss" or type == "final"
+
+
+## 거인과 혼합 좀비. 한 번에 한 마리씩만 나오고 길을 비켜 가지 않는다
+func big() -> bool:
+	return type == "brute" or type == "fused"
 
 
 func enraged() -> bool:
@@ -529,12 +535,13 @@ func tick(dt: float, g: Game) -> void:
 	if guarding():
 		slow *= Data.GUARD_SLOW
 	if y >= Data.GROUND - 2.0:
-		for wx: float in g.wires:
-			if absf(x - wx) < Data.WIRE_HALF:
+		for c in g.wires:
+			if absf(x - c.x) < Data.CELL.x and absf(d - c.d) < Data.CELL.y:
 				slow = Data.WIRE_SLOW
 				g.damage_zombie(self, Data.WIRE_DPS * dt, 0.0, center(), {"dot": true, "quiet": true})
 				if dead:
 					return
+				break
 	if down > 0.0:
 		down -= dt
 		if down <= 0.0:
@@ -542,15 +549,22 @@ func tick(dt: float, g: Game) -> void:
 	var p := g.player
 	var dx := p.x - x
 	var dist := absf(dx)
+	var was_d := d
 	var pull := g.lure(self) if state == "walk" and down <= 0.0 else {}
 	lured = pull.size() > 0
 	if (state == "walk" or state == "leap" and type != "dog" or state == "windup" and type == "bird") and stun_t <= 0.0:
 		face = 1 if dx >= 0.0 else -1
 	var move := 0.0
 	var reach := wide / 2.0 + 24.0 + (float(Data.FOE_ARMS[arm].far) if arm != "" else -12.0 if arms == 0 else 0.0)  # 팔이 없으면 바짝 붙어 문다
-	var gap := 34.0 if crawl else wide / 2.0 + 8.0  # 바리케이드에 붙어 서는 거리
-	var blocked := g.bar_hp > 0.0 and type != "bird" and x > g.bar_x
-	var breaking := blocked and not is_boss() and x < g.bar_x + gap + 6.0 and state in ["walk", "windup"]
+	var gap := 40.0 if crawl else wide / 2.0 + 12.0  # 바리케이드에 붙어 서는 거리
+	var side := 1 if dx >= 0.0 else -1
+	var wall := g.wall_ahead(self, side, p.x) if type != "bird" and g.bars.size() > 0 else {}
+	var blocked := wall.size() > 0
+	var close: bool = blocked and (wall.x - x) * side < gap + 6.0
+	var way_round := g.wall_gap(wall, d) if blocked else -1.0
+	stuck_t = stuck_t + dt if close else 0.0
+	# 빈틈이 있으면 돌아가고, 다 막혔거나 한참 못 지나가면 부순다. 큰 놈들은 돌아가지 않는다
+	var breaking := close and not is_boss() and (way_round < 0.0 or stuck_t > Data.WALL_PATIENCE or big()) and state in ["walk", "windup"]
 	# 주인공보다 앞에 생존자가 있으면 생존자부터 친다
 	var prey: Pet = null
 	if lured:
@@ -562,7 +576,7 @@ func tick(dt: float, g: Game) -> void:
 			face = 1 if ax >= 0.0 else -1
 			breaking = true
 	if breaking and prey == null:
-		face = -1
+		face = side
 	var dd := p.d - d
 	if g.flare_t > 0.0:
 		slow *= 1.0 - g.flare_power
@@ -576,9 +590,17 @@ func tick(dt: float, g: Game) -> void:
 		wave += dt * (1.9 if type == "bird" else 2.6)
 		if type == "dog" and dist > 90.0:  # 위아래로 방향을 틀며 달려온다
 			want = clampf(want + sin(wave) * 30.0, 0.0, Data.DEPTH)
-		d = move_toward(d, want, maxf(speed, 26.0) * Data.DEPTH_SPEED * slow * dt)
+		if blocked and way_round >= 0.0 and not big():
+			d = move_toward(d, way_round, maxf(speed, 46.0) * slow * dt)
+		else:
+			d = move_toward(d, want, maxf(speed, 26.0) * Data.DEPTH_SPEED * slow * dt)
 	var goal := _flank_goal(dt, slow, g) if flank != 0 and state == "walk" and down <= 0.0 and stun_t <= 0.0 else INF
 	d = clampf(d, 0.0, Data.DEPTH)
+	if type != "bird" and not blocked:
+		for b in g.bars:  # 빈틈을 지나는 동안 옆 조각 속으로 파고들지 않는다
+			var ahead: float = (b.x - x) * side
+			if (absf(ahead) < gap - 1.0 or ahead > 0.0 and ahead < 100.0 and (p.x - b.x) * side > 0.0) and absf(b.d - d) < Data.CELL.y + 4.0 and absf(b.d - was_d) >= Data.CELL.y + 4.0:
+				d = was_d
 	same_lane = absf(dd) < Data.LANE + (8.0 if is_boss() else 0.0)
 	match "down" if down > 0.0 or stun_t > 0.0 else "fuse" if fuse > 0.0 else "lured" if lured else "break" if breaking else type:
 		"down", "fuse":
@@ -590,7 +612,7 @@ func tick(dt: float, g: Game) -> void:
 			if type == "bird":
 				anim += dt * 16.0
 		"break":
-			_break(g, prey)
+			_break(g, prey, wall)
 		"spitter":
 			move = _spitter(dist, g)
 		"bomber":
@@ -622,12 +644,12 @@ func tick(dt: float, g: Game) -> void:
 		move *= 1.0 + 0.35 * sin(anim)
 	still_t = 0.0 if absf(move) > 1.0 else still_t + dt
 	x += (move * slow + knock) * dt
-	if blocked and x < g.bar_x + gap:
+	if blocked and (wall.x - x) * side < gap and absf(wall.d - d) < Data.CELL.y + 1.0:
 		if is_boss():
-			if x < g.bar_x + gap * 0.5:
-				g.hurt_barricade(99999.0)  # 보스는 그냥 부수고 지나간다
+			if (wall.x - x) * side < gap * 0.5:
+				g.hurt_barricade(99999.0, wall)  # 보스는 그냥 부수고 지나간다
 		else:
-			x = g.bar_x + gap
+			x = wall.x - side * gap
 			if state == "leap":
 				set_state("walk", 0.0)
 	if type != "bird" and state != "air" and (y < Data.GROUND or vy < 0.0):
@@ -645,7 +667,7 @@ func tick(dt: float, g: Game) -> void:
 
 
 ## 앞을 막은 바리케이드부터 때린다
-func _break(g: Game, prey: Pet) -> void:
+func _break(g: Game, prey: Pet, wall: Dictionary) -> void:
 	if state == "walk":
 		if cooldown <= 0.0:
 			if type == "bomber":
@@ -656,7 +678,7 @@ func _break(g: Game, prey: Pet) -> void:
 		if prey != null:
 			prey.hurt(_power(), x, g)
 		else:
-			g.hurt_barricade(_power())
+			g.hurt_barricade(_power(), wall)
 		cooldown = 0.55
 		hitting(0.22)
 		set_state("walk", 0.0)

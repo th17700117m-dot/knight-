@@ -15,9 +15,8 @@ static func play(g: Game) -> void:
 	i.move_y = 0.0
 	for n in 3:  # 살 때마다 정해 둔 자리에 깐다
 		g.place("mine", Vector2(Data.MINE_X[n], randf_range(0.2, 0.8) * Data.DEPTH))
-	for wx: float in Data.WIRE_X:
-		g.place("wire", Vector2(wx, 40.0))
-	g.place("barricade", Vector2(Data.BAR_X, 40.0))
+		g.place("wire", Vector2(Data.WIRE_X, (n * 2 + 1) * Data.CELL.y))
+		g.place("barricade", Vector2(Data.BAR_X, (n * 2 + 1) * Data.CELL.y))
 	if near == null:
 		i.move = signf(200.0 - p.x) if absf(200.0 - p.x) > 20.0 else 0.0
 		return

@@ -3,6 +3,7 @@
 사람은 머리 1 : 전체 약 7 비율이다. 칸 순서: 0~7 걷기, 8 공격 준비, 9 공격, 10 쓰러진 자세.
 """
 import math
+import random
 import multiprocessing
 import os
 from pathlib import Path
@@ -2444,6 +2445,78 @@ def props():
 ICON = (64, 56)  # 상점 그림 한 칸의 크기
 
 
+def pieces():
+    """칸에 맞춰 놓는 설치물 조각: 바리케이드(멀쩡, 상함, 무너지기 직전)와 철조망 두 가지. 앞뒤로 이어 놓아도 무늬가 맞는다"""
+    row = []
+    step = 100 / 24  # 네 줄이 두 칸(33.3)에 딱 들어간다
+    tones = ["#7c6a4e", "#70604a", "#887254", "#6a5c46"]
+    for hurt in range(3):
+        c = Canvas(72, 84, 34, 58)
+        rnd = random.Random(9)
+        for j in range(4):
+            y = -14.6 + j * step * 2
+            gone = hurt == 1 and j == 1 or hurt == 2 and j != 3
+            stack = [(-6.5, 0), (5.5, 0)] + ([] if gone else [(-0.5, 1)]) + ([(-3.0, 2)] if not gone and not hurt else [])
+            for x, k in stack:
+                x += (j % 2) * 2.5 - 1.2
+                mt = Mat(tones[rnd.randrange(4)], lambda u, v, n, sd: [(np.abs(v + 2.4) < 0.35, None, 1), (np.mod(u + 7, 3.4) < 0.4, None, -0.8), (blotch(u, v, 3, sd) > 0.72, None, -0.9)], seed=j * 5 + k)
+                yy = y - 2.2 - k * 5.0
+                c.limb((x - 4.4, yy + rnd.uniform(-0.4, 0.4)), (x + 4.4, yy + rnd.uniform(-0.4, 0.4)), 3.4, 3.4, mt)
+                c.limb((x + 7.2, yy - 0.4), (x + 8.4, yy - 0.8), 1.4, 1.0, mt)  # 묶은 주둥이
+                c.line((x + 6.6, yy - 1.8), (x + 6.8, yy + 1.6), "#d8c8a0", 0.6)
+            if j in (0, 2) and not (hurt == 2 and j == 0):  # 비스듬히 박아 묶은 말뚝
+                wood = Mat("#7a5636", lambda u, v, n, sd: [(np.abs(v) < 0.3, None, -0.8), (u > n - 6, ramp("#c09a64"), 0)], seed=j)
+                c.limb((9, y + 1), (-13, y - 22), 1.9, 1.3, wood, False)
+                far = 14 if hurt else 20
+                c.limb((-12, y + 1), (far - 2, y - 21 + (20 - far)), 2.0, 1.7, wood)
+                c.limb((far - 2, y - 21 + (20 - far)), (far + 4, y - 26.5 + (20 - far)), 1.7, 0.3, wood, False)
+                for k in range(4):
+                    c.line((-1.6 + k, y - 14.5), (1.4 + k, y - 8.6), "#b8aa88" if k % 2 else "#8c8064", 0.6)
+        if hurt < 2:  # 말뚝 사이의 가시철사. 위아래 조각과 이어진다
+            last = None
+            for k in range(35 if not hurt else 18):
+                p = (14 + 2.2 * math.sin(k / 34 * math.tau * 2), -17 + k - 17 + 1.6 * math.cos(k / 34 * math.tau * 3))
+                if last:
+                    c.line(last, p, "#8a909e", 0.6)
+                    if k % 5 == 2:
+                        c.line((p[0] - 1.4, p[1] - 1), (p[0] + 1.4, p[1] + 1), "#c8ccd8", 0.5)
+                last = p
+        for k in range(4 + hurt * 5):
+            c.dot(rnd.uniform(-8, 14), rnd.uniform(-20, 14), "#5a161e", rnd.choice((1, 1.5, 2)), rnd.choice((0.5, 1)))
+        row.append(c.image())
+    for v in range(2):
+        c = Canvas(72, 84, 34, 58)
+        rnd = random.Random(31 + v)
+        for j in range(5):
+            y = -16 + j * step * 1.65
+            for x in (-12, 11):
+                x += rnd.uniform(-1.5, 1.5) + (j % 2) * 2
+                tilt = rnd.uniform(-0.25, 0.25)
+                last = None
+                for t in range(27):
+                    a = t / 26 * math.tau
+                    px, py = math.cos(a) * 11.5, math.sin(a) * 7.6
+                    p = (x + px + py * tilt, y - 7.6 + py + px * tilt * 0.4)
+                    if last:
+                        near = math.sin(a) > 0
+                        c.line(last, p, "#8a909e" if near else "#444854", 0.6)
+                        if near and t % 4 == 1:
+                            c.dot(p[0], p[1] - 0.5, "#d4d8e4", 0.5, 0.5)
+                    if t % 4 == 2:
+                        c.line((p[0] - 1.1, p[1] - 1.1), (p[0] + 1.1, p[1] + 1.1), "#b8bcca" if math.sin(a) > 0 else "#5a5e6c", 0.5)
+                    last = p
+            if j == 2:
+                wood = Mat("#6a4a30", folds(2, -0.7), seed=v)
+                x = -4 if v else 6
+                c.limb((x - 6, y + 2), (x + 5, y - 17), 1.5, 1.2, wood)
+                c.limb((x + 6, y + 2), (x - 5, y - 17), 1.5, 1.2, wood)
+                c.line((x - 1.4, y - 8), (x + 1.4, y - 6), "#b8aa88", 0.8)
+        q = (rnd.uniform(-14, 8), rnd.uniform(-14, 4))  # 걸린 천 조각과 피
+        c.poly([q, (q[0] + 7, q[1] + 1.5), (q[0] + 5.5, q[1] + 6), (q[0] + 7.5, q[1] + 11), (q[0] + 3, q[1] + 8), (q[0] + 0.5, q[1] + 12)], Mat(["#6a3a38", "#4c5668"][v], layers(folds(2), stains(0.4))), 0.5)
+        row.append(c.image())
+    sheet([row], "pieces.png")
+
+
 def pet_icon(im):
     """동료 그림을 칸 가운데에 놓는다"""
     im = im.crop(im.getbbox())
@@ -2536,5 +2609,6 @@ if __name__ == "__main__":
     limbs()
     held()
     props()
+    pieces()
     write_hits()
     write_table(Path(__file__).resolve().parent.parent / "scripts" / "cells.gd", "Cells", "tools/gen_sprites.py 가 만든 그림의 자리표. 손으로 고치지 않는다.")

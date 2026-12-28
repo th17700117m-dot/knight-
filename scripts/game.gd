@@ -53,11 +53,9 @@ var ally_gun := ""  ## 생존자에게 쥐여 준 무기
 var ally_melee := ""
 var marked: Zombie = null  ## 부엉이가 표시한 적
 var cash_left := 0.0  ## 1달러가 안 되는 나머지
-var bar_hp := 0.0  ## 바리케이드에 남은 체력
+var bars: Array[Dictionary] = []  ## 세워 둔 바리케이드 조각 {x, d, hp, flash}
 var bar_max := 1.0
-var bar_flash := 0.0
-var bar_x := Data.BAR_X
-var wires: Array[float] = []  ## 깔아 둔 철조망의 x
+var wires: Array[Dictionary] = []  ## 깔아 둔 철조망 조각 {x, d}
 var kit := {}  ## 아직 안 놓은 설치물의 수
 var placing := ""  ## 놓을 자리를 고르는 설치물
 var place_t := 0.0  ## 싸우는 중에 설치하느라 멈춰 있는 시간
@@ -298,8 +296,8 @@ func start_night() -> void:
 	player.opening = Data.OPENING_SHOTS
 	marked = null
 	pet = Pet.make(pet_id, player) if pet_id != "" else null
-	bar_max = Data.BAR_HP * Data.hp_mult(night)
-	bar_hp = 0.0
+	bar_max = Data.BAR_HP / Data.PIECES * Data.hp_mult(night)
+	bars.clear()
 	mines.clear()
 	wires.clear()
 	spits.clear()
@@ -308,7 +306,7 @@ func start_night() -> void:
 	kit = {}
 	for id: String in Data.PLACE_ORDER:
 		if gear.has(id):
-			kit[id] = {"mine": Data.MINE_X.size(), "wire": Data.WIRES, "barricade": 1}[id]
+			kit[id] = Data.PIECES
 	for id in weapons:
 		player.ammo[id] = mag_size(id)
 	player.reload_t = 0.0
@@ -574,37 +572,74 @@ func pick_place(id: String) -> void:
 		Sfx.play("click")
 
 
-## 마우스가 가리키는 설치 자리 (x, 깊이). 주인공 가까이로 당긴다
+## 마우스가 가리키는 설치 자리의 한가운데 (x, 깊이). 주인공 가까이로 당긴 다음 네모 칸에 맞춘다
 func place_spot() -> Vector2:
 	var at: Vector2 = input.aim
-	return Vector2(clampf(at.x, player.x - Data.PLACE_FAR, player.x + Data.PLACE_FAR), clampf(at.y - Data.GROUND, 2.0, Data.DEPTH - 2.0))
+	return snap(placing, Vector2(clampf(at.x, player.x - Data.PLACE_FAR, player.x + Data.PLACE_FAR), at.y - Data.GROUND))
+
+
+static func snap(id: String, at: Vector2) -> Vector2:
+	var n: Vector2i = Data.CELLS[id]
+	var c := roundi((at.x - Data.WALL_X) / Data.CELL.x - n.x / 2.0)
+	var r := clampi(roundi(at.y / Data.CELL.y - n.y / 2.0), 0, Data.CELL_ROWS - n.y)
+	return Vector2(Data.WALL_X + (c + n.x / 2.0) * Data.CELL.x, (r + n.y / 2.0) * Data.CELL.y)
+
+
+## 설치물이 차지하는 바닥 (x, 깊이)
+static func spot_rect(id: String, at: Vector2) -> Rect2:
+	var size := Vector2(Data.CELLS[id]) * Data.CELL
+	return Rect2(at - size / 2.0, size)
 
 
 func can_place(id: String, at: Vector2) -> bool:
 	if at.x < Data.WALL_X + 30.0 or at.x > Data.WORLD_W - 60.0:
 		return false
-	if id == "mine":
-		return mines.all(func(m): return absf(m.x - at.x) > 18.0 or absf(m.d - at.y) > 14.0)
-	if bar_hp > 0.0 and absf(at.x - bar_x) < (60.0 if id == "wire" else 1.0):
+	var r := spot_rect(id, snap(id, at)).grow(-1.0)
+	for other: Array in [["mine", mines], ["wire", wires], ["barricade", bars]]:
+		for o: Dictionary in other[1]:
+			if r.intersects(spot_rect(other[0], snap(other[0], Vector2(o.x, o.d)))):
+				return false
+	if id == "barricade" and r.grow_individual(8, 2, 8, 2).has_point(Vector2(player.x, player.d)):
 		return false
-	if wires.any(func(wx): return absf(wx - at.x) < (90.0 if id == "wire" else 60.0)):
-		return false
-	return id != "barricade" or zombies.all(func(z): return z.type == "bird" or absf(z.x - at.x) > z.w / 2.0 + 14.0)
+	return zombies.all(func(z): return z.type == "bird" or not r.grow_individual(z.w / 2.0, 3, z.w / 2.0, 3).has_point(Vector2(z.x, z.d)))
 
 
 func place(id: String, at: Vector2) -> bool:
 	if int(kit.get(id, 0)) <= 0 or not can_place(id, at):
 		return false
 	kit[id] -= 1
+	at = snap(id, at)
 	match id:
 		"mine": mines.append({"x": at.x, "d": at.y})
-		"wire": wires.append(at.x)
-		"barricade":
-			bar_x = at.x
-			bar_hp = bar_max
+		"wire": wires.append({"x": at.x, "d": at.y})
+		"barricade": bars.append({"x": at.x, "d": at.y, "hp": bar_max, "flash": 0.0})
 	Sfx.play("clank" if id != "mine" else "ready", 0.8)
 	fx.dust(Vector2(at.x, Data.GROUND + at.y), 6)
 	return true
+
+
+## 이 적이 가는 길(side)을 막고 선 가장 가까운 바리케이드 조각. 없으면 빈 묶음
+func wall_ahead(z: Zombie, side: int, to_x: float) -> Dictionary:
+	var best := {}
+	var near := 100.0
+	for b in bars:
+		var ahead: float = (b.x - z.x) * side
+		if ahead > -2.0 and ahead < near and (to_x - b.x) * side > 0.0 and absf(b.d - z.d) < Data.CELL.y + 4.0:
+			near = ahead
+			best = b
+	return best
+
+
+## 그 조각이 선 줄에서 가장 가까운 빈틈의 깊이. 다 막혔으면 -1
+func wall_gap(b: Dictionary, d: float) -> float:
+	var best := -1.0
+	for r in Data.CELL_ROWS:
+		var mid := (r + 0.5) * Data.CELL.y
+		if bars.any(func(o): return absf(o.x - b.x) < 30.0 and absf(o.d - mid) < Data.CELL.y):
+			continue
+		if best < 0.0 or absf(mid - d) < absf(best - d):
+			best = mid
+	return best
 
 
 ## 설치할 자리를 고르는 동안의 왼쪽 단추. 쉬는 시간엔 바로 놓이고, 싸울 땐 1초 멈춰 선다
@@ -2260,8 +2295,10 @@ func explode(at: Vector2, radius: float, dmg: float, player_dmg := 0.0, extra :=
 			hurt_legs(z, hit, dir)
 			damage_zombie(z, hit, dir * 240.0, z.center(),
 				{"chain": true, "dir": Vector2(dir, -0.6).normalized()}.merged(extra))
-	if player_dmg > 0.0 and absf(at.x - bar_x) < radius:
-		hurt_barricade(player_dmg)
+	if player_dmg > 0.0:
+		for b: Dictionary in bars.duplicate():
+			if floor_dist(at, b.x, b.d) < radius:
+				hurt_barricade(player_dmg, b)
 	if player_dmg > 0.0 and pet != null and floor_dist(at, pet.x, pet.d) < radius:
 		pet.hurt(player_dmg, at.x, self)
 	if player_dmg > 0.0 and floor_dist(at, player.x, player.d) < radius:
@@ -2352,7 +2389,8 @@ func kill_heal(n: float) -> void:
 
 
 func _traps(dt: float) -> void:
-	bar_flash = maxf(0.0, bar_flash - dt)
+	for b in bars:
+		b.flash = maxf(0.0, b.flash - dt)
 	mag_cd = maxf(0.0, mag_cd - dt)
 	for m in mines.duplicate():
 		for z in zombies:
@@ -2362,18 +2400,20 @@ func _traps(dt: float) -> void:
 				break
 
 
-func hurt_barricade(dmg: float) -> void:
-	if bar_hp <= 0.0:
+func hurt_barricade(dmg: float, b: Dictionary) -> void:
+	if b.hp <= 0.0:
 		return
-	bar_hp -= dmg
-	bar_flash = 0.06
+	b.hp -= dmg
+	b.flash = 0.06
 	Sfx.play("stomp", 0.3)
-	fx.dust(Vector2(bar_x, Data.GROUND + randf() * Data.DEPTH), 3)
-	if bar_hp <= 0.0:
-		hud.toast("바리케이드가 부서졌다")
-		shake(5.0)
-		for i in 5:
-			fx.dust(Vector2(bar_x, Data.GROUND + i * 17.0), 8)
+	fx.dust(Vector2(b.x, Data.GROUND + b.d + randf_range(-12, 12)), 3)
+	if b.hp <= 0.0:
+		bars.erase(b)
+		if bars.is_empty():
+			hud.toast("바리케이드가 부서졌다")
+		shake(3.0)
+		for i in 3:
+			fx.dust(Vector2(b.x, Data.GROUND + b.d + (i - 1) * 12.0), 8)
 
 
 ## 전술 탄창: 헤드샷이 탄약을 돌려준다. 레이저는 열이 식는다
@@ -2504,8 +2544,8 @@ func _spits(dt: float) -> void:
 		elif pet != null and pet.up() and absf(s.p.x - pet.x) < 11.0 and absf(s.d - pet.d) < Data.LANE and s.p.y > pet.y - 60.0:
 			pet.hurt(s.dmg, s.p.x - signf(s.v.x) * 20.0, self)
 			s.gone = true
-		elif bar_hp > 0.0 and absf(s.p.x - bar_x) < 10.0 and s.v.x * (player.x - bar_x) > 0.0 and s.p.y > Data.GROUND - 44.0:
-			hurt_barricade(s.dmg)
+		elif s.p.y > Data.GROUND - 44.0 and not _bar_near(s).is_empty():
+			hurt_barricade(s.dmg, _bar_near(s))
 			s.gone = true
 		elif s.p.y >= Data.GROUND or s.p.x < Data.WALL_X:
 			s.gone = true
@@ -2513,6 +2553,14 @@ func _spits(dt: float) -> void:
 			fx.splash(at)
 			Sfx.play("acid", 0.45)
 	spits = spits.filter(func(s): return not s.has("gone"))
+
+
+## 날아가는 침이 부딪힌 바리케이드 조각
+func _bar_near(s: Dictionary) -> Dictionary:
+	for b in bars:
+		if absf(s.p.x - b.x) < 10.0 and absf(s.d - b.d) < Data.CELL.y + 2.0 and s.v.x * (player.x - b.x) > 0.0:
+			return b
+	return {}
 
 
 ## 하늘로 솟았다가 표시된 자리로 내리꽂히는 침의 화면 자리. 하늘 밖에 있으면 아주 먼 곳이다
@@ -2533,8 +2581,9 @@ func _acid_lands(a: Dictionary) -> void:
 		hurt_player(a.dmg, to.x, null, true)
 	if pet != null and floor_dist(to, pet.x, pet.d) < Data.ACID_RADIUS:
 		pet.hurt(a.dmg, to.x, self)
-	if absf(to.x - bar_x) < Data.ACID_RADIUS:
-		hurt_barricade(a.dmg)
+	for b in bars.duplicate():
+		if floor_dist(to, b.x, b.d) < Data.ACID_RADIUS:
+			hurt_barricade(a.dmg, b)
 
 
 ## 새가 쥐고 있던 수류탄. hostile이면 주인공도 다친다

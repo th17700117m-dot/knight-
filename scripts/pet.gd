@@ -25,6 +25,7 @@ var reload_t := 0.0
 var fire_cd := 0.0
 var melee_cd := 0.0
 var swing := 0.0
+var strike_face := 1  ## 휘두르기 시작할 때 보던 쪽
 var strike_t := -1.0  ## 휘두른 무기가 닿을 때까지 남은 시간
 var swung := 9.0
 var tilt := 0.0
@@ -233,6 +234,7 @@ func _survivor(dt: float, g: Game) -> void:
 	if strike_t >= 0.0:
 		strike_t -= dt
 		if strike_t < 0.0 and g.ally_melee != "":
+			face = strike_face
 			g.melee_sweep(Data.MELEE[g.ally_melee], self, Data.ALLY_POWER * g.ally_mult())
 	var near: Zombie = null
 	for z in g.zombies:
@@ -259,6 +261,7 @@ func _survivor(dt: float, g: Game) -> void:
 				g.melee_sweep(m, self, Data.ALLY_POWER * g.ally_mult())
 			else:
 				strike_t = Fight.wait(g.ally_melee, 1.0)
+				strike_face = face
 		return
 	if _reload(dt, g):
 		return
