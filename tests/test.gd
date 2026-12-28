@@ -41,13 +41,55 @@ func _ready() -> void:
 	Save.load_game()
 	# ONLY=_evo_rules,_wave_rules 처럼 고르면 그것만 돌린다. 여러 개를 나눠 한꺼번에 돌릴 때 쓴다
 	var only := OS.get_environment("ONLY")
-	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_full_runs"]:
+	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_intro_rules", "_full_runs"]:
 		if only == "" or only.split(",").has(rule):
 			call(rule)
 	for spare in ["", ".bak", ".tmp", ".broken"]:
 		DirAccess.remove_absolute(Save.path + spare)
 	print("검사 %d개, 실패 %d개" % [checks, fails])
 	get_tree().quit(1 if fails else 0)
+
+
+func _intro_rules() -> void:
+	var words := ["2027년, 한강.", "대기업이 몰래 흘려보낸 산업폐수.", "일본에서 건너온 방사능 오염수.", "중국에서 건너온 외래종과 돌연변이들.",
+		"한 병원이 몰래 버린 실험 폐기물.", "강물에 몸을 던진 수많은 사람들.", "끝내 건져 올리지 못한 시신들.", "그해 여름, 강바닥에서 모든 것이 뒤섞였다.",
+		"최초의 그것은 한강에서 걸어 나왔다.", "9일 뒤, 서울 함락.", "31일 뒤, 대한민국 함락."]
+	check(Intro.LINES == words, "시작 글 11줄이 정한 그대로다")
+	check(Intro.LENGTH <= 25.0 and Intro.RADIO >= 3.0 and Intro.RADIO <= 4.0, "무전기는 3~4초, 글은 25초 안에 끝난다")
+	for i in words.size():  # 자막 기준으로 1초에 12자
+		check(Intro.hold(i) >= words[i].length() / 12.0, "읽을 시간이 있다: " + words[i])
+	check(Intro.lines_at(Intro.TANGLE.x - 0.1).size() == Intro.PILE and Intro.lines_at(Intro.STARTS[Intro.PILE] - 0.1).is_empty()
+		and Intro.lines_at(Intro.STARTS[Intro.PILE] + 0.5) == [Intro.PILE], "쌓인 줄이 사라진 뒤 '최초의 그것'만 뜬다")
+	var tab := InputEventKey.new()
+	tab.keycode = KEY_TAB
+	tab.pressed = true
+	var m: Node = load("res://main.tscn").instantiate()
+	add_child(m)
+	check(m.intro != null and m.root.get_child_count() == 0, "켜면 메뉴보다 연출이 먼저다")
+	m.intro.advance(1.0)
+	m.intro._input(tab)
+	check(m.intro == null and m.root.get_child_count() > 0 and m.scene.visible, "Tab을 누르면 바로 메뉴다")
+	m.scene.time = 50.0
+	m.show_codex()
+	m.show_menu()
+	check(m.intro == null and m.scene.time == 50.0, "도감에서 돌아와도 연출이 없고 배경이 이어진다")
+	for c in m.root.get_children():
+		check(Rect2(0, 0, 640, 360).encloses(Rect2(c.position, c.size)), "메뉴가 화면 안에 있다: %s" % c)
+	Save.run = {}
+	m.start_run()
+	check(m.game != null and not m.scene.visible, "판이 시작되면 배경을 멈춘다")
+	m.show_menu()
+	check(m.intro == null and m.game == null and m.scene.visible, "판에서 돌아올 때도 연출이 없다")
+	remove_child(m)
+	m.free()
+	m = load("res://main.tscn").instantiate()
+	add_child(m)
+	m.intro.advance(Intro.RADIO + Intro.LENGTH - 0.1)
+	check(m.intro != null, "끝까지 글이 떠 있다")
+	m.intro.advance(0.2)
+	check(m.intro == null and m.root.get_child_count() > 0, "다 보면 메뉴로 넘어간다")
+	remove_child(m)
+	m.free()
 
 
 func _save_rules() -> void:
