@@ -229,7 +229,10 @@ func tick(dt: float, g: Game) -> void:
 				melee_cd = Data.SLAM_LAG
 				g.melee_slam()
 	moving = absf(vx) > 8.0 or inp.move_y != 0.0
+	var foot := int(anim / PI)
 	anim += maxf(absf(vx), absf(inp.move_y) * speed * 0.7) * dt * TAU / (80.0 if running else 52.0)
+	if int(anim / PI) != foot and moving and on_ground() and dash_t <= 0.0:
+		Sfx.step(Data.stage(g.night), running)
 
 	_charge(dt, g)
 	if spin_t > 0.0:
