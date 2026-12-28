@@ -27,7 +27,6 @@ var reload_t := 0.0
 var reload_total := 1.0
 var recoil := 0.0
 var melee_out := false  ## 3번: 근접 무기를 들고 있다
-var rush_t := 0.0
 var running := false
 var moving := false
 var bloom := 0.0  ## 연사로 벌어진 각도(도)
@@ -87,7 +86,6 @@ func tick(dt: float, g: Game) -> void:
 	fire_cd = maxf(-dt, fire_cd - dt)
 	melee_cd = maxf(-dt, melee_cd - dt)
 	swing = maxf(0.0, swing - dt)
-	rush_t = maxf(0.0, rush_t - dt)
 	recoil = move_toward(recoil, 0.0, 45.0 * dt)
 	push = move_toward(push, 0.0, 500.0 * dt)
 	var inp := g.input
@@ -149,7 +147,7 @@ func tick(dt: float, g: Game) -> void:
 		else:
 			_gun(dt, g, w)
 	if melee_out and inp.fire and not running and melee_cd <= 0.0:
-		melee_cd = minf(0.0, melee_cd) + float(g.melee().cd)
+		melee_cd = minf(0.0, melee_cd) + float(g.melee().cd) / g.rate_mult()
 		swing = Data.SWING
 		g.melee_hit()
 
@@ -189,9 +187,10 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 	# 총구보다 가까이 붙은 놈도 맞게, 그럴 땐 어깨에서부터 날아간다
 	if g.zombies.any(func(z): return not z.hit(pivot(), m, 1.5).is_empty()):
 		m = pivot()
-	for i in int(w.pellets):
-		var a := aim + deg_to_rad(randf_range(-1.0, 1.0) * spread_now())
-		g.add_bullet(m, a, w, dmg, opt)
+	for shot in 2 if randf() < Data.DOUBLE_SHOT * g.perk("double") else 1:
+		for i in int(w.pellets):
+			var a := aim + deg_to_rad(randf_range(-1.0, 1.0) * spread_now())
+			g.add_bullet(m - Vector2.from_angle(aim) * 14.0 * shot, a, w, dmg, opt)  # 덤은 바로 뒤를 따라간다
 	recoil = w.recoil
 	bloom = minf(bloom + float(w.kick), w.kick_max)
 	rest = 0.0
@@ -214,7 +213,7 @@ func _laser(g: Game, w: Dictionary) -> void:
 	rest = 0.0
 	recoil = w.recoil
 	g.shake(w.shake)
-	g.fire_laser(pivot(), aim, w, w.dmg * g.damage_mult())
+	g.fire_laser(pivot(), aim, w, w.dmg * g.damage_mult() * (2.0 if randf() < Data.DOUBLE_SHOT * g.perk("double") else 1.0))
 	Sfx.play("laser", 0.7)
 	if heat >= 1.0:
 		heat = 1.0
@@ -248,7 +247,7 @@ func _holster(dt: float, g: Game) -> void:
 
 
 func start_reload(g: Game) -> void:
-	reload_total = float(Data.WEAPONS[weapon].reload) * g.reload_mult() * (0.5 if rush_t > 0.0 else 1.0)
+	reload_total = float(Data.WEAPONS[weapon].reload) * g.reload_mult()
 	reload_t = reload_total
 	Sfx.play("reload")
 

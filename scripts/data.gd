@@ -112,14 +112,12 @@ const MELEE := {
 	"saw": {"name": "전기톱", "desc": "누르는 동안 계속 공격한다. 이동 속도가 느려진다", "price": 1100, "gold": 26,
 		"dmg": 13.0, "reach": 48.0, "knock": 8.0, "cd": 0.1, "hits": 2, "wide": 6.0, "style": "saw", "slow": 0.6},
 }
-## 액티브 스킬: Q, E 두 칸. 같은 걸 또 사면 단계가 올라 대기 시간이 줄고 세진다.
+## 액티브 스킬: Q, E 두 칸. 일반부터 시작해 살 때마다 한 등급씩 오른다. 수치는 등급 차례(일반~신화)다
 const ACTIVES := {
-	"grenade": {"tier": 1, "name": "수류탄 투척", "desc": "앞쪽 넓은 범위에 3개를 던진다", "cd": 10.0, "max": 3},
-	"flare": {"tier": 2, "name": "조명탄", "desc": "5초 동안 모든 좀비가 느려진다", "cd": 20.0, "max": 3},
-	"quick": {"tier": 3, "name": "비상 장전", "desc": "총 두 자루를 바로 채운다", "cd": 18.0, "max": 3},
+	"grenade": {"name": "수류탄 투척", "desc": "앞쪽 넓은 범위에 수류탄 %s개, 피해 %s%%", "count": [3, 3, 4, 4, 5, 6], "power": [100, 130, 150, 190, 230, 300], "cd": [10.0, 9.5, 9.0, 8.5, 8.0, 7.0]},
+	"flare": {"name": "조명탄", "desc": "%s초 동안 모든 좀비가 %s%% 느려진다", "count": [5, 5, 6, 6, 7, 8], "power": [45, 52, 58, 64, 70, 80], "cd": [20.0, 19.0, 18.0, 17.0, 16.0, 14.0]},
+	"stim": {"name": "전투 자극제", "desc": "%s초 동안 공격 속도, 이동 속도 +%s%%", "count": [5, 5, 6, 6, 7, 8], "power": [20, 28, 36, 44, 55, 70], "cd": [25.0, 24.0, 23.0, 22.0, 21.0, 19.0]},
 }
-const FLARE_TIME := 5.0
-const FLARE_SLOW := 0.4
 const GRENADE_DMG := 110.0
 const GRENADE_RADIUS := 78.0
 const WIRE_DPS := 14.0
@@ -131,7 +129,7 @@ const PETS := {
 	"crow": {"name": "까마귀", "desc": "달러 획득 범위가 증가하고, 달러를 2% 더 얻는다", "price": 300, "gold": 10},
 	"boar": {"name": "멧돼지", "desc": "적이 6마리 이상 뭉치면 돌진해 넘어뜨린다", "price": 500, "gold": 15},
 	"owl": {"name": "부엉이", "desc": "위험한 적을 표시해 받는 피해를 15% 증가시킨다", "price": 550, "gold": 16},
-	"survivor": {"name": "생존자", "desc": "지급한 무기로 함께 싸운다. 쓰러지면 다음 날 회복한다", "price": 900, "gold": 24},
+	"survivor": {"name": "생존자", "desc": "걸음이 느리지만 총을 정확하게 쏜다. 쓰러지면 다음 날 회복한다", "price": 900, "gold": 24},
 }
 const PICKUP_RANGE := 95.0
 ## 안 주운 달러(초): 그대로 있다가, 천천히 깜빡이고, 빠르게 깜빡이고, 가라앉는다
@@ -151,7 +149,9 @@ const THREAT := {"walker": 1.0, "runner": 2.0, "dog": 2.2, "bird": 2.5, "spitter
 ## 생존자: 체력, 공격력 비율, 총을 쏘는 거리
 const ALLY_HP := 120.0
 const ALLY_POWER := 0.5
-const ALLY_RANGE := 330.0
+const ALLY_RANGE := 380.0
+const ALLY_SPEED := 0.6  ## 다리를 절어서 주인공보다 느리다
+const ALLY_SPREAD := 0.4  ## 대신 총이 덜 퍼지고 멀어도 약해지지 않는다
 const BAR_X := 540.0
 const BAR_HP := 400.0
 const MINE_X := [720.0, 900.0, 1080.0]
@@ -172,26 +172,37 @@ const PERKS := {
 	"rate": {"name": "속사", "desc": "공격 속도 +%d%%", "unit": 0.07, "show": 7.0, "max": 10.0},
 	"mag": {"name": "대용량 탄창", "desc": "탄창 용량 +%d%%", "unit": 0.18, "show": 18.0, "max": 10.0},
 	"reload": {"name": "빠른 손", "desc": "장전 속도 +%d%%", "unit": 0.10, "show": 10.0, "max": 15.0},
-	"crit": {"name": "급소 노리기", "desc": "치명타 확률 +%d%%", "unit": 0.05, "show": 5.0, "max": 14.0},
+	"crit": {"name": "약점 포착", "desc": "치명타 확률 +%d%%", "unit": 0.05, "show": 5.0, "max": 14.0},
 	"hp": {"name": "튼튼한 몸", "desc": "최대 체력 +%d", "unit": 12.0, "show": 12.0},
-	"speed": {"name": "생존 본능", "desc": "이동 속도 +%d%%", "unit": 0.05, "show": 5.0, "max": 8.0},
+	"speed": {"name": "경량화", "desc": "이동 속도 +%d%%", "unit": 0.05, "show": 5.0, "max": 8.0},
 	"greed": {"name": "현상금", "desc": "달러 +%d%%", "unit": 0.08, "show": 8.0, "max": 12.0, "off": true},  # 이제 안 나온다. 하던 판에서 산 것만 남아 있다
-	"legs": {"name": "무릎 부수기", "desc": "다리 피해 +50%", "tier": 1, "max": 3.0},
-	"last": {"name": "마지막 발", "desc": "탄창의 마지막 총알은 피해 3배", "tier": 1, "max": 3.0},
-	"wall": {"name": "배수진", "desc": "왼쪽 벽 가까이서 피해 +40%", "tier": 1, "max": 3.0},
-	"stomp": {"name": "짓밟기", "desc": "넘어진 적에게 근접 무기 피해 3배", "tier": 1, "max": 2.0},
-	"exec": {"name": "처형인", "desc": "헤드샷으로 처치하면 3초간 장전 속도 2배", "tier": 2, "max": 2.0},
-	"demo": {"name": "데몰리셔", "desc": "공격당하면 앞으로 수류탄을 던진다", "tier": 3, "max": 3.0},
+	"legs": {"name": "무릎 부수기", "desc": "다리 피해 +{n}%", "n": [50, 100, 150], "tier": 1, "max": 3.0},
+	"last": {"name": "마지막 탄환", "desc": "탄창의 마지막 총알은 피해 {n}배", "n": [3, 4, 5], "tier": 1, "max": 3.0},
+	"first": {"name": "선제 사격", "desc": "체력이 가득 찬 적에게 피해 +{n}%", "n": [30, 60, 90], "tier": 1, "max": 3.0},
+	"stomp": {"name": "짓밟기", "desc": "넘어진 적에게 근접 무기 피해 {n}배", "n": [3, 5], "tier": 1, "max": 2.0},
+	"exec": {"name": "처형인", "desc": "체력이 {n}% 아래인 적을 즉시 처치한다. 보스 제외", "n": [3, 5], "tier": 2, "max": 2.0},
+	"demo": {"name": "폭발 반격", "desc": "공격당하면 앞으로 수류탄 {n}개를 던진다", "n": [1, 2, 3], "tier": 3, "max": 3.0},
 	"fire": {"name": "소이탄", "desc": "맞은 적이 불타며 지속 피해를 받는다", "tier": 2, "max": 3.0},
-	"bounce": {"name": "도탄", "desc": "25% 확률로 총알이 옆의 적에게 튄다", "tier": 2, "max": 3.0},
-	"leech": {"name": "흡혈", "desc": "처치할 때 체력 +1", "tier": 2, "max": 3.0},
-	"pierce": {"name": "관통탄", "desc": "총알이 적 한 명을 더 관통한다", "tier": 3, "max": 3.0},
-	"boom": {"name": "시체 폭발", "desc": "처치한 적이 18% 확률로 폭발한다", "tier": 3, "max": 3.0},
-	"rage": {"name": "궁지", "desc": "체력이 절반 아래면 피해 +60%", "tier": 4, "max": 2.0},
-	"holster": {"name": "등 뒤 장전", "desc": "넣어 둔 총이 천천히 장전된다", "tier": 4, "max": 1.0},
-	"revive": {"name": "두 번째 숨", "desc": "쓰러지면 체력 50%로 한 번 되살아난다", "tier": 5, "max": 1.0},
+	"holster": {"name": "예비 장전", "desc": "넣어 둔 총이 천천히 장전된다", "tier": 2, "max": 1.0},
+	"bounce": {"name": "도탄", "desc": "{n}% 확률로 총알이 옆의 적에게 튄다", "n": [25, 50, 75], "tier": 2, "max": 3.0},
+	"leech": {"name": "생명력 흡수", "desc": "처치할 때 체력 +{n}", "n": [1, 2, 3], "tier": 2, "max": 3.0},
+	"pierce": {"name": "관통탄", "desc": "총알이 적 {n}명을 더 관통한다", "n": [1, 2, 3], "tier": 3, "max": 3.0},
+	"boom": {"name": "시체 폭발", "desc": "처치한 적이 {n}% 확률로 폭발한다", "n": [18, 36, 54], "tier": 3, "max": 3.0},
+	"rage": {"name": "최후의 저항", "desc": "체력이 절반 아래면 피해 +{n}%", "n": [60, 120], "tier": 4, "max": 2.0},
+	"double": {"name": "이중 사격", "desc": "{n}% 확률로 한 발을 더 쏜다", "n": [20, 40], "tier": 4, "max": 2.0},
+	"revive": {"name": "기사회생", "desc": "쓰러지면 체력 50%로 한 번 되살아난다", "tier": 5, "max": 1.0},
 }
 const HOLSTER_TIME := 4.0
+const FIRST_HIT := 0.3
+const EXEC_BELOW := [0.0, 0.03, 0.05]  ## 단계마다 즉시 처치하는 체력 비율
+const DOUBLE_SHOT := 0.2
+const FIRE_DPS := 9.0
+const FIRE_TIME := 2.5
+## 소이탄은 화염방사기 불에 단계마다 이만큼 보탠다
+const FIRE_FLAME_DMG := 0.2
+const FIRE_FLAME_TIME := 0.5
+## 바뀐 스킬과 계약. 하던 판에서 옛것을 가지고 있으면 새것으로 받는다
+const RENAMED := {"wall": "first", "quick": "stim", "eye": "frenzy"}
 ## 두 특성을 함께 가지면 켜지는 조합 효과
 const SYNERGIES := {
 	"inferno": {"need": ["fire", "boom"], "name": "화염 폭발", "desc": "불타는 적을 처치하면 무조건 폭발"},
@@ -208,6 +219,11 @@ const LEGS_MULT := 0.6
 const LEG_SHARE := 0.35  ## 다리에 최대 체력의 이만큼 맞으면 넘어진다
 const DOWN_TIME := 2.2
 const DOWN_MULT := 1.5
+## 다리를 맞으면 앞으로 넘어져 잠깐 못 움직이다가 기어온다
+const CRAWL_STUN := 1.1
+const CRAWL_SPEED := 0.35
+const CRAWL_WIDE := 44.0
+const CRAWL_TALL := 20.0
 const ARMOR_MULT := 0.08  ## 중갑의 머리와 몸통이 받는 비율
 const ARMOR_BLAST := 0.5
 
@@ -241,13 +257,14 @@ const EVENT_CHANCE := 0.3
 
 ## 위험한 거래: 공짜지만 대가가 있다. 되돌릴 수 없다
 const CURSES := {
-	"blood": {"name": "피의 계약", "good": "공격력 +50%", "bad": "최대 체력 절반"},
-	"flesh": {"name": "살점 탐식", "good": "처치할 때 체력 +2", "bad": "치료를 못 산다"},
-	"bone": {"name": "뼈의 맹세", "good": "치명타 확률 +25%", "bad": "이동 속도 -20%"},
-	"eye": {"name": "도려낸 눈", "good": "달러 +60%", "bad": "받는 피해 +40%"},
+	"blood": {"name": "유리 심장", "good": "공격력 +50%", "bad": "최대 체력 절반"},
+	"flesh": {"name": "허기", "good": "처치할 때 체력 +2", "bad": "치료를 못 산다"},
+	"bone": {"name": "족쇄", "good": "치명타 확률 +25%", "bad": "이동 속도 -20%"},
+	"frenzy": {"name": "광기", "good": "공격 속도 +40%", "bad": "받는 피해 +40%"},
 }
 const CURSE_FROM := 3
-const CURSE_CHANCE := 0.22
+const CURSE_CHANCE := 0.12
+const CURSE_REST := 5  ## 한 번 뜨면 이만큼은 안 뜬다
 
 ## 연속 처치: 안 맞고 5마리 잡을 때마다 달러 +3%, 최대 +60%
 const STREAK_STEP := 5
@@ -283,6 +300,30 @@ const ZOMBIES := {
 	"boss": {"hp": 1100.0, "speed": 46.0, "dmg": 26.0, "cash": 260, "mass": 30.0, "from": 99, "weight": 0.0},
 	"final": {"hp": 2600.0, "speed": 54.0, "dmg": 28.0, "cash": 0, "mass": 60.0, "from": 99, "weight": 0.0},
 }
+## 적이 들고 나오는 근접 무기. far: 공격 거리에 더하는 값(단검의 38보다는 짧게), dmg: 피해 배수, wait: 휘두르기까지
+const FOE_ARMS := {
+	"pan": {"far": 1.0, "dmg": 1.15, "wait": 0.36},
+	"crowbar": {"far": 3.0, "dmg": 1.3, "wait": 0.36},
+	"club": {"far": 4.0, "dmg": 1.25, "wait": 0.38},
+	"baton": {"far": 3.0, "dmg": 1.2, "wait": 0.32},
+	"fireaxe": {"far": 4.0, "dmg": 1.45, "wait": 0.44},
+	"dagger": {"far": 0.0, "dmg": 1.2, "wait": 0.24},
+}
+const WALKER_ARMS := ["pan", "crowbar", "club"]
+const ARMOR_ARMS := ["baton", "fireaxe", "dagger"]  ## 중갑 그림의 줄 차례: 경찰, 소방관, 군인
+const FIREMAN := 1
+const ARMED_FIRST := 0.05  ## 일반 좀비가 무기를 들 확률: 첫날과 마지막 날
+const ARMED_LAST := 0.2
+const ARMED_ARMOR := 0.4
+## 산성 침: 하늘로 쏘고, 표시된 자리에 조금 뒤 떨어진다
+const ACID_TIME := 1.6
+const ACID_RADIUS := 36.0
+const ACID_MAX := 3
+## 수류탄을 떨구는 돌연변이 새
+const BOMBER_BIRD := 0.1
+const BIRD_LOOKS := 3
+const BIRD_BLAST := 62.0
+const BIRD_FALL := 0.95
 const BIRD_UP := 74.0  ## 새가 나는 높이
 const MAX_ALIVE := 60
 
@@ -316,6 +357,24 @@ static func falloff(w: Dictionary, dist: float) -> float:
 	if not w.has("fall"):
 		return 1.0
 	return lerpf(1.0, w.fall[2], clampf((dist - w.fall[0]) / (w.fall[1] - w.fall[0]), 0.0, 1.0))
+
+
+## 카드에 적는 설명. have는 이미 가진 등급(-1이면 없음). 있으면 "지금 → 다음"으로 보여 준다
+static func active_desc(id: String, tier: int, have := -1) -> String:
+	var a: Dictionary = ACTIVES[id]
+	return a.desc % [_step(a.count, tier, have), _step(a.power, tier, have)]
+
+
+## have는 이미 산 단계
+static func perk_desc(id: String, tier: int, have: int) -> String:
+	var it: Dictionary = PERKS[id]
+	if not it.has("tier"):
+		return it.desc % roundi(it.show * TIER_POWER[tier])
+	return it.desc.replace("{n}", _step(it.n, mini(have, it.n.size() - 1), have - 1)) if it.has("n") else it.desc
+
+
+static func _step(list: Array, at: int, have: int) -> String:
+	return str(list[at]) if have < 0 or list[have] == list[at] else "%s → %s" % [list[have], list[at]]
 
 
 static func heal_price(day: int) -> int:

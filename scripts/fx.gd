@@ -73,6 +73,9 @@ func gore(z: Zombie, dir: Vector2) -> void:
 func corpse(z: Zombie, dir: int) -> void:
 	if corpses.size() >= MAX_CORPSES:
 		corpses.pop_front()
+	if z.crawl:  # 엎드린 채로 죽는다
+		corpses.append({"id": z.sheet(), "row": z.row(), "x": z.x, "y": z.y, "d": z.d, "face": z.face, "t": 1.0, "low": true})
+		return
 	corpses.append({"id": z.sheet(), "row": z.row(), "x": z.x, "y": z.y, "d": z.d, "face": z.face,
 		"dir": z.fall_dir if z.down > 0.0 else dir, "h": z.tall, "t": 1.0 if z.down > 0.0 else 0.0})
 
@@ -117,9 +120,38 @@ func slash(at: Vector2, face: int, r: float) -> void:
 		part(at + Vector2(cos(a) * r * face, sin(a) * r * 0.8), Vector2(face * 40.0, 20.0), Color("f0e0e0"), 3.0, 0.14, {"grav": 0.0})
 
 
-func splat(at: Vector2) -> void:
-	for i in 7:
-		part(at, Vector2(randf_range(-60, 60), randf_range(-100, -20)), Color("9ed04a"), 2.0, 0.4)
+const ACID := [Color("e0a8ff"), Color("b050f0"), Color("7a2cb8")]
+
+
+## 산성 침이 바닥에 터진다
+func acid(at: Vector2) -> void:
+	var p := Vector2(at.x, Data.GROUND + at.y)
+	light(p, 95.0, Color(0.7, 0.3, 1.0, 0.9), 0.35)
+	rings.append({"p": p, "r": Data.ACID_RADIUS, "life": 0.28, "max": 0.28, "c": Color("d090ff"), "flat": true})
+	for i in 34:
+		var a := randf() * TAU
+		part(p + Vector2(cos(a) * randf_range(0, 14), 0), Vector2(cos(a) * randf_range(20, 130), randf_range(-190, -30)), ACID.pick_random(), randf_range(2, 5), randf_range(0.3, 0.7), {"grav": 420.0, "floor": p.y + randf_range(-6, 6)})
+	for i in 9:
+		_stain(p + Vector2(randf_range(-24, 24), randf_range(-9, 9)), Color(0.42, 0.14, 0.62, 0.55), Vector2(randf_range(8, 20), randf_range(2, 4)))
+
+
+## 불이 안 통하는 적: 불꽃이 튕기고 "면역"이 뜬다
+func no_burn(z: Zombie, at: Vector2) -> void:
+	part(at, Vector2(randf_range(-40, 40), randf_range(-80, -20)), Color("9a9490"), 2.0, 0.3, {"grav": -30.0})
+	if g.time_played - z.told > 0.7:
+		z.told = g.time_played
+		nums.append({"p": Vector2(z.x - 9, z.y + z.d - z.h - 4), "v": Vector2(0, -30), "t": "면역", "c": Color("e8d858"), "life": 0.6, "big": false})
+
+
+## 들고 있던 무기를 떨어뜨린다
+func drop(z: Zombie) -> void:
+	if z.arm == "":
+		return
+	var hand := z.hand()
+	if corpses.size() >= MAX_CORPSES:
+		corpses.pop_front()
+	corpses.append({"arm": z.arm, "x": hand.x, "y": hand.y - z.d, "d": z.d, "t": 0.0, "rot": hand.z, "face": z.face})
+	z.arm = ""
 
 
 func explosion(at: Vector2, r: float, d: float) -> void:
@@ -203,6 +235,13 @@ func _draw_ground() -> void:
 		var k := minf(1.0, c.t / 0.32)
 		var tint := Color(0.72, 0.7, 0.74, clampf((CORPSE_TIME - c.t) / 2.0, 0.0, 1.0))
 		var at := Vector2(c.x, c.y + c.d)
+		if c.has("arm"):
+			var fallen: bool = c.y >= Data.GROUND
+			Art.draw_held(ground, c.arm, at + Vector2(0, -2), 0.12 if fallen else c.rot + c.t * 14.0, c.face, tint)
+			continue
+		if c.has("low"):
+			Art.draw(ground, c.id, c.row, 14, at, c.face, 0.0, tint)
+			continue
 		var lying := 8 if c.id == "final1" else 10
 		if c.id == "dog":  # 배를 보이고 눕는다
 			Art.draw(ground, c.id, c.row, lying, at - Vector2(0, 24.0 * k), c.face, PI * k * c.dir, tint)
@@ -257,12 +296,19 @@ func _draw() -> void:
 		draw_line(b.a, b.b, Color.WHITE, 1.0)
 	for s in g.shots:
 		draw_line(s.p - s.v.normalized() * 12.0, s.p, Color("ff7a50"), 2.0)
-	for s in g.spits:
-		var at := Vector2(s.p.x, s.p.y + s.d)
-		draw_rect(Rect2(roundf(s.p.x) - 3, roundf(Data.GROUND + s.d) - 1, 6, 2), Color(0, 0, 0, 0.4))
-		draw_rect(Rect2((at - Vector2(3, 3)).round(), Vector2(6, 6)), Color("6f9a2c"))
-		draw_rect(Rect2((at - Vector2(2, 2)).round(), Vector2(3, 3)), Color("c6f06a"))
+	for a in g.acids:
+		_mark(a.to, Data.ACID_RADIUS, a.t / Data.ACID_TIME, Color("c060ff"))
+		# 하늘로 솟았다가 표시된 자리로 내리꽂힌다
+		var land := Vector2(a.to.x, Data.GROUND + a.to.y)
+		var up: float = a.t / 0.4
+		var fall: float = (a.t - Data.ACID_TIME + 0.32) / 0.32
+		if up < 1.0:
+			_glob(a.from.lerp(Vector2(lerpf(a.from.x, a.to.x, 0.25), a.from.y - 330.0), up), Vector2.UP)
+		elif fall > 0.0:
+			_glob((land - Vector2(0, 330)).lerp(land, fall), Vector2.DOWN)
 	for n in g.nades:
+		if n.has("foe") and n.foe > 0.0:
+			_mark(n.to, Data.BIRD_BLAST, 1.0 - n.t / Data.BIRD_FALL, Color("ff5040"))
 		draw_rect(Rect2(roundf(n.p.x) - 3, roundf(Data.GROUND + n.d) - 1, 6, 2), Color(0, 0, 0, 0.4))
 		draw_set_transform(Vector2(n.p.x, n.p.y + n.d).round(), n.rot)
 		draw_rect(Rect2(-3, -3, 6, 6), Color("4f7a3e"))
@@ -284,9 +330,30 @@ func _draw() -> void:
 			draw_rect(Rect2(x - 5, y - 15, 10, 15), Color("d8caa8"))
 	for r in rings:
 		var k: float = 1.0 - r.life / r.max
-		draw_arc(r.p, r.r * (0.35 + 0.65 * k), 0, TAU, 28, Color(1, 0.9, 0.7, 1.0 - k), 3.0 * (1.0 - k) + 1.0)
+		if r.has("flat"):
+			draw_set_transform(r.p, 0.0, Vector2(1.0, 0.45))
+		draw_arc(r.p if not r.has("flat") else Vector2.ZERO, r.r * (0.35 + 0.65 * k), 0, TAU, 28, Color(r.get("c", Color(1, 0.9, 0.7)), 1.0 - k), 3.0 * (1.0 - k) + 1.0)
+		draw_set_transform(Vector2.ZERO)
 	for n in nums:
 		Ui.outlined(self, n.p.round(), n.t, n.c, Ui.BOLD if n.big else Ui.SMALL, 12 if n.big else 10)
+
+
+## 곧 터질 자리. 안쪽 원이 다 차면 터진다. at은 바닥 위치(x, 깊이)
+func _mark(at: Vector2, r: float, k: float, col: Color) -> void:
+	draw_set_transform(Vector2(at.x, Data.GROUND + at.y).round(), 0.0, Vector2(1.0, 0.55))
+	draw_circle(Vector2.ZERO, r, Color(col, 0.16))
+	draw_circle(Vector2.ZERO, r * clampf(k, 0.0, 1.0), Color(col, 0.28))
+	draw_arc(Vector2.ZERO, r, 0, TAU, 36, Color(col, 0.75 + 0.25 * sin(k * 40.0)), 2.0)
+	draw_set_transform(Vector2.ZERO)
+
+
+## 날아가는 산성 덩어리와 꼬리
+func _glob(at: Vector2, dir: Vector2) -> void:
+	for i in 7:
+		var p := at - dir * i * 7.0
+		var s := roundf(13.0 - i * 1.7)
+		draw_rect(Rect2((p - Vector2(s, s) / 2.0).round(), Vector2(s, s)), Color(ACID[mini(2, i / 2)], 1.0 - i * 0.12))
+	draw_rect(Rect2((at - Vector2(3, 3)).round(), Vector2(5, 5)), Color("f8e4ff"))
 
 
 func _draw_glow() -> void:

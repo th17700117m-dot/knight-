@@ -130,3 +130,4 @@ if __name__ == "__main__":
     save("saw", noise(0.12, 2) * 0.5 + np.sign(np.sin(2 * np.pi * 95 * t(0.12))) * 0.5 * (0.7 + 0.3 * np.sin(2 * np.pi * 33 * t(0.12))), 0.16)
     save("tesla", mix(square(0.16, 130) * noise(0.16, 2) * env(0.16, 18), sweep(0.16, 2600, 500) * env(0.16, 30) * 0.5), 0.35)
     save("breaker", mix(gun(0.9, 1.8, 7, 260, 26, 0.7, 5), at(0.45, click(260))), 0.95)
+    save("acid", mix(sweep(0.45, 300, 55) * env(0.45, 12), noise(0.6, 3) * env(0.6, 7) * 0.7, at(0.08, noise(0.4, 1) * env(0.4, 9) * 0.35)), 0.6)

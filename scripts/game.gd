@@ -28,7 +28,7 @@ var day_start := {}  ## 이 밤을 시작할 때의 상태. 싸우다 저장하�
 var player := Player.new()
 var zombies: Array[Zombie] = []
 var bullets: Array[Dictionary] = []
-var spits: Array[Dictionary] = []
+var acids: Array[Dictionary] = []  ## 하늘로 쏜 산성 침. 표시된 자리에 떨어진다
 var nades: Array[Dictionary] = []
 var waves: Array[Dictionary] = []
 var pickups: Array[Dictionary] = []
@@ -53,13 +53,17 @@ var turret_cd := 0.0
 var turret_aim := 0.0
 var turret_flash := 0.0
 
-var actives: Array[Dictionary] = []  ## {id, level, cd} 최대 두 개 (Q, E)
+var actives: Array[Dictionary] = []  ## {id, cd} 최대 두 개 (Q, E). 등급은 ranks에 있다
 var flare_t := 0.0
+var flare_power := 0.0
+var stim_t := 0.0
+var stim_power := 0.0
 var demo_cd := 0.0
 var dark_t := 0.0  ## 불이 꺼진 시간
 var shots: Array[Dictionary] = []  ## 적이 쏜 총알
 var beams: Array[Dictionary] = []
 var curses: Array[String] = []
+var curse_day := -99  ## 마지막으로 계약이 진열된 날
 var event := ""  ## 오늘 밤의 특수 규칙
 var next_event := ""
 var streak := 0  ## 안 맞고 이어 잡은 수
@@ -207,6 +211,7 @@ func start_night() -> void:
 	for a in actives:
 		a.cd = 0.0
 	flare_t = 0.0
+	stim_t = 0.0
 	marked = null
 	pet = Pet.make(pet_id, player) if pet_id != "" else null
 	bar_max = Data.BAR_HP * Data.hp_mult(night)
@@ -290,6 +295,9 @@ func add_zombie(id: String, px: float) -> Zombie:
 	z.max_hp *= 1.0 + Data.LEVEL_HP * level
 	z.hp = z.max_hp
 	z.dmg *= 1.0 + Data.LEVEL_DMG * level
+	if z.bomb and zombies.any(func(o): return o.bomb):  # 수류탄 새는 한 번에 한 마리만
+		z.bomb = false
+		z.mutant = false
 	zombies.append(z)
 	return z
 
@@ -328,47 +336,53 @@ func _find_hover() -> void:
 
 func _actives(dt: float) -> void:
 	flare_t = maxf(0.0, flare_t - dt)
+	stim_t = maxf(0.0, stim_t - dt)
 	demo_cd = maxf(0.0, demo_cd - dt)
 	for i in actives.size():
 		var a := actives[i]
 		a.cd = maxf(0.0, a.cd - dt)
 		if input["q" if i == 0 else "e"] and a.cd <= 0.0:
-			a.cd = active_cd(a)
-			_use(a.id, a.level)
+			a.cd = active_cd(a.id)
+			_use(a.id)
 
 
-func active_cd(a: Dictionary) -> float:
-	return float(Data.ACTIVES[a.id].cd) * pow(0.8, int(a.level) - 1)
+func active_cd(id: String) -> float:
+	return Data.ACTIVES[id].cd[rank(id)]
 
 
-func _use(id: String, level: int) -> void:
+func _use(id: String) -> void:
+	var tier := rank(id)
+	var count := int(Data.ACTIVES[id].count[tier])
+	var power := float(Data.ACTIVES[id].power[tier]) / 100.0
 	match id:
 		"grenade":
-			var n := (2 + level) * (2 if synergy("carpet") else 1)
+			var n := count * (2 if synergy("carpet") else 1)
 			for i in n:
 				var k := (i + 0.5) / n
-				throw_grenade(player.x + player.face * lerpf(90.0, 270.0, k), randf_range(0.15, 0.85) * Data.DEPTH)
+				throw_grenade(player.x + player.face * lerpf(90.0, 270.0, k), randf_range(0.15, 0.85) * Data.DEPTH, power)
 		"flare":
-			flare_t = Data.FLARE_TIME + level - 1
+			flare_t = count
+			flare_power = power
 			fx.light(Vector2(player.x + 80.0, 130.0), 520.0, Color(1.0, 0.35, 0.25, 0.8), flare_t)
 			Sfx.play("rpg", 0.5)
-		"quick":
-			for s in slots:
-				if s != "":
-					player.ammo[s] = mag_size(s)
-			player.reload_t = 0.0
-			player.heat = 0.0
-			player.overheated = false
+		"stim":
+			stim_t = count
+			stim_power = power
 			Sfx.play("ready")
 
 
-func throw_grenade(to_x: float, to_d: float) -> void:
+## 지금 효과가 이어지는 중인가 (조명탄, 전투 자극제)
+func active_on(id: String) -> bool:
+	return id == "flare" and flare_t > 0.0 or id == "stim" and stim_t > 0.0
+
+
+func throw_grenade(to_x: float, to_d: float, power := 1.0) -> void:
 	var from := Vector2(player.x, player.y - 45.0)
 	var to := Vector2(clampf(to_x, Data.WALL_X + 8.0, Data.WORLD_W - 45.0), Data.GROUND)
 	var time := clampf(absf(to.x - from.x) / 260.0, 0.35, 0.85)
 	var v := (to - from) / time
 	v.y -= 0.5 * SPIT_GRAVITY * time
-	nades.append({"p": from, "v": v, "d": player.d, "vd": (to_d - player.d) / time, "t": time + 0.12, "rot": 0.0})
+	nades.append({"p": from, "v": v, "d": player.d, "vd": (to_d - player.d) / time, "t": time + 0.12, "rot": 0.0, "dmg": power})
 	Sfx.play("dash", 0.6)
 
 
@@ -376,7 +390,8 @@ func _clear_night() -> void:
 	phase = "clear"
 	phase_t = 2.2
 	dollars += night_cash()
-	spits.clear()
+	acids.clear()
+	nades = nades.filter(func(n): return not n.has("foe"))
 	cars.clear()
 	shots.clear()
 	dark_t = 0.0
@@ -422,7 +437,7 @@ func can_save() -> bool:
 
 
 func _state(at: String) -> Dictionary:
-	return {"version": Save.RUN_VERSION, "phase": at, "level": level, "curses": curses.duplicate(), "next_event": next_event, "streak": streak,
+	return {"version": Save.RUN_VERSION, "phase": at, "level": level, "curses": curses.duplicate(), "curse_day": curse_day, "next_event": next_event, "streak": streak,
 		"night": night, "dollars": dollars, "bosses": bosses, "kills": kills,
 		"time": time_played, "weapons": weapons.duplicate(), "slots": slots.duplicate(), "gear": gear.duplicate(), "bought": bought.duplicate(), "melees": melees.duplicate(), "melee": melee_id, "pets": pets.duplicate(), "pet": pet_id, "ally_gun": ally_gun, "ally_melee": ally_melee, "perks": perks.duplicate(),
 		"ranks": ranks.duplicate(), "offers": offers.duplicate(true), "rerolls": rerolls, "revived": revived, "actives": actives.duplicate(true), "hp": player.hp, "weapon": player.weapon}
@@ -431,7 +446,9 @@ func _state(at: String) -> Dictionary:
 func _load_run(r: Dictionary) -> void:
 	night = int(r.night)
 	level = int(r.level)
-	curses.assign(r.curses)
+	var now := func(id): return Data.RENAMED.get(id, id)
+	curses.assign(r.curses.map(now))
+	curse_day = int(r.get("curse_day", -99))
 	next_event = r.next_event
 	streak = int(r.streak)
 	dollars = int(r.dollars)
@@ -454,15 +471,19 @@ func _load_run(r: Dictionary) -> void:
 	bought.assign(r.get("bought", []))
 	offers.assign(r.offers)
 	for id in r.perks:
-		perks[id] = float(r.perks[id])
+		perks[now.call(id)] = float(r.perks[id])
 	for id in r.get("ranks", {}):
-		ranks[id] = int(r.ranks[id])
+		ranks[now.call(id)] = int(r.ranks[id])
 	rerolls = int(r.rerolls)
 	revived = bool(r.revived)
 	actives.assign(r.actives)
+	for a in actives:
+		a.id = now.call(a.id)
+		if not ranks.has(a.id):  # 산 등급이 없던 옛 저장
+			ranks[a.id] = clampi(int(a.get("level", 1)) - 1, 0, 5)
 	for i in offers.size():  # 이제 진열에 안 나오는 물건이 옛 저장에 있으면 다시 뽑는다
 		var o := offers[i]
-		if o.get("kind", "") in ["weapon", "melee", "gear", "pet"] or o.get("kind", "") == "perk" and Data.PERKS[o.id].has("off"):
+		if o.get("kind", "") in ["weapon", "melee", "gear", "pet"] or Data.RENAMED.has(o.get("id", "")) or o.get("kind", "") == "perk" and (Data.PERKS[o.id].has("off") or Data.PERKS[o.id].get("tier", o.tier) != o.tier) or o.get("kind", "") == "active" and int(o.tier) != next_tier(o.id):
 			offers[i] = _roll_offer(offers.map(func(q): return q.get("id", "")))
 	for id in weapons:
 		player.ammo[id] = mag_size(id)
@@ -541,15 +562,16 @@ func max_hp() -> float:
 
 
 func move_speed() -> float:
-	return Data.PLAYER.speed * (1.0 + Save.stat("speed")) * (1.0 + bonus("speed")) * (0.8 if curses.has("bone") else 1.0)
+	return Data.PLAYER.speed * (1.0 + Save.stat("speed")) * (1.0 + bonus("speed")) * (0.8 if curses.has("bone") else 1.0) * stim_mult()
 
 
-func crit_chance() -> float:
-	return Save.stat("crit") + bonus("crit") + (0.25 if curses.has("bone") else 0.0)
+## 능력치 함수들은 stat(골드 스탯)과 shop(상점에서 산 것과 계약)을 끄고 부를 수 있다. 상점의 성능 표시가 같은 계산을 쓴다
+func crit_chance(stat := true, shop := true) -> float:
+	return (Save.stat("crit") if stat else 0.0) + (bonus("crit") + (0.25 if curses.has("bone") else 0.0) if shop else 0.0)
 
 
 func income_mult() -> float:
-	return (Data.CROW_CASH if pet_id == "crow" else 1.0) * (1.0 + Save.stat("income")) * (1.0 + bonus("greed")) * (1.6 if curses.has("eye") else 1.0)
+	return (Data.CROW_CASH if pet_id == "crow" else 1.0) * (1.0 + Save.stat("income")) * (1.0 + bonus("greed"))
 
 
 func night_cash() -> int:
@@ -561,27 +583,54 @@ func streak_bonus() -> float:
 	return minf(Data.STREAK_MAX, (streak / Data.STREAK_STEP) * Data.STREAK_GAIN)
 
 
+## 언제나 붙는 공격력
+func steady_damage(stat := true, shop := true) -> float:
+	return (1.0 + Save.stat("atk") if stat else 1.0) * ((1.0 + bonus("dmg")) * (1.5 if curses.has("blood") else 1.0) if shop else 1.0)
+
+
 func damage_mult() -> float:
-	var v := (1.0 + Save.stat("atk")) * (1.0 + bonus("dmg"))
-	if curses.has("blood"):
-		v *= 1.5
-	if player.hp < max_hp() * 0.5:
-		v *= 1.0 + 0.6 * perk("rage")
-	if player.x < Data.WALL_X + 70.0:
-		v *= 1.0 + 0.4 * perk("wall")
-	return v
+	return steady_damage() * (1.0 + 0.6 * perk("rage") if player.hp < max_hp() * 0.5 else 1.0)
+
+
+func steady_rate(shop := true) -> float:
+	return (1.0 + bonus("rate")) * (1.4 if curses.has("frenzy") else 1.0) if shop else 1.0
 
 
 func rate_mult() -> float:
-	return 1.0 + bonus("rate")
+	return steady_rate() * stim_mult()
 
 
-func reload_mult() -> float:
-	return 1.0 / (1.0 + Save.stat("reload")) / (1.0 + bonus("reload"))
+func stim_mult() -> float:
+	return 1.0 + stim_power if stim_t > 0.0 else 1.0
 
 
-func mag_size(id: String) -> int:
-	return roundi(Data.WEAPONS[id].mag * (1.0 + bonus("mag")))
+## 선제 사격. 샷건처럼 한 번에 여러 발 맞는 공격은 전부 첫 공격으로 친다
+func first_mult(z: Zombie) -> float:
+	return 1.0 + Data.FIRST_HIT * perk("first") if z.opened < 0.0 or time_played - z.opened < 0.04 else 1.0
+
+
+func reload_mult(stat := true, shop := true) -> float:
+	return 1.0 / (1.0 + Save.stat("reload") if stat else 1.0) / (1.0 + bonus("reload") if shop else 1.0)
+
+
+func mag_size(id: String, shop := true) -> int:
+	return roundi(Data.WEAPONS[id].mag * (1.0 + bonus("mag") if shop else 1.0))
+
+
+## 상점에 보여 주는 무기의 실제 성능. 줄마다 [이름, 기본값, 골드 스탯까지, 상점까지, 소수 자리, 단위]
+func weapon_stats(kind: String, id: String) -> Array:
+	var w := item(kind, id)
+	var dmg := [w.dmg, w.dmg * steady_damage(true, false), w.dmg * steady_damage()]
+	var rate: float = w.rate if kind == "weapon" else 1.0 / float(w.cd)
+	var out := [["공격력"] + dmg + [1, " x %d발" % w.pellets if int(w.get("pellets", 1)) > 1 else ""],
+		["공격 속도", rate, rate, rate * steady_rate(), 1, "/초"]]
+	if kind == "melee":
+		return out + [["공격 범위", w.reach, w.reach, w.reach, 0, ""], ["최대 적중", w.hits, w.hits, w.hits, 0, "명"]]
+	out.append(["치명타 확률", 0.0, crit_chance(true, false) * 100.0, crit_chance() * 100.0, 0, "%"])
+	out.append(["냉각" if w.has("heat") else "장전", w.reload, w.reload * reload_mult(true, false), w.reload * reload_mult(), 2, "초/발" if w.has("shell") else "초"])
+	if not w.has("heat"):
+		out.append(["탄창", w.mag, w.mag, mag_size(id), 0, "발"])
+	return out
 
 
 # --- 상점 규칙 ---------------------------------------------------------
@@ -662,11 +711,8 @@ func _gain(kind: String, id: String, tier := 0) -> void:
 			curses.append(id)
 			player.hp = minf(player.hp, max_hp())
 		"active":
-			for a in actives:
-				if a.id == id:
-					a.level = int(a.level) + 1
-					return
-			actives.append({"id": id, "level": 1, "cd": 0.0})
+			if not has_active(id):
+				actives.append({"id": id, "cd": 0.0})
 
 
 ## 펫은 한 번에 하나만 나간다. 생존자를 부르면 놀고 있는 무기를 알아서 든다
@@ -707,11 +753,13 @@ func rank(id: String) -> int:
 	return int(ranks.get(id, it.get("tier", 0)))
 
 
-func active_level(id: String) -> int:
-	for a in actives:
-		if a.id == id:
-			return int(a.level)
-	return 0
+func has_active(id: String) -> bool:
+	return actives.any(func(a): return a.id == id)
+
+
+## 액티브는 일반부터 한 등급씩만 오른다. 신화 다음은 6(안 나옴)
+func next_tier(id: String) -> int:
+	return rank(id) + 1 if has_active(id) else 0
 
 
 ## 새로 완성된 조합을 도감에 올리고 그 이름을 돌려준다
@@ -723,7 +771,8 @@ func discover() -> Array:
 	return found
 
 
-func roll_offers() -> void:
+## 계약은 아침에 처음 진열할 때만 뜰 수 있다. 다시 뽑기로는 안 나온다
+func roll_offers(morning := true) -> void:
 	offers.clear()
 	var used := []
 	for i in Data.OFFERS:
@@ -731,7 +780,8 @@ func roll_offers() -> void:
 		used.append(o.get("id", ""))
 		offers.append(o)
 	var left := Data.CURSES.keys().filter(func(id): return not curses.has(id))
-	if night >= Data.CURSE_FROM and left.size() and randf() < Data.CURSE_CHANCE:
+	if morning and night >= Data.CURSE_FROM and night - curse_day > Data.CURSE_REST and left.size() and randf() < Data.CURSE_CHANCE:
+		curse_day = night
 		offers[-1] = {"kind": "curse", "id": left.pick_random(), "tier": 0, "price": 0}
 
 
@@ -741,11 +791,11 @@ func _roll_offer(used: Array) -> Dictionary:
 	var r := randf()
 	var open := func(id): return not used.has(id)
 	if r < 0.2:
-		var list := Data.ACTIVES.keys().filter(func(id):
-			var lv := active_level(id)
-			return open.call(id) and Data.ACTIVES[id].tier <= tier and lv < Data.ACTIVES[id].max and (lv > 0 or actives.size() < 2))
+		var list := Data.ACTIVES.keys().filter(func(id): return open.call(id) and next_tier(id) <= tier and (has_active(id) or actives.size() < 2))
 		if list.size():
-			return {"kind": "active", "id": list.pick_random(), "tier": tier, "price": Data.TIER_PRICE[tier]}
+			var pick: String = list.pick_random()
+			var step := next_tier(pick)
+			return {"kind": "active", "id": pick, "tier": step, "price": Data.TIER_PRICE[step]}
 	var room := Data.PERKS.keys().filter(func(id): return open.call(id) and not Data.PERKS[id].has("off") and perk(id) < Data.PERKS[id].get("max", 999.0))
 	var skills := room.filter(func(id): return Data.PERKS[id].get("tier", -1) == tier)
 	var plain := room.filter(func(id): return not Data.PERKS[id].has("tier"))
@@ -764,7 +814,7 @@ func reroll() -> bool:
 		return false
 	dollars -= reroll_price()
 	rerolls += 1
-	roll_offers()
+	roll_offers(false)
 	return true
 
 
@@ -772,7 +822,7 @@ func buy_offer(i: int) -> bool:
 	var o := offers[i]
 	if o.is_empty() or dollars < int(o.price):
 		return false
-	if o.kind == "active" and active_level(o.id) == 0 and actives.size() >= 2:
+	if o.kind == "active" and not has_active(o.id) and actives.size() >= 2:
 		return false  # 한 번에 두 장을 사서 칸이 찬 경우
 	dollars -= int(o.price)
 	_gain(o.kind, o.id, int(o.tier))
@@ -851,11 +901,11 @@ func melee_sweep(m: Dictionary, who: RefCounted, power: float) -> bool:
 	if stabs.is_empty():
 		near.sort_custom(func(a, b): return absf(a.x - who.x) < absf(b.x - who.x))
 	for z: Zombie in near.slice(0, m.hits):
-		var dmg: float = m.dmg * damage_mult() * power
+		var dmg: float = m.dmg * damage_mult() * power * (first_mult(z) if who == player else 1.0)
 		if z.down > 0.0:
 			dmg *= (1.0 + 2.0 * perk("stomp")) * float(m.get("down", 1.0))
 		hurt_legs(z, dmg, who.face)
-		if z.type == "armor" and z.down <= 0.0 and not m.has("armor"):
+		if z.armored() and not m.has("armor"):
 			dmg *= 0.3
 		var head: bool = stabs.has(z) and stabs[z][0] == "head" and z.type != "armor"
 		if head:
@@ -998,9 +1048,14 @@ func _bullets(dt: float) -> void:
 
 
 func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2, part: String) -> void:
+	if b.flame and z.fireproof():  # 소방관에게는 불이 안 통한다
+		fx.no_burn(z, at)
+		return
 	var dmg: float = b.dmg * (Data.falloff(b, b.from.distance_to(at)) if b.has("fall") else 1.0)
-	var armored: bool = z.type == "armor" and z.down <= 0.0 and not b.arrow
+	var armored: bool = z.armored() and not b.arrow
 	var head := part == "head" and not armored
+	if not b.turret:
+		dmg *= first_mult(z)
 	var crit: bool = randf() < crit_chance() or (b.bounced and not b.turret and synergy("pinball"))
 	if crit:
 		dmg *= 2.5
@@ -1009,16 +1064,17 @@ func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2, part: String) -> void:
 	elif head:
 		dmg *= Data.HEAD_MULT
 	elif part == "legs":
-		hurt_legs(z, dmg * (1.0 + 0.5 * perk("legs")), signf(b.v.x))
+		hurt_legs(z, dmg * (1.0 + 0.5 * perk("legs")), signf(b.v.x), true)
 		dmg *= Data.LEGS_MULT * (1.0 + 0.5 * perk("legs"))
 	elif z.down > 0.0:
 		dmg *= Data.DOWN_MULT
+	# 소이탄과 화염방사기를 같이 쓰면 더 센 불 하나가 더 세게, 더 오래 탄다
+	var fire := 0.0 if b.turret else perk("fire")
+	var fire_dps := Data.FIRE_DPS * fire * Data.hp_mult(night)
 	if b.flame:
-		z.burn = 3.0
-		z.burn_dps = maxf(z.burn_dps, b.dmg * 3.0)
-	if perk("fire") > 0 and not b.turret:
-		z.burn = 2.5
-		z.burn_dps = 9.0 * perk("fire") * Data.hp_mult(night)
+		z.ignite(3.0 + Data.FIRE_FLAME_TIME * fire, maxf(b.dmg * 3.0, fire_dps) * (1.0 + Data.FIRE_FLAME_DMG * fire))
+	elif fire > 0.0:
+		z.ignite(Data.FIRE_TIME, fire_dps)
 	damage_zombie(z, dmg, signf(b.v.x) * b.knock, at, {"head": head, "crit": crit,
 		"block": armored and part != "legs", "dir": b.v.normalized(), "soft": b.has("beam") or b.flame})
 	if head and not b.turret:
@@ -1042,13 +1098,17 @@ func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2, part: String) -> void:
 			bullets[-1].fresh = true
 
 
-## 다리에 피해가 쌓이면 넘어진다. 보스는 안 넘어진다.
-func hurt_legs(z: Zombie, dmg: float, dir: float) -> void:
-	if z.is_boss() or z.type == "bird" or z.down > 0.0:
+## 다리에 피해가 쌓이면 넘어진다. 총에 맞아 넘어지면(shot) 앞으로 엎어져 기어 온다. 보스는 안 넘어진다.
+func hurt_legs(z: Zombie, dmg: float, dir: float, shot := false) -> void:
+	if z.is_boss() or z.type == "bird" or z.down > 0.0 or z.crawl:
 		return
 	z.leg_dmg += dmg
 	if z.leg_dmg >= z.max_hp * Data.LEG_SHARE:
-		z.topple(1 if dir >= 0.0 else -1)
+		if shot and z.can_crawl():
+			fx.drop(z)
+			z.cripple()
+		else:
+			z.topple(1 if dir >= 0.0 else -1)
 		fx.dust(Vector2(z.x, z.y + z.d), 8)
 		Sfx.play("stomp", 0.35)
 
@@ -1058,7 +1118,11 @@ func damage_zombie(z: Zombie, dmg: float, knock: float, at: Vector2, opt := {}) 
 		return
 	if z == marked:
 		dmg *= Data.MARK_MULT
+	if z.opened < 0.0:
+		z.opened = time_played
 	z.hp -= dmg
+	if z.hp < z.max_hp * Data.EXEC_BELOW[int(perk("exec"))] and not z.is_boss():
+		z.hp = 0.0
 	if z.type == "final" and z.stage < 3:
 		var line := z.max_hp * (3 - z.stage) / 3.0
 		if z.hp <= line:
@@ -1095,11 +1159,12 @@ func kill_zombie(z: Zombie, opt := {}) -> void:
 		cash_left -= cash
 		if curses.has("flesh"):
 			heal(2.0)
-		if opt.get("head", false) and perk("exec") > 0.0:
-			player.rush_t = 3.0 * perk("exec")
 		_drop_cash(z, cash, 8 if z.is_boss() else 1)
 		if perk("leech") > 0:
 			heal(4.0 if synergy("vampire") and opt.get("crit", false) else perk("leech"))
+	if z.bomb:  # 쥐고 있던 수류탄이 떨어져 아래의 좀비들이 맞는다
+		drop_grenade(z, Vector2(z.x, z.d), false)
+	fx.drop(z)
 	fx.gore(z, opt.get("dir", Vector2.UP))
 	if z.is_boss() or not (fused or opt.has("chain") or z.type in ["bomber", "bird"]):
 		fx.corpse(z, 1 if opt.get("dir", Vector2.RIGHT).x >= 0.0 else -1)
@@ -1142,7 +1207,7 @@ func explode(at: Vector2, radius: float, dmg: float, player_dmg := 0.0) -> void:
 		if d < radius:
 			var dir := 1.0 if z.x >= at.x else -1.0
 			var hit := dmg * (1.0 - 0.5 * d / radius)
-			if z.type == "armor" and z.down <= 0.0:
+			if z.armored():
 				hit *= Data.ARMOR_BLAST
 			hurt_legs(z, hit, dir)
 			damage_zombie(z, hit, dir * 240.0, z.center(),
@@ -1171,7 +1236,7 @@ func hurt_player(dmg: float, from_x: float) -> void:
 		Sfx.play("clank")
 	if gear.has("vest"):
 		dmg *= Data.VEST
-	player.hp -= dmg * (1.4 if curses.has("eye") else 1.0)
+	player.hp -= dmg * (1.4 if curses.has("frenzy") else 1.0)
 	if gear.has("medkit") and player.hp > 0.0 and player.hp < max_hp() * Data.KIT_BELOW:
 		gear.erase("medkit")
 		heal(max_hp() * Data.KIT_HEAL)
@@ -1297,18 +1362,38 @@ func _turret(dt: float) -> void:
 		Sfx.play("turret", 0.7)
 
 
+## 산성 침: 지금 주인공이 선 자리를 노린다
+func spit_acid(z: Zombie) -> void:
+	acids.append({"from": Vector2(z.x + z.face * 4.0, z.y + z.d - (24.0 if z.crawl else 66.0)), "to": Vector2(player.x, player.d), "t": 0.0, "dmg": z.dmg * 1.4})
+	Sfx.play("spit", 0.9)
+
+
+func _acid_lands(a: Dictionary) -> void:
+	var to: Vector2 = a.to
+	fx.acid(to)
+	Sfx.play("acid", 0.8)
+	if floor_dist(to, player.x, player.d) < Data.ACID_RADIUS and player.y > Data.GROUND - 40.0:
+		hurt_player(a.dmg, to.x)
+	if pet != null and floor_dist(to, pet.x, pet.d) < Data.ACID_RADIUS:
+		pet.hurt(a.dmg, to.x, self)
+	if absf(to.x - Data.BAR_X) < Data.ACID_RADIUS:
+		hurt_barricade(a.dmg)
+
+
+## 새가 쥐고 있던 수류탄. hostile이면 주인공도 다친다
+func drop_grenade(z: Zombie, to: Vector2, hostile := true) -> void:
+	var from := Vector2(z.x, z.y + 12.0)
+	var time := sqrt(2.0 * maxf(1.0, Data.GROUND - from.y) / SPIT_GRAVITY)
+	nades.append({"p": from, "v": Vector2((to.x - from.x) / time, 0.0), "d": z.d, "vd": (to.y - z.d) / time, "t": Data.BIRD_FALL, "rot": 0.0, "dmg": 1.0,
+		"foe": z.dmg * 2.4 if hostile else 0.0, "to": to})
+
+
 func _projectiles(dt: float) -> void:
-	for s in spits:
-		s.v.y += SPIT_GRAVITY * dt
-		s.p += s.v * dt
-		s.d += s.vd * dt
-		if absf(s.d - player.d) < 10.0 and absf(s.p.x - player.x) < 10.0 and s.p.y > player.y - 58.0 and s.p.y < player.y + 2.0:
-			hurt_player(s.dmg, s.p.x - s.v.x)
-			s.p.y = 9999.0
-		elif s.p.y >= Data.GROUND:
-			fx.splat(Vector2(s.p.x, Data.GROUND + s.d))
-			s.p.y = 9999.0
-	spits = spits.filter(func(s): return s.p.y < 9000.0)
+	for a in acids:
+		a.t += dt
+		if a.t >= Data.ACID_TIME:
+			_acid_lands(a)
+	acids = acids.filter(func(a): return a.t < Data.ACID_TIME)
 	for n in nades:
 		n.v.y += SPIT_GRAVITY * dt
 		n.p += n.v * dt
@@ -1320,7 +1405,10 @@ func _projectiles(dt: float) -> void:
 			n.v = Vector2(n.v.x * 0.4, -n.v.y * 0.3)
 			n.vd *= 0.4
 		if n.t <= 0.0:
-			explode(Vector2(n.p.x, n.d), Data.GRENADE_RADIUS, Data.GRENADE_DMG * damage_mult() * Data.hp_mult(night))
+			if n.has("foe"):
+				explode(Vector2(n.p.x, n.d), Data.BIRD_BLAST, Data.GRENADE_DMG * 0.5 * Data.hp_mult(night), n.foe)
+			else:
+				explode(Vector2(n.p.x, n.d), Data.GRENADE_RADIUS, Data.GRENADE_DMG * n.dmg * damage_mult() * Data.hp_mult(night))
 	nades = nades.filter(func(n): return n.t > 0.0)
 	dark_t = maxf(0.0, dark_t - dt)
 	for s in shots:

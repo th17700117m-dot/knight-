@@ -201,8 +201,12 @@ func _row(y: int, kind: String, id: String) -> void:
 	var it := g.item(kind, id)
 	var have := g.owns(kind, id)
 	Ui.panel(root, Rect2(10, y, 304, 66), Color("26263c") if have else Ui.PANEL, Color("8f8ba8") if have else Ui.LINE)
-	Ui.label(root, Rect2(88, y + 9, 170, 14), it.name, Ui.TEXT if have else Color("b8b4c8"), Ui.BOLD)
-	Ui.label(root, Rect2(88, y + 26, 172, 30), it.desc, Ui.TEXT if have else Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_LEFT, true)
+	var stats := Input.is_key_pressed(KEY_SHIFT) and kind in ["weapon", "melee"]
+	Ui.label(root, Rect2(88, y + (1 if stats else 9), 170, 14), it.name, Ui.TEXT if have else Color("b8b4c8"), Ui.BOLD)
+	if stats:
+		_stats(Vector2(88, y + 14), g.weapon_stats(kind, id))
+	else:
+		Ui.label(root, Rect2(88, y + 26, 172, 30), it.desc, Ui.TEXT if have else Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_LEFT, true)
 	Ui.panel(root, Rect2(14, y + 4, 68, 58), Color("3a3954"), Color("4a4866"))
 	_icon(root, id, Vector2(16, y + 5)).modulate = Color.WHITE if have else Color(0.72, 0.72, 0.8)
 	if have and kind == "weapon":
@@ -238,6 +242,33 @@ func _row(y: int, kind: String, id: String) -> void:
 			_lock(Vector2(264, y + 17))
 		Ui.button(root, Rect2(260, y + 34, 48, 19), "%dG" % it.gold,
 			func(): _try(g.buy_with_gold(kind, id), true), Ui.GOLD, Save.gold >= it.gold, true)
+
+
+## 시프트를 누르고 있는 동안: 무기의 실제 성능. 최종값 = 기본 + 골드 스탯(노랑) + 상점(하늘색)
+func _stats(at: Vector2, rows: Array) -> void:
+	for s in rows:
+		var fine := pow(10.0, s[4])
+		# 화면에 적는 자리에서 먼저 반올림하고 빼야 합이 딱 맞는다
+		var a := roundf(s[1] * fine)
+		var b := roundf(s[2] * fine)
+		var c := roundf(s[3] * fine)
+		var line := [[s[0] + " ", Ui.DIM], [_num(c / fine) + s[5], Ui.TEXT]]
+		if a != b or b != c:
+			line.append([" = " + _num(a / fine), Ui.TEXT])
+			for it in [[b - a, Ui.GOLD], [c - b, Color("73ccff")]]:
+				if it[0] != 0.0:
+					line.append([(" + " if it[0] > 0.0 else " - ") + _num(absf(it[0]) / fine), it[1]])
+		_line(root, at, line)
+		at.y += 10
+
+
+static func _num(v: float) -> String:
+	return str(snappedf(v, 0.01)).trim_suffix(".0")
+
+
+func _input(e: InputEvent) -> void:
+	if visible and e is InputEventKey and e.keycode == KEY_SHIFT and not e.echo:
+		refresh.call_deferred()
 
 
 ## 앞의 물건을 아직 안 사서 잠긴 표시
@@ -301,14 +332,17 @@ func _card(i: int) -> void:
 	var col: Color = Data.TIER_COLORS[tier]
 	var it: Dictionary = Data.PERKS[id] if o.kind == "perk" else Data.ACTIVES[id]
 	var kind := "스킬" if it.has("tier") else "능력치"
-	var desc: String = it.desc
+	var desc := ""
+	var owned := false
 	var sold := false
-	if not it.has("tier"):
-		desc = it.desc % roundi(it.show * Data.TIER_POWER[tier])
-	elif o.kind == "active":
-		var lv := g.active_level(id)
-		kind = "액티브" if lv == 0 else "액티브 %d단계" % (lv + 1)
-		sold = lv == 0 and g.actives.size() >= 2
+	if o.kind == "active":
+		owned = g.has_active(id)
+		kind = "액티브"
+		sold = not owned and g.actives.size() >= 2
+		desc = Data.active_desc(id, tier, g.rank(id) if owned else -1)
+	else:
+		owned = it.has("tier") and g.perk(id) > 0.0
+		desc = Data.perk_desc(id, tier, int(g.perk(id)))
 	# 사면 조합이 완성되는 카드. 아직 모르는 조합이면 물음표만 보인다
 	for s in Data.SYNERGIES:
 		var need: Array = Data.SYNERGIES[s].need
@@ -318,6 +352,9 @@ func _card(i: int) -> void:
 	var x := r.position.x
 	var y := r.position.y
 	Ui.label(root, Rect2(x + 6, y + 3, 90, 16), it.name, col, Ui.BOLD)
+	if owned:  # 이미 가진 스킬
+		var w := Ui.BOLD.get_string_size(it.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		Ui.label(root, Rect2(x + 8 + w, y + 3, 60, 16), "(업그레이드)", col, Ui.SMALL, 10)
 	Ui.label(root, Rect2(x + 84, y + 3, 60, 16), Data.TIERS[tier], col, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 	Ui.label(root, Rect2(x + 6, y + 20, 138, 26), desc, Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_LEFT, true)
 	Ui.label(root, Rect2(x + 6, y + 49, 76, 18), kind, Ui.GOLD if kind.begins_with("조합") else Ui.DIM, Ui.SMALL, 10)
@@ -331,7 +368,7 @@ func _owned() -> void:
 	var skills := []
 	var stats := []
 	for a in g.actives:
-		skills.append(["%s %d단계" % [Data.ACTIVES[a.id].name, a.level], Data.TIER_COLORS[g.rank(a.id)]])
+		skills.append(["%s %s" % [Data.ACTIVES[a.id].name, Data.TIERS[g.rank(a.id)]], Data.TIER_COLORS[g.rank(a.id)]])
 	for id in g.perks:
 		var it: Dictionary = Data.PERKS[id]
 		if it.has("tier"):

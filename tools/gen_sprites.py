@@ -83,6 +83,7 @@ def walk(i, stride=0.5, lift=0.75, base=0.12):
     return legs
 
 
+HANDS = {}  # 무기를 쥘 앞손: 그림마다 줄마다 칸별 (x, y, 무기 각도). 각도는 오른쪽이 0, 아래가 양수
 HIT = {}  # 그림마다 칸별 [머리, 몸통, 다리] 네모 (x, y, w, h). 발끝이 (0, 0)
 
 
@@ -152,6 +153,7 @@ class Man:
         c.limb(e, w, *p["rfarm"], fore or sleeve)
         tip = polar(w, b, p["hand"] * 0.9)
         c.limb(w, tip, p["hand"], p["hand"] * 0.85, hand)
+        self.grip = (tip, b)
         if claw:
             for k in (-0.5, 0.0, 0.5):
                 q = polar(tip, b + k, p["hand"] * 1.7)
@@ -188,6 +190,24 @@ def long_hair(col):
     return f
 
 
+def ponytail(col):
+    m = Mat(col, folds(3, -1))
+
+    def f(c, x, y, rx, ry):
+        c.limb((x - rx * 0.3, y - ry * 0.5), (x + rx * 0.35, y - ry * 0.7), rx * 0.88, rx * 0.6, m, False)
+        c.limb((x - rx * 0.95, y - ry * 0.55), (x - rx * 2.0, y + ry * 0.9), rx * 0.4, rx * 0.22, m, False)
+    return f
+
+
+def bob(col):
+    m = Mat(col, folds(3, -1))
+
+    def f(c, x, y, rx, ry):
+        c.limb((x - rx * 0.3, y - ry * 0.5), (x + rx * 0.4, y - ry * 0.68), rx * 0.92, rx * 0.66, m, False)
+        c.limb((x - rx * 0.62, y - ry * 0.4), (x - rx * 0.6, y + ry * 0.75), rx * 0.62, rx * 0.5, m, False)
+    return f
+
+
 def patchy(col):
     m = Mat(col)
 
@@ -217,81 +237,191 @@ def living_face(c, x, y, rx, ry):
 
 # --- 주인공 -----------------------------------------------------------
 
-JACKET = Mat("#50616b", layers(seam(1.2, -1.6), folds(5), band(0.86, 1.0, ramp("#2e2620"))), seed=3)
-SLEEVE = Mat("#50616b", folds(4), seed=4)
-JEANS = Mat("#39405a", layers(folds(5), band(0.0, 0.08, None, -1)), seed=5)
-BOOTS = Mat("#3c2f28", seed=6)
+GREEN = "#435237"
+JACKET = Mat(GREEN, layers(seam(1.6, -1.6), folds(5)), seed=3)
+TAIL = Mat(GREEN, layers(folds(4, -0.8), band(0.86, 1.0, None, -1)), seed=8)
+TAIL_IN = Mat("#2f3a26", folds(4, -0.8), seed=9)
+SLEEVE = Mat(GREEN, folds(4), seed=4)
+JEANS = Mat("#3a3d42", layers(folds(5), band(0.0, 0.08, None, -1)), seed=5)
+BOOTS = Mat("#2a2624", seed=6)
 SKIN = Mat("#c99470")
 GLOVE = Mat("#2c2a30")
+RUBBER = Mat("#3a3e46", spread=0.9)
+WEB = Mat("#2a2d28", spread=0.95)
+EYE = "#a6f0dc"
 
 
-def hero_head(m):
-    m.head(SKIN, short_hair("#3a2a22"))
+def gas_mask(m):
+    """얼굴을 덮는 군용 방독면. 뺨에 짧은 정화통이 붙고, 둥근 유리알만 희미하게 빛난다"""
+    c = m.c
     x, y = m.skull
-    living_face(m.c, x, y, *m.p["head"])
     rx, ry = m.p["head"]
-    m.c.dot(x - rx * 0.1, y + ry * 0.62, "#7d5a48", 4, 1)
+    m.head(SKIN, short_hair("#2c2420"))
+    c.limb((x + rx * 0.35, y - ry * 0.1), (x + rx * 0.45, y + ry * 0.45), rx * 0.78, rx * 0.66, RUBBER)
+    c.line((x - rx * 0.9, y - ry * 0.12), (x + rx * 0.1, y - ry * 0.18), "#17181d")  # 머리끈
+    c.line((x - rx * 0.6, y + ry * 0.4), (x + rx * 0.1, y + ry * 0.3), "#17181d")
+    c.dot(x + rx * 0.25, y - ry * 0.36, "#15161c", 4, 4)
+    c.dot(x + rx * 0.25 + 1, y - ry * 0.36 + 1, EYE, 2, 2)
+    c.dot(x + rx * 0.25 + 1, y - ry * 0.36 + 1, "#e8fff6")
+    c.limb((x + rx * 0.55, y + ry * 0.62), (x + rx * 0.6, y + ry * 0.64), 1.9, 1.9, Mat("#80868e", spread=0.8))
+    c.dot(x + rx * 0.55, y + ry * 0.6, "#23262c")
+
+
+def coat_tail(m, back, sway, near):
+    """무릎 위까지 오는 야상 자락. 다리를 따라 조금 벌어지고, 걸음마다 한 박자 늦게 흔들린다"""
+    x, y = m.hip
+    front, rear = max(m.legs[0][0][0], m.legs[1][0][0], x), min(m.legs[0][0][0], m.legs[1][0][0], x)
+    hem = y + 10.5
+    b = x - 5.6 + (rear - x) * 0.45 - back * 4.5 + sway
+    f = x + 5.0 + (front - x) * 0.3
+    up = back * 3.5
+    if near:  # 앞이 트여 있어 앞다리가 나온다
+        m.c.poly([(x - 5, y - 4), (x + 3.8, y - 4), ((x + f) / 2 + 0.6, hem - 2.5), (x - 0.5, hem - up * 0.4), (b, hem - up)], TAIL, 0.5)
+        m.c.dot(x - 3.6, y + 3, "#2f3a26", 5, 1)  # 옆 주머니 덮개
+    else:
+        m.c.poly([(x - 4, y - 4), (x + 5, y - 4), (f, hem - 2), (x, hem - 1), (b + 2, hem - up - 1.5)], TAIL_IN, 0.3)
+
+
+def coat_gear(m):
+    """내린 후드, 어깨끈, 탄창 주머니가 달린 조끼, 허리띠"""
+    c = m.c
+    s, h, n = m.shoulder, m.hip, m.neck
+    c.limb((n[0] - 4.2, n[1] + 1.2), (n[0] - 1.0, n[1] + 2.6), 2.9, 2.3, Mat("#46552f", folds(2, -0.9), seed=12))
     # 목에 두른 붉은 천: 어두운 화면에서 주인공을 바로 찾게 해 준다
-    red = Mat("#a03028", folds(3))
-    m.c.limb((m.neck[0] - 2, m.neck[1] + 1.5), (m.neck[0] + 2.4, m.neck[1] + 0.6), 2.3, 2.0, red)
-    m.c.limb((m.neck[0] - 3, m.neck[1] + 1.5), (m.neck[0] - 6.5, m.neck[1] + 5.0), 1.5, 0.9, red)
+    red = Mat("#a83028", folds(3))
+    c.limb((n[0] - 2.0, n[1] + 0.8), (n[0] + 2.4, n[1] + 0.8), 1.8, 1.7, red)
+    c.limb((n[0] + 1.6, n[1] + 1.8), (n[0] + 2.4, n[1] + 4.6), 1.5, 0.8, red)
+    c.limb((s[0] + 1.2, s[1] + 5.2), (h[0] + 1.0, h[1] - 6.0), 5.7, 5.0, WEB)
+    c.line((s[0] - 1.5, s[1] - 1.5), (s[0] - 2.5, s[1] + 5), "#23261f", 2)
+    pouch = Mat("#6d6a4a", spread=0.8)
+    for k in range(3):
+        x, y = h[0] - 2.2 + k * 2.9, h[1] - 9.5
+        c.poly([(x, y), (x + 2.2, y), (x + 2.2, y + 4.6), (x, y + 4.6)], pouch, 0.6)
+    c.dot(s[0] + 2.4, s[1] + 3.6, "#c8ccc0", 2, 1)
+    c.limb((h[0] - 4.2, h[1] - 2.2), (h[0] + 4.4, h[1] - 2.2), 1.2, 1.2, Mat("#4a3a28"))
+    c.dot(h[0] + 1.8, h[1] - 3, "#c0a860", 2, 2)
 
 
-def hero(path="hero.png", head=None, pack_color="#5d5136"):
-    head = head or hero_head
-
-    def frame(legs, lean, crouch=0.0):
-        c = Canvas(72, 72, 36, 69)
-        m = Man(c, plan(), legs, lean, -lean * 0.4, crouch)
-        m.leg(1, JEANS, BOOTS)
-        pack = Mat(pack_color, layers(band(0.3, 0.38, None, -2), folds(5)), seed=9)
-        back = m.shoulder
-        c.limb((back[0] - 6.2, back[1] + 1.5), (back[0] - 6.8, back[1] + 10), 3.4, 3.8, pack)
-        m.leg(0, JEANS, BOOTS)
-        m.body(JACKET, JEANS)
-        c.line((back[0] - 4, back[1] - 1), (back[0] - 1.5, back[1] + 9), "#463c26")
-        head(m)
-        return c.image()
-
-    stand = [(0.16, 0.12), (-0.14, 0.10)]
-    rows = [
-        [frame(walk(i, 0.52, 0.7), 0.05) for i in range(8)],
-        [frame(walk(i, 0.85, 1.35, 0.25), 0.28) for i in range(8)],
-        [frame(stand, 0.03), frame([(0.9, 1.3), (-0.1, 0.8)], 0.1)] + [roll_frame(k) for k in range(4)] + [frame(stand, 0.03), kneel(head)],
-    ]
-    sheet(rows, path)
+def knee_pads(m):
+    for i in (0,):
+        k = m.legs[i][0]
+        m.c.limb((k[0] + 0.7, k[1] - 1.2), (k[0] + 0.7, k[1] + 1.4), 2.5, 2.3, Mat("#23252a", spread=0.95))
 
 
-def kneel(head):
-    """쓰러지기 직전: 한쪽 무릎을 꿇고 고개를 숙인다"""
+class Look:
+    """사람 하나의 옷차림. 자세는 같고 옷과 얼굴만 다르다"""
+
+    def __init__(self, jacket, sleeve, pants, head, coat=False, extra=None, hand=GLOVE, cap="#2c2420"):
+        self.jacket, self.sleeve, self.pants, self.head, self.coat = jacket, sleeve, pants, head, coat
+        self.extra, self.hand, self.cap = extra, hand, cap
+
+
+def person(look, legs, lean, crouch=0.0, back=0.0, sway=0.0, head_lean=None, arms=None):
     c = Canvas(72, 72, 36, 69)
-    m = Man(c, plan(), [(1.4, 1.45), (-0.05, 1.5)], 0.42, 0.45)
-    m.arm(0.35, 0.5, SLEEVE, GLOVE, off=1.5)
-    m.leg(1, JEANS, BOOTS)
-    m.leg(0, JEANS, BOOTS)
-    m.body(JACKET, JEANS)
-    head(m)
-    m.arm(0.75, 1.0, SLEEVE, GLOVE, off=-1.0)
+    m = Man(c, plan(), legs, lean, -lean * 0.4 if head_lean is None else head_lean, crouch)
+    if arms:
+        m.arm(*arms[1], look.sleeve, look.hand, off=1.5)
+    if look.coat:
+        coat_tail(m, back, sway, False)
+    m.leg(1, look.pants, BOOTS)
+    m.leg(0, look.pants, BOOTS)
+    if look.coat:
+        knee_pads(m)
+    m.body(look.jacket, look.pants)
+    if look.coat:
+        coat_tail(m, back, sway, True)
+    if look.extra:
+        look.extra(m)
+    look.head(m)
+    if arms:
+        m.arm(*arms[0], look.sleeve, look.hand, off=-1.0)
     return c.image()
 
 
-def survivor_head(m):
-    m.head(Mat("#b9835f"), short_hair("#6b5a48"))
+STAND = [(0.16, 0.12), (-0.14, 0.10)]
+KNEEL = [(1.4, 1.45), (-0.05, 1.5)]
+
+
+def hero():
+    look = Look(JACKET, SLEEVE, JEANS, gas_mask, coat=True, extra=coat_gear)
+
+    def sway(i, k):
+        return k * math.sin(i / 8 * math.tau * 2 - 0.9)
+    rows = [
+        [person(look, walk(i, 0.52, 0.7), 0.05, back=0.12, sway=sway(i, 0.9)) for i in range(8)],
+        [person(look, walk(i, 0.85, 1.35, 0.25), 0.28, back=0.75, sway=sway(i, 1.6)) for i in range(8)],
+        [person(look, STAND, 0.03), person(look, [(0.9, 1.3), (-0.1, 0.8)], 0.1, back=0.5)] + [roll_frame(look, k) for k in range(4)]
+        + [person(look, STAND, 0.03), person(look, KNEEL, 0.42, head_lean=0.45, arms=[(0.75, 1.0), (0.35, 0.5)])],
+    ]
+    sheet(rows, "hero.png")
+
+
+# --- 다친 경찰 (동료) ---------------------------------------------------
+
+NAVY = "#39456e"
+COP_SLEEVE = Mat(NAVY, folds(4), seed=33)
+COP_FORE = Mat(NAVY, layers(folds(4), band(0.15, 0.7, ramp("#b8b09c")), band(0.36, 0.5, ramp("#8a2a2c"))), seed=33)  # 다친 팔에 감은 붕대
+COP = Look(Mat(NAVY, folds(5), seed=31), COP_SLEEVE, Mat("#272c40", folds(5), seed=32), None)
+BANDAGE = Mat("#b8b09c", folds(2, -0.8), spread=0.5)
+
+
+def cop_head(m):
+    """수염이 거뭇한 중년. 이마에 붕대를 감고 근무모를 눌러썼다"""
+    c = m.c
+    m.head(Mat("#b9835f"), short_hair("#4a4644"))
     x, y = m.skull
     rx, ry = m.p["head"]
-    living_face(m.c, x, y, rx, ry)
-    m.c.limb((x + rx * 0.1, y + ry * 0.75), (x + rx * 0.6, y + ry * 0.6), 2.0, 1.6, Mat("#6b5a48", folds(2)))
-    cap = Mat("#56613c", folds(4))
-    m.c.limb((x - rx * 0.5, y - ry * 0.75), (x + rx * 0.4, y - ry * 0.8), 3.2, 2.9, cap)
-    m.c.limb((x + rx * 0.6, y - ry * 0.55), (x + rx * 1.7, y - ry * 0.4), 1.0, 0.7, cap)
+    living_face(c, x, y, rx, ry)
+    c.limb((x + rx * 0.05, y + ry * 0.68), (x + rx * 0.62, y + ry * 0.62), 1.9, 1.5, Mat("#5a5048", folds(2, -0.6)))  # 수염
+    c.dot(x + rx * 0.45, y + ry * 0.45, "#7c4a40", 2, 1)
+    c.dot(x + rx * 0.15, y + ry * 0.12, "#8f3030", 1, 3)  # 뺨의 상처
+    c.limb((x - rx * 0.8, y - ry * 0.3), (x + rx * 0.72, y - ry * 0.38), 1.1, 1.1, BANDAGE)
+    c.dot(x - rx * 0.35, y - ry * 0.46, "#8a2a2c", 2, 2)
+    cap = Mat("#2a3152", spread=0.85)
+    c.limb((x - rx * 0.6, y - ry * 0.86), (x + rx * 0.45, y - ry * 0.92), 2.7, 2.8, cap)
+    c.limb((x + rx * 0.5, y - ry * 0.6), (x + rx * 1.5, y - ry * 0.46), 1.0, 0.7, Mat("#16181f", spread=0.9))
+    c.dot(x + rx * 0.55, y - ry * 1.2, "#e0c050", 2, 2)
+
+
+def cop_gear(m):
+    """검은 방탄조끼에 흰 글씨 자국, 어깨 견장과 무전기, 장비 벨트, 허벅지 붕대"""
+    c = m.c
+    s, h = m.shoulder, m.hip
+    c.limb((s[0] + 0.4, s[1] + 4.4), (h[0] + 0.2, h[1] - 5.4), 6.4, 5.4, Mat("#1f222b", layers(band(0.66, 0.72, None, 1.6), stains(0.12)), spread=0.95, seed=34))
+    for k in (0, 2, 3, 5, 7):  # 글씨처럼 보이는 흰 자국
+        c.dot(s[0] - 3.0 + k, s[1] + 5.2, "#e4e6ea", 1, 3)
+    c.dot(s[0] - 3.0, s[1] + 5.2, "#e4e6ea", 8, 1)
+    c.limb((s[0] - 1.6, s[1] - 1.4), (s[0] + 1.6, s[1] - 1.6), 1.4, 1.3, Mat("#1f222b"))
+    c.dot(s[0] - 1.6, s[1] - 2.4, "#d8b850", 3, 1)
+    c.dot(s[0] + 3.4, s[1] + 0.6, "#0e1016", 2, 4)
+    c.dot(s[0] + 3.4, s[1] + 0.6, "#e05a40")
+    c.limb((h[0] - 4.2, h[1] - 0.8), (h[0] + 4.2, h[1] - 0.8), 1.4, 1.4, Mat("#15161c", spread=0.9))
+    c.dot(h[0] + 2, h[1] - 1.6, "#c8ccd4", 2, 2)
+    c.limb((h[0] - 3.6, h[1] + 1.0), (h[0] - 3.4, h[1] + 4.0), 1.8, 1.5, Mat("#15161c", spread=0.95))
+    knee = m.legs[0][0]
+    p0 = (h[0] + (knee[0] - h[0]) * 0.5, h[1] + (knee[1] - h[1]) * 0.5)
+    p1 = (h[0] + (knee[0] - h[0]) * 0.8, h[1] + (knee[1] - h[1]) * 0.8)
+    c.limb(p0, p1, 3.5, 3.3, BANDAGE)
+    c.dot((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2 - 1, "#8a2a2c", 2, 3)
+
+
+COP.head, COP.extra = cop_head, cop_gear
+
+
+def limp(i):
+    """앞쪽 다리를 다쳤다. 그 다리는 뻣뻣하게 끌고, 딛는 순간 몸이 기운다"""
+    p = i / 8 * math.tau
+    legs = [(math.sin(p) * 0.26 + 0.06, 0.05 + max(0, math.cos(p)) * 0.12), (math.sin(p + math.pi) * 0.4 + 0.04, 0.14 + max(0, math.cos(p + math.pi)) * 0.7)]
+    return legs, 0.1 + 0.09 * max(0.0, math.sin(p + 0.6))
 
 
 def survivor():
-    global JACKET, JEANS
-    keep = JACKET, JEANS
-    JACKET, JEANS = Mat("#8a5b30", layers(folds(5), band(0.45, 0.52, ramp("#3a2a1a"))), seed=31), Mat("#4a4a3c", folds(5), seed=32)
-    hero("survivor.png", survivor_head, "#3f4a3a")
-    JACKET, JEANS = keep
+    rows = [
+        [person(COP, *limp(i)) for i in range(8)],
+        [person(COP, *limp(i)) for i in range(8)],
+        [person(COP, STAND, 0.05)] * 7 + [person(COP, KNEEL, 0.42, head_lean=0.45, arms=[(0.75, 1.0), (0.35, 0.5)])],
+    ]
+    sheet(rows, "survivor.png")
 
 
 def flyer(path, body, wing_color, beak, eye, owl=False):
@@ -372,43 +502,83 @@ def boar():
     sheet([row], "boar.png")
 
 
-def roll_frame(k):
+def roll_frame(look, k):
     c = Canvas(72, 72, 36, 69)
     a = k * math.pi / 2
     o = (0, -13)
 
     def at(x, y):
         return (o[0] + x * math.cos(a) - y * math.sin(a), o[1] + x * math.sin(a) + y * math.cos(a))
-    c.limb(at(-6, -2), at(3, -8), 6, 5.6, JACKET)
-    c.limb(at(-5, 3), at(6, 6), 4, 3.4, JEANS)
-    c.limb(at(6, 6), at(0, 10), 3, 2.4, JEANS)
+    if look.coat:  # 몸을 감으며 따라오는 자락
+        c.poly([at(-7, -7), at(-3, 8), at(-8, 10), at(-11, 4), at(-11, -3)], TAIL, 0.4)
+    c.limb(at(-6, -2), at(3, -8), 6, 5.6, look.jacket)
+    c.limb(at(-5, 3), at(6, 6), 4, 3.4, look.pants)
+    c.limb(at(6, 6), at(0, 10), 3, 2.4, look.pants)
     c.limb(at(0, 10), at(5, 11), 2.1, 1.8, BOOTS)
-    c.limb(at(7, -4), at(8, -3), 4.3, 4.0, SKIN)
-    c.limb(at(7.5, -7), at(10, -4), 3.2, 2.6, Mat("#3a2a22"), False)
-    c.limb(at(2, -6), at(8, 4), 2.4, 2.0, SLEEVE)
+    c.limb(at(7, -4), at(8, -3), 4.3, 4.0, RUBBER if look.coat else SKIN)
+    c.limb(at(7.5, -7), at(10, -4), 3.2, 2.6, Mat(look.cap), False)
+    if look.coat:
+        c.dot(*at(10, -1), EYE, 2, 2)
+    c.limb(at(2, -6), at(8, 4), 2.4, 2.0, look.sleeve)
     return c.image()
 
 
 # --- 좀비 -------------------------------------------------------------
 
-def zombie_rows(variants, path, size=(72, 72), origin=(36, 69), **style):
-    rows = []
+def zombie_rows(variants, path, size=(72, 72), origin=(36, 69), low=False, **style):
+    rows, lows = [], []
     for v in variants:
         s = {**style, **v}
+        if path in ("walker.png", "armor.png"):
+            s["held"] = []
+            HANDS.setdefault(path[:-4], []).append(s["held"])
         rows.append([zombie_frame(s, i, size, origin) for i in range(11)])
-    HIT[path[:-4]] = [zombie_frame({**style, **variants[0]}, i, size, origin, True) for i in range(11)]
+        HIT.setdefault(path[:-4], []).append([zombie_frame(s, i, size, origin, True) for i in range(11)])
+        if low:
+            made = [zombie_low(s, i) for i in range(LOW)]
+            lows.append([im for im, _ in made])
+            HIT.setdefault(path[:-4] + "_low", []).append([h for _, h in made])
     sheet(rows, path)
+    if low:
+        sheet(lows, path[:-4] + "_low.png")
 
 
-def zombie_frame(s, i, size, origin, only_hit=False):
-    c = Canvas(size[0], size[1], origin[0], origin[1])
-    p = s.get("plan", plan())
+def zombie_draw(c, m, s, arms, i, look=None):
+    """look을 주면 누운 자세: 머리만 그 각도로 돌려 앞을 보게 한다"""
+    p = m.p
     seed = s.get("seed", 1)
     skin = Mat(s["skin"], rotten(s.get("rot", 0.24)), seed=seed)
     shirt = Mat(s["shirt"], layers(s.get("shirt_detail", folds(5)), torn(skin.ramp, s.get("torn", 0.22))), seed=seed + 1)
     sleeve = Mat(s.get("sleeve", s["shirt"]), torn(skin.ramp, 0.25), seed=seed + 2)
-    pants = Mat(s["pants"], layers(folds(5), torn(skin.ramp, 0.16)), seed=seed + 3)
+    pants = Mat(s["pants"], layers(folds(5), torn(skin.ramp, s.get("torn_leg", 0.16))), seed=seed + 3)
     boot = Mat(s.get("boot", "#2a2426"), seed=seed + 4)
+    bare = s.get("bare_arm", False)
+    fore = skin if bare or s.get("short", True) else sleeve
+    m.arm(*arms[1], skin if bare else sleeve, skin, fore, 0.8, claw=True)
+    m.leg(1, pants, boot)
+    if s.get("before_body"):
+        s["before_body"](m, seed)
+    m.leg(0, pants, boot)
+    m.body(shirt, pants)
+    if s.get("on_body"):
+        s["on_body"](m, seed, i)
+    flat = c.turned
+    if look is not None:
+        c.limb(m.neck, m.skull, p["head"][0] * 0.5, p["head"][0] * 0.5, skin)
+        c.turn(look, m.skull)
+    m.head(skin, s.get("hair"))
+    if s.get("face", True):
+        undead_face(c, *m.skull, *p["head"], eye=s.get("eye", "#ffe06a"), jaw=s.get("jaw", True))
+    if s.get("on_head"):
+        s["on_head"](m, seed, i)
+    c.turned = flat
+    m.arm(*arms[0], skin if bare else sleeve, skin, fore, -0.6, claw=True)
+    if s.get("on_top"):
+        s["on_top"](m, seed, i)
+
+
+def zombie_frame(s, i, size, origin, only_hit=False):
+    c = Canvas(size[0], size[1], origin[0], origin[1])
     lean, stride = s.get("lean", 0.2), s.get("stride", 0.36)
     ph = i / 8 * math.tau
     if i < 8:
@@ -420,33 +590,79 @@ def zombie_frame(s, i, size, origin, only_hit=False):
     elif i == 8:
         legs, arms, head_lean = [(0.35, 0.3), (-0.4, 0.15)], [(2.5, 2.9), (2.2, 2.7)], -0.15
         lean -= 0.25
+        if s.get("sky"):
+            arms, head_lean, lean = [(-0.5, -0.2), (-0.8, -0.5)], -0.45, -0.12
     elif i == 9:
         legs, arms, head_lean = [(0.6, 0.5), (-0.5, 0.2)], [(1.35, 1.45), (1.1, 1.3)], 0.35
         lean += 0.22
+        if s.get("sky"):
+            legs, arms, head_lean, lean = [(0.45, 0.6), (-0.35, 0.3)], [(-0.9, -0.7), (-1.2, -0.9)], -0.3, 0.05
     else:
         legs, arms, head_lean, lean = [(0.12, 0.2), (-0.2, 0.05)], [(0.5, 0.2), (-0.35, -0.6)], 0.1, 0.0
-    m = Man(c, p, legs, lean, head_lean)
+    m = Man(c, s.get("plan", plan()), legs, lean, head_lean)
     if only_hit:
         return m.hit(s.get("wide", 0.0), s.get("front", 0.0))
-    bare = s.get("bare_arm", False)
-    fore = skin if bare or s.get("short", True) else sleeve
-    m.arm(*arms[1], skin if bare else sleeve, skin, fore, 0.8, claw=True)
-    m.leg(1, pants, boot)
-    if s.get("before_body"):
-        s["before_body"](m, seed)
-    m.leg(0, pants, boot)
-    m.body(shirt, pants)
-    if s.get("on_body"):
-        s["on_body"](m, seed, i)
-    m.head(skin, s.get("hair"))
-    if s.get("face", True):
-        undead_face(c, *m.skull, *p["head"], eye=s.get("eye", "#ffe06a"), jaw=s.get("jaw", True))
-    if s.get("on_head"):
-        s["on_head"](m, seed, i)
-    m.arm(*arms[0], skin if bare else sleeve, skin, fore, -0.6, claw=True)
-    if s.get("on_top"):
-        s["on_top"](m, seed, i)
+    zombie_draw(c, m, s, arms, i, -1.25 if s.get("sky") and i in (8, 9) else None)
+    if "held" in s:
+        (x, y), b = m.grip
+        up = b + (1.15 if i == 8 else -0.05 if i == 9 else 0.95)
+        s["held"].append((round(x, 1), round(y, 1), round(math.pi / 2 - up, 2)))
     return c.image()
+
+
+LOW = 15  # 0~3 앞으로 넘어짐, 4~11 기기, 12 공격 준비, 13 공격, 14 죽은 자세
+LOW_SIZE, LOW_FOOT = (136, 84), (68, 80)
+
+
+def zombie_low(s, i):
+    """다리를 맞고 앞으로 넘어져 기는 자세. 선 자세를 통째로 돌리고 머리만 앞을 보게 한다. [그림, 맞는 자리]"""
+    ph = (i - 4) / 8 * math.tau
+    trail = [(-0.05, 0.12), (0.12, 0.3)]
+    if i < 4:  # 무릎이 꺾이고, 손을 뻗으며 엎어진다
+        turn, legs, arms, look, hx = [
+            (0.22, [(0.75, 1.25), (-0.1, 0.75)], [(1.3, 1.7), (0.9, 1.5)], 0.3, 0),
+            (0.62, [(0.95, 2.0), (0.35, 1.6)], [(1.7, 1.9), (1.4, 1.8)], 0.55, -2),
+            (1.12, [(0.4, 1.0), (0.1, 0.75)], [(1.75, 2.0), (1.5, 1.9)], 0.85, -6),
+            (1.55, trail, [(2.3, 2.6), (2.0, 2.5)], 1.05, -10)][i]
+    elif i < 12:  # 두 팔을 번갈아 뻗어 몸을 끈다. 다친 다리는 끌려온다
+        k = math.sin(ph)
+        turn = 1.47 - 0.04 * math.cos(ph * 2)
+
+        def reach(q):
+            f = (math.sin(q) + 1) / 2
+            up = max(0.0, math.cos(q))  # 앞으로 뻗는 동안 손을 든다
+            return (0.3 + 2.1 * f, 2.6 + 0.3 * f + 0.8 * up)
+        arms = [reach(ph), reach(ph + math.pi)]
+        legs = [(-0.04 + 0.05 * k, 0.1), (0.22 - 0.16 * k, 0.5 - 0.3 * k)]
+        look, hx = 0.12 + 0.07 * math.sin(ph * 2), -10
+    elif i == 12:
+        turn, legs, arms, look, hx = 1.22, trail, [(2.9, 3.5), (1.3, 1.9)], -1.1 if s.get("sky") else -0.1, -10
+    elif i == 13:
+        turn, legs, arms, look, hx = 1.38, trail, [(2.35, 2.25), (2.0, 2.2)], -1.1 if s.get("sky") else 0.1, -7
+    else:
+        turn, legs, arms, look, hx = 1.56, trail, [(2.5, 2.9), (0.5, 0.2)], 1.45, -10
+    c = Canvas(*LOW_SIZE, *LOW_FOOT)
+    m = Man(c, s.get("plan", plan()), legs, 0.0, -0.12)
+    c.turned = (math.cos(turn), math.sin(turn), m.hip[0], m.hip[1], float(hx), -30.0)
+    zombie_draw(c, m, s, arms, 0, look)
+    im = c.image()
+    # 가장 낮은 곳을 바닥에 붙인다
+    drop = LOW_FOOT[1] + 1 - im.getbbox()[3]
+    out = Image.new("RGBA", LOW_SIZE)
+    out.paste(im, (0, drop))
+    p = m.p
+
+    def around(pts, r):
+        q = [c.at(v) for v in pts]
+        return box(min(v[0] for v in q) - r, min(min(v[1] for v in q) - r + drop, -2), max(v[0] for v in q) + r, min(0, max(v[1] for v in q) + r + drop))
+    head = around([m.skull], p["head"][1] * 1.05)
+    body = around([m.shoulder, m.hip], p["chest"] * 0.95 + s.get("front", 0.0) * 0.6)
+    leg = around([m.hip] + [q for l in m.legs for q in l[:2]], p["rshin"][0])
+    if i >= 3:  # 서로 겹치지 않게 앞에서부터 머리, 몸통, 다리로 나눈다
+        cut = head[0]
+        body = (body[0], body[1], round(cut - body[0], 1), body[3])
+        leg = (leg[0], leg[1], round(body[0] - leg[0], 1), leg[3])
+    return out, [head, body, leg]
 
 
 def ribs(m, seed, i, k=1.0):
@@ -509,34 +725,134 @@ def belly(m, seed, i):
     m.c.limb((x - 1, y - 2), (x, y + 3), 9.6 * k, 10.4 * k, Mat("#6e4a40", boils, spread=0.5, seed=seed))
 
 
-def plates(m, seed, i):
-    """폭동 진압복: 가슴판, 어깨, 허벅지 판. 다리 안쪽은 비어 있다"""
-    steel = Mat("#6d7686", layers(band(0.42, 0.5, None, -2), stains(0.16)), spread=0.7, seed=seed)
-    m.c.limb((m.shoulder[0] + 0.8, m.shoulder[1] + 2.5), (m.hip[0] + 0.5, m.hip[1] - 4.5), 6.7, 5.3, steel)
-    m.c.dot(m.shoulder[0] + 1, m.shoulder[1] + 5, "#c8ccd8", 5, 2)
-    m.c.limb((m.shoulder[0] - 2, m.shoulder[1] - 0.5), (m.shoulder[0] - 1, m.shoulder[1] + 2.5), 3.3, 2.9, steel)
+def bare_back(m, seed):
+    """중갑은 앞만 막혀 있다. 등은 옷이 찢겨 맨살이 드러났다"""
+    s, h = m.shoulder, m.hip
+    m.c.limb((s[0] - 3.6, s[1] + 3), (h[0] - 2.6, h[1] - 6), 2.9, 2.3, Mat("#8a4a48", rotten(0.4), seed=seed + 5))
 
 
-def visor(m, seed, i):
-    steel = Mat("#59616f", stains(0.12), spread=0.7, seed=seed)
+def riot_vest(m, seed, i):
+    """감염된 진압 경찰"""
+    c, s, h = m.c, m.shoulder, m.hip
+    bare_back(m, seed)
+    v = Mat("#3a4256", layers(band(0.30, 0.34, None, -2), band(0.62, 0.66, None, -2), stains(0.12)), spread=0.95, seed=seed)
+    c.limb((s[0] + 2.4, s[1] + 2.6), (h[0] + 2.0, h[1] - 3.5), 6.0, 5.2, v)
+    c.dot(s[0] + 1, s[1] + 5, "#dfe4ec", 6, 2)
+    for k in range(3):
+        c.dot(h[0] - 0.5 + k * 3, h[1] - 6.5, "#1b1f2b", 2, 3)
+    c.limb((h[0] - 4, h[1] - 0.6), (h[0] + 4.4, h[1] - 0.6), 1.5, 1.5, Mat("#1b1f2b"))
+    c.limb((s[0] - 1.6, s[1] - 0.6), (s[0] + 0.6, s[1] + 2.6), 4.3, 3.8, Mat("#434c62", band(0.6, 1.0, None, -1), spread=0.95, seed=seed))
+
+
+def fire_coat(m, seed, i):
+    """감염된 소방관. 두꺼운 방화복에 노란 반사띠"""
+    c, s, h = m.c, m.shoulder, m.hip
+    bare_back(m, seed)
+    stripe = layers(band(0.36, 0.52, ramp("#e8d858")), band(0.82, 0.98, ramp("#e8d858")), stains(0.12))
+    c.limb((s[0] + 2.2, s[1] + 2.4), (h[0] + 2.2, h[1] + 1.0), 6.1, 5.6, Mat("#b08040", stripe, spread=0.8, seed=seed))
+    c.line((s[0] + 5.5, s[1] + 1), (h[0] + 5.5, h[1] + 2), "#4a3018")
+    c.limb((s[0] - 1.6, s[1] - 0.4), (s[0] + 0.4, s[1] + 2.8), 4.2, 3.8, Mat("#b08040", band(0.5, 0.9, ramp("#e8d858")), spread=0.8, seed=seed))
+
+
+def fire_helmet(m, seed, i):
+    c = m.c
     x, y = m.skull
     rx, ry = m.p["head"]
-    m.c.limb((x - 0.6, y - 1.4), (x, y + 1.2), rx * 1.14, rx * 1.0, steel)
-    m.c.poly([(x + 0.4, y - 2.6), (x + rx * 1.35, y - 2.0), (x + rx * 1.25, y + 1.6), (x + 0.4, y + 1.6)], Mat("#24303c", spread=0.9))
-    m.c.dot(x + 2, y - 1, "#ff5a40", 2, 1)
-    m.c.line((x + 1, y - 2.4), (x + 3, y - 2.4), "#8fb0c0")
+    red = Mat("#b83428", stains(0.08), spread=0.8, seed=seed)
+    c.limb((x + rx * 0.45, y + ry * 0.1), (x + rx * 0.55, y + ry * 0.5), rx * 0.86, rx * 0.74, Mat("#2c2e36", spread=0.9))  # 호흡 마스크
+    c.dot(x + rx * 0.5, y - ry * 0.12, "#8fb8c8", 4, 2)
+    c.dot(x + rx * 0.8, y - ry * 0.02, "#ff4a38", 1, 1)
+    c.limb((x + rx * 1.35, y + ry * 0.55), (x + rx * 1.5, y + ry * 0.65), 1.5, 1.5, Mat("#6a6e78"))
+    c.limb((x - rx * 0.3, y - ry * 0.62), (x + rx * 0.3, y - ry * 0.66), rx * 1.12, rx * 1.0, red)
+    c.limb((x - rx * 1.7, y - ry * 0.05), (x + rx * 1.5, y - ry * 0.42), 1.0, 0.9, red)
+    c.dot(x + rx * 0.5, y - ry * 1.2, "#f0d860", 3, 4)
+
+
+def army_vest(m, seed, i):
+    """감염된 군인. 방탄판에 탄창 주머니"""
+    c, s, h = m.c, m.shoulder, m.hip
+    bare_back(m, seed)
+    c.limb((s[0] + 2.4, s[1] + 2.6), (h[0] + 2.0, h[1] - 3.5), 6.0, 5.2, Mat("#6a6f48", layers(camo, band(0.5, 0.54, None, -2)), spread=0.85, seed=seed))
+    for k in range(3):
+        c.poly([(h[0] - 2.6 + k * 3.4, h[1] - 9), (h[0] + 0.2 + k * 3.4, h[1] - 9), (h[0] + 0.2 + k * 3.4, h[1] - 3.6), (h[0] - 2.6 + k * 3.4, h[1] - 3.6)], Mat("#4a4e34"), 0.55)
+    c.limb((h[0] - 4, h[1] - 0.6), (h[0] + 4.4, h[1] - 0.6), 1.5, 1.5, Mat("#2c2a20"))
+    c.limb((s[0] - 1.6, s[1] - 0.6), (s[0] + 0.6, s[1] + 2.6), 4.2, 3.7, Mat("#5c6240", camo, spread=0.85, seed=seed))
+
+
+def camo(u, v, n, seed):
+    return [(blotch(u, v + 20, 3.0, seed + 6) > 0.6, ramp("#3c4430"), 0), (blotch(u + 30, v, 2.6, seed + 7) > 0.68, ramp("#8a8258"), 0)]
+
+
+def army_helmet(m, seed, i):
+    c = m.c
+    x, y = m.skull
+    rx, ry = m.p["head"]
+    c.limb((x + rx * 0.2, y + ry * 0.25), (x + rx * 0.3, y + ry * 0.55), rx * 0.95, rx * 0.8, Mat("#3c4034", folds(2, -0.8)))  # 복면
+    c.limb((x - rx * 0.3, y - ry * 0.55), (x + rx * 0.3, y - ry * 0.6), rx * 1.18, rx * 1.05, Mat("#6a6f48", camo, spread=0.85, seed=seed))
+    c.limb((x - rx * 0.9, y - ry * 0.2), (x - rx * 0.8, y + ry * 0.25), 1.8, 1.6, Mat("#5c6240"))
+    c.dot(x + rx * 0.2, y - ry * 0.16, "#14161a", 5, 3)
+    c.dot(x + rx * 0.65, y - ry * 0.02, "#ff4a38", 2, 1)
+    c.dot(x + rx * 0.15, y - ry * 0.95, "#22241c", 4, 3)
+
+
+def riot_helmet(m, seed, i):
+    c = m.c
+    x, y = m.skull
+    rx, ry = m.p["head"]
+    shell = Mat("#2e3444", stains(0.08), spread=1.0, seed=seed)
+    c.limb((x - rx * 0.75, y + ry * 0.1), (x - rx * 0.85, y + ry * 0.8), 2.4, 2.0, shell)  # 목 가리개
+    c.limb((x - rx * 0.25, y - ry * 0.45), (x + rx * 0.2, y - ry * 0.45), rx * 1.2, rx * 1.1, shell)
+    c.dot(x - rx * 0.7, y - ry * 0.15, "#d8dde6", 5, 1)
+    # 금이 간 투명한 얼굴 가리개. 안에서 눈이 붉게 비친다
+    c.poly([(x + rx * 0.1, y - ry * 0.5), (x + rx * 1.35, y - ry * 0.42), (x + rx * 1.5, y + ry * 0.55), (x + rx * 0.9, y + ry * 1.0), (x + rx * 0.05, y + ry * 0.8)],
+           Mat("#6f93a8", spread=0.55), 0.75)
+    c.dot(x + rx * 0.45, y - ry * 0.05, "#ff4a38", 2, 1)
+    c.line((x + rx * 1.2, y - ry * 0.35), (x + rx * 0.7, y + ry * 0.2), "#e6f4fa")
+    c.line((x + rx * 0.7, y + ry * 0.2), (x + rx * 1.2, y + ry * 0.6), "#e6f4fa")
+    c.dot(x + rx * 0.2, y + ry * 0.55, "#7c1820", 3, 1)
+    c.line((x + rx * 0.0, y - ry * 0.55), (x + rx * 1.4, y - ry * 0.48), "#12141c")
 
 
 def sac(m, seed, i):
-    """부풀어 오른 목 주머니"""
-    k = 1.35 if i == 8 else 1.0
-    g = Mat("#8fbf3c", lambda u, v, n, s: [(blotch(u, v + 9, 2.4, s) > 0.6, ramp("#d8f06a"), 1)], seed=seed)
+    """드러난 갈비뼈와 부풀어 오른 목 주머니"""
+    ribs(m, seed, i)
+    k = 1.6 if i == 8 else 1.0
+    g = Mat("#9a48c8", lambda u, v, n, s: [(blotch(u, v + 9, 2.4, s) > 0.6, ramp("#e09aff"), 1)], seed=seed)
     m.c.limb((m.neck[0] + 2.5, m.neck[1] - 1), (m.neck[0] + 3.2, m.neck[1] + 1.5), 3.4 * k, 2.8 * k, g)
 
 
 def drool(m, seed, i):
     x, y = m.skull
-    m.c.line((x + 3.6, y + 3), (x + 3.8, y + 7), "#a8d84a")
+    if i in (8, 9):  # 입을 벌리고 하늘을 본다
+        m.c.limb((x - 0.5, y - 6), (x + 0.5, y - 9), 1.8, 1.3, Mat("#c070f0", spread=0.5))
+        return
+    m.c.line((x + 3.6, y + 3), (x + 3.8, y + 7), "#c070f0")
+
+
+SLIM = plan(0.95, chest=5.0, waist=4.2, rarm=(2.1, 1.7), rfarm=(1.7, 1.4), rthigh=(3.7, 2.5), rshin=(2.3, 1.6))
+FAST_SLIM = plan(0.94, chest=4.7, waist=3.9, rarm=(2.0, 1.6), rfarm=(1.6, 1.3), rthigh=(3.5, 2.4), rshin=(2.2, 1.6))
+
+
+def dress(col):
+    """허벅지까지 내려오는 치마"""
+    mt = Mat(col, layers(folds(3), stains(0.3)))
+
+    def f(m, seed, i):
+        x, y = m.hip
+        k = m.legs[0][0], m.legs[1][0]
+        m.c.poly([(x - 4.4, y - 4), (x + 4.4, y - 4), (max(k[0][0], k[1][0]) + 3.6, y + 9), (min(k[0][0], k[1][0]) - 3.8, y + 8)], mt)
+    return f
+
+
+def hoodie(col):
+    mt = Mat(col, layers(folds(3), stains(0.15)))
+
+    def f(m, seed, i):
+        x, y = m.skull
+        rx, ry = m.p["head"]
+        m.c.limb((x - rx * 0.5, y - ry * 0.5), (x - rx * 0.6, y + ry * 0.8), rx * 0.85, rx * 0.8, mt)
+        m.c.limb((x - rx * 0.4, y - ry * 0.65), (x + rx * 0.4, y - ry * 0.75), rx * 0.8, rx * 0.5, mt, False)
+    return f
 
 
 def zombies():
@@ -547,102 +863,172 @@ def zombies():
         dict(seed=37, skin="#84907c", shirt="#5c6b58", pants="#4a3f36", hair=None, on_body=vest, on_head=helmet("#c8a03a")),
         dict(seed=41, skin="#93907e", shirt="#6b5876", pants="#93907e", hair=long_hair("#4a3226"), before_body=skirt("#3c3350")),
         dict(seed=53, skin="#8c9a90", shirt="#8fa6a2", pants="#8c9a90", boot="#8c9a90", hair=patchy("#5a5048"), on_body=gown_top, bare_arm=True),
-    ], "walker.png")
+        dict(seed=211, skin="#96917e", shirt="#a8606a", pants="#3a4a66", hair=long_hair("#a07a44"), plan=SLIM),
+        dict(seed=223, skin="#8d9482", shirt="#4d6a6a", pants="#8d9482", hair=ponytail("#2a2024"), plan=SLIM, on_body=dress("#4d6a6a"), bare_arm=True),
+        dict(seed=227, skin="#9a9684", shirt="#7a6a4a", pants="#4a4640", hair=short_hair("#b0aca4"), on_body=ribs),
+        dict(seed=229, skin="#87907c", shirt="#46527a", pants="#2e3038", hair=None, on_head=hoodie("#46527a")),
+        dict(seed=233, skin="#90968a", shirt="#d0ccc4", pants="#c4c4c0", boot="#b0b0ac", hair=bob("#5a2c24"), plan=SLIM, on_body=ribs),
+    ], "walker.png", low=True)
     zombie_rows([
         dict(seed=61, skin="#9a8b72", shirt="#7c3230", pants="#2c2e38", hair=short_hair("#1e1a1c")),
         dict(seed=67, skin="#948f7c", shirt="#3f5668", pants="#55504a", hair=patchy("#4a3a28"), bare_arm=True),
-    ], "runner.png", plan=plan(0.97, chest=5.4, waist=4.0), lean=0.5, stride=0.85, lift=1.2, knee=0.35, head_lean=-0.25, arm=-0.3, fore=0.9, arm2=1.3, fore2=1.9)
-    zombie_rows([dict(seed=71, skin="#93765e", shirt="#5c5044", pants="#3a342e", hair=None)], "bomber.png",
+        dict(seed=241, skin="#9c947e", shirt="#a04a78", pants="#26262e", hair=ponytail("#7a4a2a"), plan=FAST_SLIM, bare_arm=True),
+        dict(seed=251, skin="#8e9484", shirt="#3a7a70", pants="#5a5e6a", hair=bob("#1e1a20"), plan=FAST_SLIM),
+        dict(seed=257, skin="#94907a", shirt="#94907a", pants="#6a3a2c", hair=short_hair("#5a3a20"), bare_arm=True, on_body=ribs),
+        dict(seed=263, skin="#948a74", shirt="#2e5a9a", pants="#33343c", hair=None, on_head=helmet("#3a78c0")),
+    ], "runner.png", low=True, plan=plan(0.97, chest=5.4, waist=4.0), lean=0.5, stride=0.85, lift=1.2, knee=0.35, head_lean=-0.25, arm=-0.3, fore=0.9, arm2=1.3, fore2=1.9)
+    zombie_rows([dict(seed=71, skin="#93765e", shirt="#5c5044", pants="#3a342e", hair=None)], "bomber.png", low=True,
                 plan=plan(1.0, rthigh=(4.6, 3.6), rshin=(3.3, 2.4)), lean=-0.05, stride=0.3, on_body=belly, wide=1.0, front=6.0, arm=0.6, fore=0.9, arm2=0.3, fore2=0.6)
-    zombie_rows([dict(seed=83, skin="#6f9080", shirt="#3c3a4c", pants="#2f3040", hair=None)], "spitter.png",
+    zombie_rows([dict(seed=83, skin="#8a7f98", shirt="#3c3a4c", pants="#2f3040", hair=None)], "spitter.png", low=True,
                 plan=plan(1.04, chest=5.0, waist=3.7, neck=5.0, uarm=11.5, farm=12.0, rarm=(2.0, 1.6), rfarm=(1.7, 1.3)),
-                size=(76, 76), origin=(38, 73), lean=0.32, bare_arm=True, on_body=ribs, on_head=sac, on_top=drool, arm=0.5, fore=0.8, arm2=0.2, fore2=0.5, eye="#d0ff60")
-    zombie_rows([dict(seed=97, skin="#76806c", shirt="#363b46", pants="#2c303a", boot="#1c1d24", hair=None)], "armor.png",
-                plan=plan(1.05, rthigh=(3.9, 3.0)), size=(76, 76), origin=(38, 73), lean=0.1, stride=0.3, short=False, torn=0.05, on_body=plates, on_head=visor, face=False, arm=0.9, fore=1.35)
+                size=(76, 76), origin=(38, 73), lean=0.32, bare_arm=True, on_body=sac, on_top=drool, arm=0.5, fore=0.8, arm2=0.2, fore2=0.5, eye="#f0b0ff", sky=True)
+    # 줄 차례는 data.gd 의 ARMOR_KINDS 와 같다
+    zombie_rows([
+        dict(seed=97, skin="#8a947c", shirt="#39455f", pants="#39455f", boot="#1c1d24", on_body=riot_vest, on_head=riot_helmet),
+        dict(seed=101, skin="#94907a", shirt="#a87a3c", pants="#8a6a3a", boot="#1f1c1a", on_body=fire_coat, on_head=fire_helmet),
+        dict(seed=103, skin="#8a8c74", shirt="#5c6240", pants="#5c6240", boot="#3a3024", on_body=army_vest, on_head=army_helmet),
+    ], "armor.png",
+                plan=plan(1.05, rthigh=(3.7, 2.7)), size=(76, 76), origin=(38, 73), lean=0.1, stride=0.3, torn=0.12, torn_leg=0.3, hair=None, face=False,
+                arm=0.9, fore=1.35, front=1.5, low=True)
 
 
 # --- 짐승 -------------------------------------------------------------
 
+def saddle(col):
+    """등만 검은 셰퍼드 무늬"""
+    return lambda u, v, n, seed: [(v < 0.5 + noise(np.floor(u / 2), 0, seed) * 1.5, ramp(col), 0)]
+
+
+def patches(col):
+    return lambda u, v, n, seed: [(blotch(u + 11, v + 7, 5.0, seed + 4) > 0.55, ramp(col), 0)]
+
+
+# leg: 다리 길이, body: 몸통 굵기, long: 몸길이, muzzle: 주둥이 [길이, 굵기], ear: 귀 모양, tail: 꼬리 길이
+DOGS = [
+    dict(seed=5, fur="#8a6440", mark=saddle("#2e2622"), leg=8.5, body=1.0, long=1.0, muzzle=(7.5, 2.5), ear="up", tail=10),  # 셰퍼드
+    dict(seed=8, fur="#34323a", mark=None, leg=9.6, body=0.84, long=0.96, muzzle=(8.5, 2.1), ear="sharp", tail=2, chest="#8a5230"),  # 도베르만
+    dict(seed=13, fur="#b09a80", mark=patches("#6a4a36"), leg=6.0, body=1.24, long=0.84, muzzle=(4.0, 3.4), ear="flop", tail=3),  # 불도그
+    dict(seed=17, fur="#8c929c", mark=patches("#c8ccd0"), leg=8.5, body=1.08, long=1.0, muzzle=(7.0, 2.6), ear="up", tail=11),  # 늑대개
+    dict(seed=19, fur="#b8884a", mark=None, leg=8.0, body=1.02, long=1.0, muzzle=(7.0, 2.8), ear="flop", tail=11),  # 리트리버
+]
+
+
 def dog():
     rows = []
-    for seed, fur in ((5, "#5c4a40"), (8, "#46464e")):
-        row = []
+    for b in DOGS:
+        row, hits = [], []
+        seed, L, T = b["seed"], b["leg"], b["body"]
         for i in range(11):
             c = Canvas(72, 44, 36, 41)
             ph = i / 8 * math.tau
             hop = abs(math.sin(ph)) * 2.0 if i < 8 else (0 if i != 9 else 3)
-            coat = Mat(fur, layers(rotten(0.26), folds(3, -0.6)), seed=seed)
-            dark = Mat(fur, spread=0.5, seed=seed)
+            coat = Mat(b["fur"], layers(rotten(0.2), folds(3, -0.6), *([b["mark"]] if b["mark"] else [])), seed=seed)
+            plain = Mat(b["fur"], layers(rotten(0.2), folds(3, -0.6)), seed=seed)
+            dark = Mat(b["fur"], spread=0.5, seed=seed)
             dark.ramp = (dark.ramp * 0.72).astype(int)
             pitch = 0.10 * math.sin(ph) if i < 8 else (0.22 if i == 8 else -0.2 if i == 9 else 0)
-            fx, bx = 11.0, -12.0
-            fy, by = -18 - hop + pitch * 11, -17 - hop - pitch * 11
+            fx, bx = 11.0 * b["long"], -12.0 * b["long"]
+            fy, by = -L * 2 - 1 - hop + pitch * 11, -L * 2 - hop - pitch * 11
 
             def leg(x, y, off, front, m):
                 a = math.sin(ph + off) * 0.75 if i < 8 else ((0.9 if front else -0.8) if i == 9 else (0.15 if front else 0.35))
                 k = 0.3 + max(0, math.cos(ph + off)) * 0.9 if i < 8 else 0.35
-                knee = polar((x, y), a, 8.5)
-                foot = polar(knee, a - k if front else a + k * 0.9 - 0.55, 8.5)
+                knee = polar((x, y), a, L)
+                foot = polar(knee, a - k if front else a + k * 0.9 - 0.55, L)
                 if foot[1] > -1.2:
                     foot = (foot[0], -1.2)
-                c.limb((x, y), knee, 3.4 if not front else 2.8, 1.8, m)
-                c.limb(knee, foot, 1.7, 1.1, m)
+                c.limb((x, y), knee, (3.4 if not front else 2.8) * T, 1.8 * T, m)
+                c.limb(knee, foot, 1.7 * T, 1.1 * T, m)
                 c.limb(foot, (foot[0] + 2, foot[1]), 1.2, 1.0, m)
             leg(fx - 1, fy, 1.2, True, dark)
             leg(bx + 1, by, 4.0, False, dark)
-            c.limb((bx - 3, by - 2), (bx - 12, by - 5 + 2 * math.sin(ph)), 1.6, 0.7, coat)
-            c.limb((bx, by - 1), (0, (fy + by) / 2), 4.6, 4.2, coat)
-            c.limb((0, (fy + by) / 2), (fx, fy - 0.5), 4.8, 6.2, coat)
-            c.limb((1, (fy + by) / 2 + 0.5), (6, fy + 1), 3.0, 3.2, Mat("#6a1a20"))
+            c.limb((bx - 3, by - 2), (bx - 2 - b["tail"], by - 2 - b["tail"] * 0.3 + 2 * math.sin(ph)), 1.6, 0.7, coat)
+            mid = (0, (fy + by) / 2)
+            c.limb((bx, by - 1), mid, 4.6 * T, 4.2 * T, coat)
+            c.limb(mid, (fx, fy - 0.5), 4.8 * T, 6.2 * T, coat)
+            if b.get("chest"):
+                c.limb((fx + 2, fy + 1), (fx + 3, fy + 3), 2.6, 2.2, Mat(b["chest"]))
+            c.limb((1, mid[1] + 0.5), (6, fy + 1), 3.0 * T, 3.2 * T, Mat("#6a1a20"))
             for j in range(4):
                 c.line((0.5 + j * 2, fy - 2.5), (0 + j * 2, fy + 3), "#cfc3a2")
-            nx, ny = fx + 8, fy - 7 + (3 if i == 9 else 0)
-            c.limb((fx + 1, fy - 2), (nx, ny), 4.4, 3.4, coat)
-            c.limb((nx, ny), (nx + 2, ny), 4.0, 3.6, coat)
-            c.limb((nx + 2, ny + 0.6), (nx + 9, ny + 1.6), 2.5, 1.6, coat)
-            c.limb((nx + 2, ny + 4), (nx + 7.5, ny + (6.5 if i in (8, 9) else 5)), 1.4, 0.9, coat)
-            c.line((nx + 4, ny + 3.6), (nx + 9, ny + 3.4), "#d8ceb0")
-            c.dot(nx + 9.5, ny + 0.6, "#120e14", 2, 2)
-            c.poly([(nx - 2, ny - 2.5), (nx - 2.5, ny - 8), (nx + 2, ny - 3)], dark)
+            nx, ny = fx + 8, fy - (7 if T < 1.2 else 4) + (3 if i == 9 else 0)
+            far, fat = b["muzzle"]
+            c.limb((fx + 1, fy - 2), (nx, ny), 4.4 * T, 3.4 * T, coat)
+            c.limb((nx, ny), (nx + 2, ny), 4.0 * T, 3.6 * T, plain)
+            c.limb((nx + 2, ny + 0.6), (nx + 1.5 + far, ny + 1.6), fat, fat * 0.65, Mat(b["chest"]) if b.get("chest") else plain)
+            c.limb((nx + 2, ny + 4), (nx + far, ny + (6.5 if i in (8, 9) else 5)), 1.4, 0.9, plain)
+            c.line((nx + 3, ny + 3.6), (nx + 1.5 + far, ny + 3.4), "#d8ceb0")
+            c.dot(nx + 2 + far, ny + 0.6, "#120e14", 2, 2)
+            if b["ear"] == "flop":
+                c.limb((nx - 1.5, ny - 2.5), (nx - 2.5, ny + 2.5), 1.6, 1.3, dark)
+            else:
+                w = 4.5 if b["ear"] == "up" else 3.2
+                c.poly([(nx - 2, ny - 2.5), (nx - 2.5, ny - (8 if w > 4 else 9.5)), (nx - 2 + w, ny - 3)], dark)
             c.dot(nx + 2.5, ny - 1.5, "#ff5a3a", 2, 1)
-            leg(fx + 1, fy, 0.0, True, coat)
-            leg(bx - 1, by, 2.8, False, coat)
+            leg(fx + 1, fy, 0.0, True, plain)
+            leg(bx - 1, by, 2.8, False, plain)
             row.append(c.image())
-            if seed == 5:
-                HIT.setdefault("dog", []).append([box(nx - 3, ny - 5, nx + 10, ny + 6), box(bx - 4, min(fy, by) - 6, fx + 4, max(fy, by) + 5),
-                                                  box(bx - 5, max(fy, by) + 5, fx + 5, 0)])
+            hits.append([box(nx - 3 * T, ny - 5, nx + 2.5 + far, ny + 6), box(bx - 4 * T, min(fy, by) - 6 * T, fx + 4 * T, max(fy, by) + 5 * T),
+                         box(bx - 5, max(fy, by) + 5 * T, fx + 5, 0)])
         rows.append(row)
+        HIT.setdefault("dog", []).append(hits)
     sheet(rows, "dog.png")
 
 
-def bird():
-    row = []
-    feather = Mat("#3f3b4c", layers(folds(2, -1), rotten(0.12)), spread=0.8, seed=4)
-    far = Mat("#2c2936", folds(2, -1))
-    for i in range(11):
-        c = Canvas(56, 48, 28, 28)
-        up = math.cos(i / 8 * math.tau) if i < 8 else (0.9 if i == 8 else -0.2)
-        dive = i == 9
+# k: 크기, beak: 부리 [길이, 색], hook: 굽은 부리
+BIRDS = [
+    dict(seed=4, body="#463a5a", wing="#2f2740", head="#463a5a", k=1.12, beak=(5, "#8a7a5a"), plump=1.0),  # 까마귀
+    dict(seed=6, body="#8a90a0", wing="#6a7080", head="#5a7a78", k=0.92, beak=(3, "#b09880"), plump=1.25, bars=True),  # 비둘기
+    dict(seed=9, body="#6a4a30", wing="#4c3422", head="#d8d0c0", k=1.3, beak=(4.6, "#d8a030"), plump=1.0, hook=True),  # 독수리
+    dict(seed=12, body="#8a5a52", wing="#5a3440", head="#b07a68", k=1.2, beak=(5, "#5a4a40"), plump=1.15, hook=True, bomb=True),  # 돌연변이: 발에 수류탄
+    dict(seed=12, body="#8a5a52", wing="#5a3440", head="#b07a68", k=1.2, beak=(5, "#5a4a40"), plump=1.15, hook=True),  # 돌연변이: 떨군 뒤
+]
 
-        def wing(m, k):
-            tip = (-10 if not dive else -18, -13 * up - 2 if not dive else -7)
-            for j in range(5):
-                q = j / 4
-                e = (tip[0] - 4 + q * 9, tip[1] + q * (4 + 5 * up) + k)
-                c.limb((2 - q * 4, -1), e, 2.2, 0.9, m)
-        wing(far, -2)
-        c.limb((-3, 1), (-14, 3), 2.6, 1.6, feather)
-        c.limb((-5, 0), (5, -1), 4.2, 3.8, feather)
-        c.limb((-1, 1.5), (2, 2), 2.0, 1.8, Mat("#6a1a20"))
-        c.limb((5, -2), (9, -4), 3.2, 3.0, feather)
-        c.limb((11, -3.6), (16, -2 if not dive else -1), 1.5, 0.6, Mat("#8a7a5a"))
-        c.dot(9.5, -5, "#ff4a30", 2, 2)
-        c.line((-1, 4), (1, 8), "#8a7a5a")
-        c.line((2, 4), (4, 8), "#8a7a5a")
-        wing(feather, 0)
-        row.append(c.image())
-        HIT.setdefault("bird", []).append([box(6, -8, 14, 0), box(-12, -6, 6, 6), box(-3, 6, 5, 8)])
-    sheet([row], "bird.png")
+
+def bird():
+    rows = []
+    for b in BIRDS:
+        k, fat = b["k"], b["plump"]
+        row, hits = [], []
+        feather = Mat(b["body"], layers(folds(2, -1), rotten(0.14)), spread=0.8, seed=b["seed"])
+        near = Mat(b["body"], layers(folds(2, -1), *([band(0.55, 0.66, None, -2)] if b.get("bars") else []), rotten(0.12)), spread=0.8, seed=b["seed"])
+        far = Mat(b["wing"], folds(2, -1))
+        for i in range(11):
+            c = Canvas(64, 56, 32, 32)
+            up = math.cos(i / 8 * math.tau) if i < 8 else (0.9 if i == 8 else -0.2)
+            dive = i == 9
+
+            def wing(m, dy):
+                tip = (-10 if not dive else -18, -13 * up - 2 if not dive else -7)
+                for j in range(5):
+                    q = j / 4
+                    e = (tip[0] - 4 + q * 9, tip[1] + q * (4 + 5 * up) + dy)
+                    c.limb(((2 - q * 4) * k, -k), (e[0] * k, e[1] * k), 2.2 * k, 0.9 * k, m)
+
+            def limb(p0, p1, r0, r1, m):
+                c.limb((p0[0] * k, p0[1] * k), (p1[0] * k, p1[1] * k), r0 * k, r1 * k, m)
+            wing(far, -2)
+            limb((-3, 1), (-14, 3), 2.6, 1.6, feather)
+            limb((-5, 0), (5, -1), 4.2 * fat, 3.8 * fat, feather)
+            limb((-1, 1.5), (2, 2), 2.0, 1.8, Mat("#6a1a20"))
+            limb((5, -2), (9, -4), 3.2, 3.0, Mat(b["head"], folds(2, -0.6), seed=b["seed"]))
+            n, col = b["beak"]
+            limb((11, -3.6), (11 + n, -2 if not dive else -1), 1.5, 0.6 if not b.get("hook") else 1.1, Mat(col))
+            if b.get("hook"):
+                c.line(((11 + n) * k, -2 * k), ((11 + n) * k, 0.6 * k), "#8a6018", 2)
+            c.dot(9.5 * k, -5 * k, "#ff4a30", 2, 2)
+            for x in (-1, 2):
+                c.line((x * k, 4 * k), ((x + 2) * k, 8 * k), "#8a7a5a")
+            if b.get("bomb"):
+                c.limb((1.6 * k, 9.5 * k), (1.6 * k, 11.5 * k), 3.4, 3.2, Mat("#5c7a3c", folds(2, -1), spread=0.8))
+                c.dot(0.6 * k, 7.0 * k, "#d8d0c0", 3, 2)
+                c.dot(3.4 * k, 7.6 * k, "#ff5040", 1, 1)
+            wing(near, 0)
+            row.append(c.image())
+            hits.append([box(6 * k, -8 * k, (11 + n) * k, 0), box(-12 * k, -6 * k * fat, 6 * k, 6 * k), box(-3 * k, 6 * k, 5 * k, 8 * k)])
+        rows.append(row)
+        HIT.setdefault("bird", []).append(hits)
+    sheet(rows, "bird.png")
 
 
 # --- 보스 -------------------------------------------------------------
@@ -715,16 +1101,10 @@ def rescuer():
         m.c.dot(m.shoulder[0] + 1, m.shoulder[1] + 4, "#ece8d8", 3, 3)
         rescue_head(m)
         return c.image()
-    stand = [(0.16, 0.12), (-0.14, 0.10)]
-    rolls = []
-    global JACKET, SLEEVE, JEANS
-    keep = JACKET, SLEEVE, JEANS
-    JACKET, SLEEVE, JEANS = SUIT, SUIT, SUIT_LEG
-    for k in range(4):
-        rolls.append(roll_frame(k))
-    JACKET, SLEEVE, JEANS = keep
+    stand = STAND
+    rolls = [roll_frame(Look(SUIT, SUIT, SUIT_LEG, None, cap="#a8322a"), k) for k in range(4)]
     sheet([[frame(walk(i, 0.6, 0.9), 0.1) for i in range(8)], [frame(stand, 0.04)] + rolls + [frame(stand, 0.04)] * 3], "final1.png")
-    HIT["final1"] = hits[:9]
+    HIT["final1"] = [hits[:9]]
 
 
 def half():
@@ -746,7 +1126,7 @@ def half():
         else:
             legs, a, b, lean = [(0.12, 0.2), (-0.2, 0.05)], (0.5, 0.2), (-0.3, -0.5), 0.0
         m = Man(c, p, legs, lean, 0.05)
-        HIT.setdefault("final2", []).append(m.hit(1.0))
+        HIT.setdefault("final2", [[]])[0].append(m.hit(1.0))
         m.p = big
         m.arm(*b, meat, meat, meat, -3, claw=True)
         m.p = p
@@ -820,6 +1200,9 @@ RED = Mat("#a03426")
 BRASS = Mat("#c09040")
 
 
+HERO_ARM, COP_ARM = SLEEVE, (COP_SLEEVE, COP_FORE)
+
+
 class Hold:
     """u는 총구 쪽, v는 아래쪽"""
 
@@ -846,8 +1229,9 @@ class Hold:
         a = math.atan2(dy, dx)
         best = max((a + bend, a - bend), key=math.sin)  # 팔꿈치는 아래로
         e = (s[0] + math.cos(best) * 9.5, s[1] + math.sin(best) * 9.5)
-        self.c.limb(s, e, 2.6, 2.1, sleeve)
-        self.c.limb(e, h, 2.1, 1.7, sleeve)
+        upper, fore = sleeve if isinstance(sleeve, tuple) else (sleeve, sleeve)
+        self.c.limb(s, e, 2.6, 2.1, upper)
+        self.c.limb(e, h, 2.1, 1.7, fore)
         self.c.limb(h, h, 1.9, 1.9, GLOVE)
 
 
@@ -1040,7 +1424,7 @@ GRIP = (5, 9)  # 창을 쥔 허리 옆 자리. game.gd 의 Data.GRIP 과 같다
 STAB = {"knife": (-7, -2, 3), "shield": (-7, -3, 0)}  # 평소, 내미는 중, 끝까지 내밀었을 때. 어깨는 그대로다
 
 
-def spear():
+def spear(sleeve, path):
     """허리 옆에 낮게 잡은 창. 앞손은 창을 받치고 뒷손이 밀어낸다. 줄마다 내민 정도가 다르다"""
     rows = []
     for push in (0, 8, 16):
@@ -1048,45 +1432,35 @@ def spear():
         for i in range(STEPS):
             c = Canvas(176, 176, 88, 88)
             h = Hold(c, math.radians(-90 + i * 5), GRIP)
-            h.arm(9, 0, SLEEVE, 1.5)
+            h.arm(9, 0, sleeve, 1.5)
             h.push = push
             g_spear(h, -16, 57)
-            h.arm(-9, 0, SLEEVE, -0.5)
+            h.arm(-9, 0, sleeve, -0.5)
             out.append(c.image())
         rows.append(out)
-    sheet(rows, "spear.png")
+    sheet(rows, path)
+
+
+def gun_arms(name, sleeve):
+    base, _, k = name.partition("_")
+    draw, back, front = GUNS[name]
+    push = STAB[base][int(k or 0)] if base in STAB else 0
+    out = []
+    for i in range(STEPS):
+        c = Canvas(104, 104, 52, 52)
+        h = Hold(c, math.radians(-90 + i * 5))
+        h.push = push if base == "shield" else 0
+        h.arm(*back, sleeve, 1.5)
+        h.push = push
+        draw(h)
+        h.arm(*front, sleeve, -0.5)
+        out.append(c.image())
+    return out
 
 
 def arms():
-    def stab(name, push):
-        draw, back, front = GUNS[name]
-        out = []
-        for i in range(STEPS):
-            c = Canvas(104, 104, 52, 52)
-            h = Hold(c, math.radians(-90 + i * 5))
-            h.push = push if name == "shield" else 0
-            h.arm(*back, SLEEVE, 1.5)
-            h.push = push
-            draw(h)
-            h.arm(*front, SLEEVE, -0.5)
-            out.append(c.image())
-        return out
-
-    def row(name, sleeve):
-        if name.split("_")[0] in STAB:
-            base, _, k = name.partition("_")
-            return stab(base, STAB[base][int(k or 0)])
-        draw, back, front = GUNS[name]
-        out = []
-        for i in range(STEPS):
-            c = Canvas(104, 104, 52, 52)
-            h = Hold(c, math.radians(-90 + i * 5))
-            h.arm(*back, sleeve, 1.5)
-            draw(h)
-            h.arm(*front, sleeve, -0.5)
-            out.append(c.image())
-        return out
-    sheet([row(n, SLEEVE) for n in GUNS] + [row("rifle", SUIT)], "arms.png")
+    sheet([gun_arms(n, HERO_ARM) for n in GUNS] + [gun_arms("rifle", SUIT)], "arms.png")
+    sheet([gun_arms(n, COP_ARM) for n in GUNS], "arms_cop.png")
 
 
 def i_wire(c):
@@ -1181,6 +1555,52 @@ def i_bar(c, broken=False):
         c.line((x, -10), (x + 2, -17), "#b8bcc8")
 
 
+def held():
+    """좀비가 들고 나오는 무기. 손잡이가 칸의 가운데고, 15도마다 한 칸씩 그려 둔다. 줄 차례는 data.gd 의 FOE_ARMS 와 같다"""
+    def pan(h):
+        h.bar(-3, 0, 9, 0, 1.1, BLACK)
+        h.c.limb(h.at(15, 0), h.at(15.4, 0), 6.0, 6.0, Mat("#4a4c56", spread=0.9))
+        h.c.limb(h.at(15, 0), h.at(15.4, 0), 4.2, 4.2, Mat("#30323a", spread=0.7), False)
+
+    def crowbar(h):
+        red = Mat("#b03a2c", spread=0.8)
+        h.bar(-5, 0, 18, 0, 1.2, red)
+        h.bar(18, 0, 21, 3, 1.2, red)
+        h.bar(21, 3, 20, 5.5, 1.0, LIGHT_STEEL)
+
+    def club(h):
+        h.bar(-4, 0, 6, 0, 1.2, BLACK)
+        h.bar(6, 0, 14, 0, 1.7, WOOD)
+        h.bar(14, 0, 24, 0, 2.6, WOOD)
+        for u in (15, 19, 23):
+            h.c.line(h.at(u, -4), h.at(u, 4), "#c8ccd8")  # 박힌 못
+
+    def baton(h):
+        h.bar(-4, 0, 5, 0, 1.3, BLACK)
+        h.bar(5, 0, 21, 0, 1.4, Mat("#3a3e4a", spread=1.0))
+        h.bar(3, 0, 3, 4, 1.1, BLACK)
+
+    def fireaxe(h):
+        h.bar(-8, 0, 21, 0, 1.2, Mat("#b8944a"))
+        h.c.poly([h.at(15, -2), h.at(21, -2), h.at(23, 8), h.at(13, 8)], RED, 0.6)
+        h.c.poly([h.at(13, 7), h.at(23, 7), h.at(23.5, 9.5), h.at(12.5, 9.5)], LIGHT_STEEL, 0.7)
+        h.c.poly([h.at(16, -2), h.at(20, -2), h.at(18, -7)], LIGHT_STEEL, 0.6)
+
+    def dagger(h):
+        h.bar(-3, 0, 3, 0, 1.3, OLIVE)
+        h.q(3, -2.6, 4.4, 2.6, BLACK)
+        h.c.poly([h.at(4, -1.6), h.at(12, -1.6), h.at(16, 0.8), h.at(4, 1.5)], LIGHT_STEEL, 0.7)
+    rows = []
+    for f in (pan, crowbar, club, baton, fireaxe, dagger):
+        row = []
+        for i in range(24):
+            c = Canvas(60, 60, 30, 30)
+            f(Hold(c, math.radians(-180 + i * 15)))
+            row.append(c.image())
+        rows.append(row)
+    sheet(rows, "held.png")
+
+
 def props():
     """밤마다 까는 것: 바리케이드, 부서져 가는 바리케이드, 지뢰"""
     out = []
@@ -1224,11 +1644,20 @@ def icons():
 def write_hits():
     from pathlib import Path
     out = ["class_name Hitbox", "extends RefCounted", "## tools/gen_sprites.py 가 그림에서 뽑아 만든 파일. 손으로 고치지 않는다.",
-           "## 칸마다 [머리, 몸통, 다리]. 발끝이 (0, 0)이고 오른쪽을 본다.", "", "const PARTS := {"]
-    for name, frames in HIT.items():
+           "## 그림의 줄(옷차림)마다, 칸마다 [머리, 몸통, 다리]. 발끝이 (0, 0)이고 오른쪽을 본다.", "", "const PARTS := {"]
+    for name, rows in HIT.items():
         out.append('\t"%s": [' % name)
-        for f in frames:
-            out.append("\t\t[%s]," % ", ".join("Rect2(%s, %s, %s, %s)" % b for b in f))
+        for frames in rows:
+            out.append("\t\t[")
+            for f in frames:
+                out.append("\t\t\t[%s]," % ", ".join("Rect2(%s, %s, %s, %s)" % b for b in f))
+            out.append("\t\t],")
+        out.append("\t],")
+    out += ["}", "## 좀비가 무기를 쥔 손: 줄마다, 칸마다 (x, y, 각도)", "const HANDS := {"]
+    for name, rows in HANDS.items():
+        out.append('\t"%s": [' % name)
+        for frames in rows:
+            out.append("\t\t[%s]," % ", ".join("Vector3(%s, %s, %s)" % f for f in frames))
         out.append("\t],")
     out += ["}", "const ARMS := [%s]" % ", ".join('"%s"' % n for n in [*GUNS, "rescuer"]),
             "const ICONS := [%s]" % ", ".join('"%s"' % n for n in icons()), ""]
@@ -1250,6 +1679,8 @@ if __name__ == "__main__":
     half()
     monster()
     arms()
-    spear()
+    spear(HERO_ARM, "spear.png")
+    spear(COP_ARM, "spear_cop.png")
+    held()
     props()
     write_hits()

@@ -83,14 +83,14 @@ func _pet(p: Pet) -> void:
 	Art.draw(self, p.id, 0, p.frame(), feet, p.face, 0.0, Color.WHITE, white)
 	if p.id != "survivor" or p.state == "down":
 		return
-	if p.swing > 0.0 or g.ally_gun == "":
+	if p.close or p.swing > 0.0 or g.ally_gun == "":
 		if g.ally_melee != "":
-			_melee_arms(Data.MELEE[g.ally_melee], g.ally_melee, p.pivot(), p.face, p.swing, white, p.stab())
+			_melee_arms(Data.MELEE[g.ally_melee], g.ally_melee, p.pivot(), p.face, p.swing, white, p.stab(), "_cop")
 	else:
 		var ang := p.aim if absf(wrapf(p.aim - (0.0 if p.face > 0 else PI), -PI, PI)) < PI / 2.0 else (0.0 if p.face > 0 else PI)
 		if p.reload_t > 0.0:
 			ang += 0.6 * p.face
-		Art.draw_arms(self, g.ally_gun, p.pivot() - Vector2.from_angle(ang) * p.recoil * 0.7, ang, p.face, white)
+		Art.draw_arms(self, g.ally_gun, p.pivot() - Vector2.from_angle(ang) * p.recoil * 0.7, ang, p.face, white, "_cop")
 	if p.hp < Data.ALLY_HP:
 		_box(p.x - 13, feet.y - 78, 26, 4, Color("1b1a2b"))
 		_box(p.x - 12, feet.y - 77, 24.0 * p.hp / Data.ALLY_HP, 2, Color("6fd08a"))
@@ -158,12 +158,12 @@ func _player(p: Player) -> void:
 	Art.draw_arms(self, id, at - Vector2.from_angle(ang) * p.recoil * 0.7, ang, p.face, white)
 
 
-func _melee_arms(m: Dictionary, id: String, at: Vector2, face: int, swing: float, white: bool, stab: float) -> void:
+func _melee_arms(m: Dictionary, id: String, at: Vector2, face: int, swing: float, white: bool, stab: float, who := "") -> void:
 	var k := 1.0 - swing / Data.SWING if swing > 0.0 else 0.0
 	# 찌르기: 어깨는 그대로 두고 팔만 뻗었다가 당긴다
 	var push := 0 if swing <= 0.0 else (1 if k < 0.12 or k > 0.75 else 2)
 	if m.style == "spear":
-		Art.draw_spear(self, at, stab, face, push, white)
+		Art.draw_spear(self, at, stab, face, push, white, who)
 		return
 	var a := deg_to_rad(-58.0)
 	match m.style:
@@ -180,7 +180,7 @@ func _melee_arms(m: Dictionary, id: String, at: Vector2, face: int, swing: float
 		"saw":
 			a = 0.12
 			at += Vector2(randf_range(-1, 1), randf_range(-1, 1)) if swing > 0.0 else Vector2.ZERO
-	Art.draw_arms(self, id, at, a if face > 0 else PI - a, face, white)
+	Art.draw_arms(self, id, at, a if face > 0 else PI - a, face, white, who)
 
 
 func _zombie(z: Zombie) -> void:
@@ -194,16 +194,24 @@ func _zombie(z: Zombie) -> void:
 	if windup and fmod(z.timer, 0.16) > 0.08:
 		tint = Color(1.7, 0.65, 0.6)
 	var feet := Vector2(z.x, z.y + z.d)
-	if z.down > 0.0:
+	if z.down > 0.0 and not z.crawl:
 		# 누운 자세. 일어나기 직전엔 꿈틀거린다
-		var a := (PI / 2.0 - (sin(z.down * 40.0) * 0.08 if z.down < 0.5 else 0.0)) * z.fall_dir
-		Art.draw(self, id, row, 10, feet + Vector2(-z.fall_dir * z.w * 0.5, -6), z.face, a, tint, white)
+		# 뒤로 자빠지고, 살짝 튀었다가, 일어날 땐 되짚어 선다
+		var k := minf(1.0, z.fall_t / 0.28)
+		k *= k
+		if z.down < 0.35:
+			k *= smoothstep(0.0, 0.35, z.down)
+		var hop := maxf(0.0, sin((z.fall_t - 0.28) / 0.16 * PI)) * 3.0 if z.fall_t > 0.28 and z.fall_t < 0.44 else 0.0
+		Art.draw(self, id, row, 10, feet + Vector2(-z.fall_dir * z.w * 0.5, -6) * k - Vector2(0, hop), z.face, PI / 2.0 * k * z.fall_dir, tint, white)
 		return
 	var size := 1.0
 	if z.type == "bomber" and z.state == "windup":
 		size = 1.0 + (0.65 - z.timer) * 0.22 + sin(z.timer * 60.0) * 0.03
 	elif z.state == "morph":
 		size = lerpf(1.0, 0.7, z.timer / 2.0) + sin(z.timer * 40.0) * 0.04
+	if z.arm != "":
+		var hand := z.hand()
+		Art.draw_held(self, z.arm, Vector2(hand.x, hand.y), hand.z, z.face, tint, white)
 	Art.draw(self, id, row, z.frame(), feet, z.face, 0.0, tint, white, size)
 	if id == "final1" and z.state != "roll" and z.state != "morph":
 		if z.state == "aim":  # 곧 쏠 줄. 내 빨간 점과 헷갈리지 않게 주황색이다

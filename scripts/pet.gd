@@ -25,6 +25,8 @@ var melee_cd := 0.0
 var swing := 0.0
 var recoil := 0.0
 var think := 0.0
+var close := false  ## 적이 붙어 근접 무기를 꺼내 들었다
+var walking := false
 
 
 static func make(kind: String, p: Player) -> Pet:
@@ -192,11 +194,29 @@ func _pack(g: Game) -> Dictionary:
 	return out
 
 
+## 다리를 절며 따라온다. 자리를 잡으면 주인공이 꽤 멀어질 때까지 그 자리에서 엄호한다
+func _limp(dt: float, g: Game) -> void:
+	var p := g.player
+	var tx := clampf(p.x - 52.0, Data.WALL_X + 8.0, Data.WORLD_W - 40.0)
+	var gap := absf(tx - x)
+	walking = gap > (6.0 if walking else 70.0)
+	moving = walking
+	if walking:
+		var step := g.move_speed() * Data.ALLY_SPEED * (1.35 if gap > 220.0 else 1.0)
+		face = 1 if tx > x else -1
+		x = move_toward(x, tx, step * dt)
+		anim += step * dt / 5.0
+	else:
+		face = p.face
+	var td := clampf(p.d + (14.0 if p.d < Data.DEPTH * 0.5 else -14.0), 0.0, Data.DEPTH)
+	d = move_toward(d, td, 26.0 * dt)
+
+
 func _survivor(dt: float, g: Game) -> void:
 	if state == "down":
 		moving = false
 		return
-	_follow(dt, g, 34.0, g.move_speed())
+	_limp(dt, g)
 	fire_cd = maxf(-dt, fire_cd - dt)
 	melee_cd = maxf(0.0, melee_cd - dt)
 	var near: Zombie = null
@@ -205,14 +225,18 @@ func _survivor(dt: float, g: Game) -> void:
 			near = z
 	if near == null:
 		stab_at = pivot() + Vector2(face * 100.0, 20.0)
+		close = false
 		_reload(dt, g)
 		return
 	face = 1 if near.x >= x else -1
 	var m: Dictionary = Data.MELEE.get(g.ally_melee, {})
 	var dist := absf(near.x - x)
 	stab_at = near.center()
-	if m.size() and dist < float(m.reach) + near.w / 2.0 and absf(near.d - d) < Data.LANE + float(m.wide):
-		if melee_cd <= 0.0:
+	# 붙으면 근접 무기를 꺼내고, 넉넉히 떨어져야 다시 총을 든다
+	var far := float(m.get("reach", 0.0)) + near.w / 2.0
+	close = not m.is_empty() and dist < far + (40.0 if close else 12.0) and absf(near.d - d) < Data.DEPTH * 0.6
+	if close:
+		if melee_cd <= 0.0 and dist < far and absf(near.d - d) < Data.LANE + float(m.wide):
 			melee_cd = float(m.cd) * 1.3
 			swing = Data.SWING
 			g.melee_sweep(m, self, Data.ALLY_POWER)
@@ -227,14 +251,15 @@ func _survivor(dt: float, g: Game) -> void:
 	fire_cd = minf(0.0, fire_cd) + 1.6 / float(w.rate)
 	ammo[g.ally_gun] = int(ammo[g.ally_gun]) - 1
 	recoil = w.recoil
-	var a := aim + deg_to_rad(randf_range(-3.0, 3.0))
+	var a := aim + deg_to_rad(randf_range(-1.0, 1.0))
 	var dmg: float = w.dmg * g.damage_mult() * Data.ALLY_POWER
 	var from := pivot() + Vector2.from_angle(aim) * minf(float(w.len), dist * 0.5)
 	if w.has("heat"):
 		g.fire_laser(pivot(), a, w, dmg, true)
 	else:
 		for i in int(w.pellets):
-			g.add_bullet(from, a + deg_to_rad(randf_range(-1.0, 1.0) * float(w.spread)), w, dmg, {"turret": true, "bounced": true})
+			g.add_bullet(from, a + deg_to_rad(randf_range(-1.0, 1.0) * float(w.spread) * Data.ALLY_SPREAD), w, dmg, {"turret": true, "bounced": true})
+			g.bullets[-1].erase("fall")
 		if not w.has("arrow"):
 			g.fx.muzzle(from, aim, float(w.recoil) * 0.6)
 	Sfx.play(g.ally_gun, 0.45)

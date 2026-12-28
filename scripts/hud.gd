@@ -149,7 +149,7 @@ func _paint() -> void:
 		var key := "Q" if i == 0 else "E"
 		if i < g.actives.size():
 			var a := g.actives[i]
-			_slot(r, "%s %s" % [key, Data.ACTIVES[a.id].name], false, Ui.TEXT if a.cd <= 0.0 else Ui.DIM, 1.0 - a.cd / g.active_cd(a))
+			_slot(r, "%s %s" % [key, Data.ACTIVES[a.id].name], g.active_on(a.id), Ui.TEXT if a.cd <= 0.0 else Ui.DIM, 1.0 - a.cd / g.active_cd(a.id))
 		else:
 			_slot(r, key + " 비었음", false, Color("55527a"))
 	if g.gear.has("roll"):

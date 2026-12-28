@@ -65,10 +65,23 @@ class Canvas:
         self.w, self.h, self.ox, self.oy = w, h, ox, oy
         self.px = np.zeros((h, w, 3), np.uint8)
         self.a = np.zeros((h, w), bool)
+        self.turned = None
+
+    def turn(self, angle=0.0, about=(0.0, 0.0)):
+        """이 뒤로 그리는 것을 about(지금 자리)을 중심으로 시계 방향으로 돌린다. 누운 자세에 쓴다"""
+        x, y = self.at(about)
+        self.turned = (math.cos(angle), math.sin(angle), about[0], about[1], x, y)
+
+    def at(self, p):
+        if self.turned is None:
+            return p
+        c, s, ax, ay, x, y = self.turned
+        dx, dy = p[0] - ax, p[1] - ay
+        return (x + dx * c - dy * s, y + dx * s + dy * c)
 
     def limb(self, p0, p1, r0, r1, mat, edge=True):
         """p0에서 p1까지 굵기가 r0에서 r1로 변하는 팔다리"""
-        p0, p1 = np.array(p0, float), np.array(p1, float)
+        p0, p1 = np.array(self.at(p0), float), np.array(self.at(p1), float)
         m = max(r0, r1) + 1
         x0 = max(0, int(min(p0[0], p1[0]) - m + self.ox))
         x1 = min(self.w, int(max(p0[0], p1[0]) + m + self.ox) + 2)
@@ -113,7 +126,7 @@ class Canvas:
 
     def poly(self, pts, mat, light=0.55):
         """평평한 조각(판, 옷자락)"""
-        pts = [(p[0], p[1]) for p in pts]
+        pts = [self.at(p) for p in pts]
         xs, ys = [p[0] for p in pts], [p[1] for p in pts]
         x0, x1 = max(0, int(min(xs) + self.ox) - 1), min(self.w, int(max(xs) + self.ox) + 2)
         y0, y1 = max(0, int(min(ys) + self.oy) - 1), min(self.h, int(max(ys) + self.oy) + 2)
@@ -134,6 +147,7 @@ class Canvas:
         self._paint(inside, s, y - min(ys), x - min(xs), h, mat, y0, y1, x0, x1, None)
 
     def dot(self, x, y, col, w=1, h=1):
+        x, y = self.at((x, y))
         x0, y0 = int(math.floor(x + self.ox)), int(math.floor(y + self.oy))
         c = rgb(col) if isinstance(col, str) else col
         for yy in range(y0, y0 + h):
