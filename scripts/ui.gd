@@ -54,18 +54,19 @@ static func panel(parent: Node, r: Rect2, bg := PANEL, border := LINE) -> Panel:
 	return p
 
 
-static func button(parent: Node, r: Rect2, text: String, on_press: Callable, col := TEXT, enabled := true) -> Button:
+static func button(parent: Node, r: Rect2, text: String, on_press: Callable, col := TEXT, enabled := true, small := false) -> Button:
 	var b := Button.new()
-	b.add_theme_font_override("font", BOLD)
-	b.add_theme_font_size_override("font_size", 12)
+	b.add_theme_font_override("font", SMALL if small else BOLD)
+	b.add_theme_font_size_override("font_size", 10 if small else 12)
+	var pad := 0 if small else 2
 	b.focus_mode = Control.FOCUS_NONE
 	for s in ["font_color", "font_hover_color", "font_pressed_color"]:
 		b.add_theme_color_override(s, col)
 	b.add_theme_color_override("font_disabled_color", Color("5d5a74"))
-	b.add_theme_stylebox_override("normal", box(Color("2b2944"), Color("55527a"), 2))
-	b.add_theme_stylebox_override("hover", box(Color("3d3a60"), col, 2))
-	b.add_theme_stylebox_override("pressed", box(Color("1a1930"), col, 2))
-	b.add_theme_stylebox_override("disabled", box(Color("201f30"), Color("302e46"), 2))
+	b.add_theme_stylebox_override("normal", box(Color("2b2944"), Color("55527a"), pad))
+	b.add_theme_stylebox_override("hover", box(Color("3d3a60"), col, pad))
+	b.add_theme_stylebox_override("pressed", box(Color("1a1930"), col, pad))
+	b.add_theme_stylebox_override("disabled", box(Color("201f30"), Color("302e46"), pad))
 	b.text = text
 	b.disabled = not enabled
 	b.pressed.connect(on_press)

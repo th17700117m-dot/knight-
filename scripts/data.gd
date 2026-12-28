@@ -33,12 +33,12 @@ const OFFERS := 4
 
 ## kick: 한 발마다 벌어지는 각도(도), kick_max: 최대로 벌어지는 각도
 ## 무기의 tier는 처음 나올 수 있는 등급. 더 높은 등급으로 나오면 한 단계마다 피해 +20%
-const WEAPON_ORDER := ["pistol", "smg", "shotgun", "rifle", "sniper", "rpg", "minigun"]
+const WEAPON_ORDER := ["pistol", "smg", "bow", "shotgun", "rifle", "flame", "sniper", "rpg", "lmg", "laser"]
 const WEAPONS := {
-	"pistol": {"tier": 0, "kick": 2.4, "kick_max": 8.0, "name": "권총", "desc": "정직한 한 발", "price": 0, "gold": 0,
-		"dmg": 13.0, "rate": 5.0, "mag": 12, "reload": 0.9, "spread": 1.5, "pellets": 1,
+	"pistol": {"tier": 0, "kick": 2.4, "kick_max": 8.0, "name": "권총", "desc": "장전이 가장 빠르다", "price": 0, "gold": 0,
+		"dmg": 13.0, "rate": 5.0, "mag": 12, "reload": 0.8, "spread": 1.5, "pellets": 1,
 		"speed": 720.0, "knock": 70.0, "shake": 1.6, "recoil": 3.0, "pierce": 0, "len": 9, "life": 0.7},
-	"smg": {"tier": 0, "kick": 1.1, "kick_max": 11.0, "name": "기관단총", "desc": "가볍게 갈긴다", "price": 250, "gold": 8,
+	"smg": {"tier": 0, "kick": 1.6, "kick_max": 13.0, "name": "기관단총", "desc": "가볍게 갈긴다", "price": 250, "gold": 8,
 		"dmg": 8.0, "rate": 14.0, "mag": 32, "reload": 1.2, "spread": 6.0, "pellets": 1,
 		"speed": 700.0, "knock": 35.0, "shake": 1.0, "recoil": 2.0, "pierce": 0, "len": 11, "life": 0.6},
 	"shotgun": {"tier": 1, "kick": 6.0, "kick_max": 9.0, "name": "샷건", "desc": "붙으면 날아간다", "price": 500, "gold": 15,
@@ -53,10 +53,18 @@ const WEAPONS := {
 	"rpg": {"tier": 4, "kick": 0.0, "kick_max": 0.0, "name": "RPG", "desc": "한 방에 쓸어버린다", "price": 1800, "gold": 42,
 		"dmg": 150.0, "rate": 1.2, "mag": 1, "reload": 2.1, "spread": 0.0, "pellets": 1,
 		"speed": 420.0, "knock": 0.0, "shake": 6.0, "recoil": 9.0, "pierce": 0, "len": 20, "life": 1.6, "blast": 64.0},
-	"minigun": {"tier": 4, "kick": 0.45, "kick_max": 8.0, "name": "미니건", "desc": "느리지만 멈추지 않는다", "price": 2400, "gold": 50,
-		"dmg": 17.0, "rate": 22.0, "mag": 160, "reload": 2.8, "spread": 5.0, "pellets": 1,
-		"speed": 800.0, "knock": 45.0, "shake": 2.2, "recoil": 2.0, "pierce": 0, "len": 19, "life": 0.7,
-		"spinup": 0.5, "slow": 0.5},
+	"bow": {"tier": 1, "kick": 0.0, "kick_max": 0.0, "name": "활", "desc": "한 발씩. 중갑을 꿰뚫는다", "price": 400, "gold": 12,
+		"dmg": 62.0, "rate": 3.0, "mag": 1, "reload": 1.05, "spread": 0.3, "pellets": 1,
+		"speed": 780.0, "knock": 110.0, "shake": 1.0, "recoil": 2.0, "pierce": 2, "len": 6, "life": 0.8, "arrow": true},
+	"flame": {"tier": 2, "kick": 0.0, "kick_max": 0.0, "name": "화염방사기", "desc": "바닥에 불을 남긴다", "price": 1000, "gold": 28,
+		"dmg": 5.0, "rate": 22.0, "mag": 90, "reload": 2.3, "spread": 9.0, "pellets": 1,
+		"speed": 300.0, "knock": 12.0, "shake": 0.6, "recoil": 1.0, "pierce": 99, "len": 15, "life": 0.42, "flame": true},
+	"lmg": {"tier": 4, "kick": 0.7, "kick_max": 9.0, "name": "경기관총", "desc": "탄은 많고 장전은 아주 길다", "price": 2000, "gold": 46,
+		"dmg": 21.0, "rate": 13.0, "mag": 110, "reload": 4.6, "spread": 3.0, "pellets": 1,
+		"speed": 850.0, "knock": 60.0, "shake": 2.2, "recoil": 3.0, "pierce": 1, "len": 19, "life": 0.8, "slow": 0.65},
+	"laser": {"tier": 4, "kick": 0.0, "kick_max": 0.0, "name": "레이저", "desc": "장전 대신 과열된다", "price": 2300, "gold": 50,
+		"dmg": 13.0, "rate": 14.0, "mag": 1, "reload": 2.4, "spread": 0.0, "pellets": 1,
+		"speed": 900.0, "knock": 14.0, "shake": 0.8, "recoil": 1.0, "pierce": 0, "len": 17, "life": 0.6, "heat": 0.032},
 }
 
 const GEAR_ORDER := ["roll", "axe", "wire", "turret"]
@@ -143,10 +151,49 @@ const REROLL_PRICE := 30
 const STAGES := ["폐허 도시", "지하철", "격리 병원"]
 const RADIO := {
 	1: "\"…생존자는 들어라. 30일 뒤 구조대가 간다. 버텨라.\"",
-	11: "\"…지상은 끝났다. 지하로 내려가라. 20일 남았다.\"",
-	21: "\"…병원 옥상이 집결지다. 열흘만 더 버텨라.\"",
-	30: "\"…여기는 구조대. 문 열어라. 내가… 구하러… 왔다.\"",
+	5: "\"잘하고 있다. 식량을 아끼고, 불빛을 조심해라.\"",
+	10: "\"큰 놈이 그쪽으로 간다. 살아남으면 다시 연락하겠다.\"",
+	11: "\"지상은 끝났다. 지하철로 내려가라.\"",
+	15: "\"…몇 명 남았지? 아니, 냄새는 하나뿐이군.\"",
+	20: "\"불을 끄지 마라. 아니, 꺼라. 꺼. 꺼.\"",
+	21: "\"병원으로 와라. 여긴 따뜻하다.\"",
+	25: "\"배고프지 않나? 나는… 아주 배가 고프다.\"",
+	29: "\"문 앞이다.\"",
+	30: "\"구조대다. 움직이지 마라.\"",
 }
+const FINAL_NAMES := ["구조대원", "반쪽", "30일째의 괴물"]
+const FINAL_LINES := ["\"총은 이제 필요 없겠군.\"", "\"전부. 내 것이다.\""]
+
+## 특수한 밤. 보스 밤에는 안 나온다
+const EVENTS := {
+	"fog": {"name": "안개", "desc": "멀리 보이지 않는다"},
+	"dark": {"name": "정전", "desc": "손전등과 총구 불빛뿐이다"},
+	"blood": {"name": "피의 달", "desc": "좀비 두 배, 달러 두 배"},
+}
+const EVENT_FROM := 4
+const EVENT_CHANCE := 0.3
+
+## 위험한 거래: 공짜지만 대가가 있다. 되돌릴 수 없다
+const CURSES := {
+	"blood": {"name": "피의 계약", "good": "공격력 +50%", "bad": "최대 체력 절반"},
+	"flesh": {"name": "살점 탐식", "good": "처치할 때 체력 +2", "bad": "치료를 못 산다"},
+	"bone": {"name": "뼈의 맹세", "good": "치명타 확률 +25%", "bad": "이동 속도 -20%"},
+	"eye": {"name": "도려낸 눈", "good": "달러 +60%", "bad": "받는 피해 +40%"},
+}
+const CURSE_FROM := 3
+const CURSE_CHANCE := 0.22
+
+## 연속 처치: 안 맞고 5마리 잡을 때마다 달러 +3%, 최대 +60%
+const STREAK_STEP := 5
+const STREAK_GAIN := 0.03
+const STREAK_MAX := 0.6
+
+## 난이도 단계: 30일을 깨면 다음 단계가 열린다
+const MAX_LEVEL := 10
+const LEVEL_HP := 0.25
+const LEVEL_DMG := 0.15
+const LEVEL_COUNT := 0.08
+const LEVEL_GOLD := 0.3
 
 ## 골드로 올리는 영구 스탯. 밸런싱은 나중에 (임시 숫자)
 const STAT_ORDER := ["hp", "atk", "reload", "speed", "crit", "income"]
@@ -186,11 +233,11 @@ static func spawn_gap(n: int) -> float:
 
 
 static func hp_mult(n: int) -> float:
-	return 1.0 + 0.16 * (n - 1)
+	return 1.0 + 0.16 * (n - 1) + 0.008 * (n - 1) * (n - 1)
 
 
 static func dmg_mult(n: int) -> float:
-	return 1.0 + 0.05 * (n - 1)
+	return 1.0 + 0.07 * (n - 1)
 
 
 static func is_boss_night(n: int) -> bool:
@@ -206,7 +253,7 @@ static func night_gold(n: int) -> int:
 
 
 ## 정산표. 줄마다 [이름, 수, 골드]
-static func settle(days: int, kills: int, bosses: int, won: bool) -> Array:
+static func settle(days: int, kills: int, bosses: int, won: bool, level := 0) -> Array:
 	var stay := 0
 	for n in range(1, days + 1):
 		stay += night_gold(n)
@@ -216,6 +263,8 @@ static func settle(days: int, kills: int, bosses: int, won: bool) -> Array:
 	var rows := [["버틴 날", "%d일" % days, stay], ["잡은 좀비", "%d마리" % kills, kills / 20], ["잡은 보스", "%d" % bosses, hunt]]
 	if won:
 		rows.append(["30일 생존", "", 30])
+	if level > 0:
+		rows.append(["난이도 보너스", "%d단계" % (level + 1), int(settle_total(rows) * LEVEL_GOLD * level)])
 	return rows
 
 

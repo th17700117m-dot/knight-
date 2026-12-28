@@ -48,12 +48,12 @@ func refresh() -> void:
 	var y := 43
 	for id in Data.WEAPON_ORDER:
 		_row(y, "weapon", id)
-		y += 25
+		y += 20
 	Ui.label(root, Rect2(10, y, 60, 16), "장비", Ui.TEXT, Ui.BOLD)
 	y += 17
 	for id in Data.GEAR_ORDER:
 		_row(y, "gear", id)
-		y += 25
+		y += 20
 
 	Ui.label(root, Rect2(326, 26, 60, 16), "오늘 물건", Ui.TEXT, Ui.BOLD)
 	_odds()
@@ -62,12 +62,12 @@ func refresh() -> void:
 	Ui.button(root, Rect2(326, 194, 150, 22), "다시 뽑기  $%d" % g.reroll_price(),
 		func(): _try(g.reroll()), Ui.CASH, g.dollars >= g.reroll_price())
 	var full := g.player.hp >= g.max_hp()
-	Ui.button(root, Rect2(480, 194, 150, 22), "체력 가득" if full else "치료 +%d  $%d" % [Data.HEAL_AMOUNT, Data.HEAL_PRICE],
-		func(): _try(g.buy_heal()), Ui.CASH, not full and g.dollars >= Data.HEAL_PRICE)
+	Ui.button(root, Rect2(480, 194, 150, 22), "치료 못 함" if g.curses.has("flesh") else "체력 가득" if full else "치료 +%d  $%d" % [Data.HEAL_AMOUNT, Data.HEAL_PRICE],
+		func(): _try(g.buy_heal()), Ui.CASH, not g.curses.has("flesh") and not full and g.dollars >= Data.HEAL_PRICE)
 	_owned()
 	var boss := Data.is_boss_night(g.night + 1)
-	Ui.button(root, Rect2(326, 324, 304, 28), "%d일째 밤으로%s" % [g.night + 1, "  (%s)" % Data.BOSS_NAMES[g.night + 1] if boss else ""],
-		func(): g.leave_shop(), Ui.RED if boss else Ui.TEXT)
+	Ui.button(root, Rect2(326, 324, 304, 28), "%d일째 밤으로%s" % [g.night + 1, "  (%s)" % (Data.BOSS_NAMES[g.night + 1] if boss else Data.EVENTS[g.next_event].name) if boss or g.next_event != "" else ""],
+		func(): g.leave_shop(), Ui.RED if boss or g.next_event != "" else Ui.TEXT)
 
 
 ## 오늘의 등급 확률
@@ -82,19 +82,40 @@ func _row(y: int, kind: String, id: String) -> void:
 	var it := g.item(kind, id)
 	var have := g.owns(kind, id)
 	var tier: int = g.tiers[id] if have and kind == "weapon" else it.tier
-	Ui.panel(root, Rect2(10, y, 304, 24), Color("26263c") if have else Ui.PANEL, Data.TIER_COLORS[tier] if have else Ui.LINE)
-	Ui.label(root, Rect2(16, y, 66, 24), it.name, Data.TIER_COLORS[tier] if have else Ui.DIM, Ui.BOLD)
-	Ui.label(root, Rect2(84, y, 122, 24), it.desc, Ui.DIM, Ui.SMALL, 10)
+	Ui.panel(root, Rect2(10, y, 304, 19), Color("26263c") if have else Ui.PANEL, Data.TIER_COLORS[tier] if have else Ui.LINE)
+	Ui.label(root, Rect2(16, y, 66, 19), it.name, Data.TIER_COLORS[tier] if have else Ui.DIM, Ui.BOLD)
+	Ui.label(root, Rect2(84, y, 122, 19), it.desc, Ui.DIM, Ui.SMALL, 10)
 	if have and kind == "weapon":
 		for i in 2:
 			var on: bool = g.slots[i] == id
-			Ui.button(root, Rect2(208 + i * 52, y + 2, 50, 20), "%d번 %s" % [i + 1, "듦" if on else "칸"],
-				func(): _try(g.set_slot(i, id)), Ui.GOLD if on else Ui.TEXT)
+			Ui.button(root, Rect2(212 + i * 50, y + 2, 48, 15), "%d번 %s" % [i + 1, "듦" if on else "칸"],
+				func(): _try(g.set_slot(i, id)), Ui.GOLD if on else Ui.TEXT, true, true)
 	elif have:
-		Ui.label(root, Rect2(210, y, 98, 24), "보유 중", Ui.TEXT, Ui.FONT, 12, HORIZONTAL_ALIGNMENT_RIGHT)
+		Ui.label(root, Rect2(210, y, 98, 19), "보유 중", Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 	else:
-		Ui.button(root, Rect2(260, y + 2, 50, 20), "%dG" % it.gold,
-			func(): _try(g.buy_with_gold(kind, id), true), Ui.GOLD, Save.gold >= it.gold)
+		Ui.button(root, Rect2(262, y + 2, 48, 15), "%dG" % it.gold,
+			func(): _try(g.buy_with_gold(kind, id), true), Ui.GOLD, Save.gold >= it.gold, true)
+
+
+## 위험한 거래: 공짜지만 대가가 있다
+func _curse(r: Rect2, i: int, id: String) -> void:
+	var it: Dictionary = Data.CURSES[id]
+	var art := GoreCard.new()
+	root.add_child(art)
+	art.position = r.position
+	art.size = r.size
+	var x := r.position.x
+	var y := r.position.y
+	Ui.label(root, Rect2(x, y + 9, r.size.x, 14), it.name, Color("ff5a50"), Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_CENTER)
+	Ui.label(root, Rect2(x, y + 23, r.size.x, 12), it.good, Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
+	Ui.label(root, Rect2(x, y + 35, r.size.x, 12), "대신 " + it.bad, Color("e08a80"), Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
+	Ui.button(root, Rect2(x + 35, y + 49, 80, 16), "받아들인다", func():
+		_try(g.buy_offer(i))
+		Sfx.play("roar")
+		var splash := GoreCard.new()
+		splash.burst = true
+		splash.size = Vector2(640, 360)
+		add_child(splash), Color("ff5a50"), true, true)
 
 
 func _card(i: int) -> void:
@@ -105,6 +126,9 @@ func _card(i: int) -> void:
 		Ui.label(root, r, "빈 자리", Color("4a4764"), Ui.FONT, 12, HORIZONTAL_ALIGNMENT_CENTER)
 		return
 	var id: String = o.id
+	if o.kind == "curse":
+		_curse(r, i, id)
+		return
 	var tier := int(o.tier)
 	var col: Color = Data.TIER_COLORS[tier]
 	var it: Dictionary = Data.PERKS[id] if o.kind == "perk" else (Data.ACTIVES[id] if o.kind == "active" else g.item(o.kind, id))
@@ -146,6 +170,8 @@ func _card(i: int) -> void:
 func _owned() -> void:
 	Ui.panel(root, Rect2(326, 220, 304, 100))
 	var list := PackedStringArray()
+	for c in g.curses:
+		list.append(Data.CURSES[c].name)
 	for a in g.actives:
 		list.append("%s %d단계" % [Data.ACTIVES[a.id].name, a.level])
 	for id in g.perks:

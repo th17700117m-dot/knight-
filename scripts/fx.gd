@@ -6,7 +6,7 @@ const MAX_PARTS := 700
 const MAX_STAINS := 500
 const BLOOD := [Color("7a1620"), Color("981f2a"), Color("55101a")]
 const CASINGS := {"pistol": Color("e0b050"), "smg": Color("e0b050"), "shotgun": Color("c8402f"),
-	"rifle": Color("d8a040"), "sniper": Color("f0c860"), "minigun": Color("e0b050"), "rpg": Color("6a6f58")}
+	"rifle": Color("d8a040"), "sniper": Color("f0c860"), "lmg": Color("e0b050"), "rpg": Color("6a6f58")}
 
 var g: Game
 var ground := Node2D.new()
@@ -100,6 +100,12 @@ func fire(at: Vector2) -> void:
 	light(at, 26.0, Color(1.0, 0.45, 0.1, 0.35), 0.2)
 
 
+func slash(at: Vector2, face: int, r: float) -> void:
+	for i in 14:
+		var a := lerpf(-1.3, 0.9, i / 13.0)
+		part(at + Vector2(cos(a) * r * face, sin(a) * r * 0.8), Vector2(face * 40.0, 20.0), Color("f0e0e0"), 3.0, 0.14, {"grav": 0.0})
+
+
 func splat(at: Vector2) -> void:
 	for i in 7:
 		part(at, Vector2(randf_range(-60, 60), randf_range(-100, -20)), Color("9ed04a"), 2.0, 0.4)
@@ -178,6 +184,10 @@ func tick(dt: float) -> void:
 func _draw_ground() -> void:
 	for s in stains:
 		ground.draw_rect(s.r, s.c)
+	for f in g.fires:
+		for i in 5:
+			var h := 4.0 + 5.0 * absf(sin(f.t * 9.0 + i * 1.9 + f.x)) * minf(1.0, f.t)
+			ground.draw_rect(Rect2(roundf(f.x) - 13 + i * 5, roundf(Data.GROUND + f.d - h), 5, roundf(h)), Color("e0581c") if i % 2 == 0 else Color("ffb040"))
 
 
 func _draw() -> void:
@@ -190,6 +200,18 @@ func _draw() -> void:
 			c.a *= p.life / 0.3
 		draw_rect(Rect2((p.p - Vector2(s, s) / 2.0).round(), Vector2(s, s)), c)
 	for b in g.bullets:
+		if b.flame:
+			var k: float = 1.0 - b.life / 0.42
+			var s := roundf(3.0 + k * 9.0)
+			draw_rect(Rect2((b.p - Vector2(s, s) / 2.0).round(), Vector2(s, s)), Color([Color("fff0a0"), Color("ffa030"), Color("d8481c")][clampi(int(k * 3.0), 0, 2)], 0.85 - k * 0.4))
+			continue
+		if b.arrow:
+			draw_set_transform(b.p.round(), b.v.angle())
+			draw_rect(Rect2(-14, 0, 14, 1), Color("b08a5a"))
+			draw_rect(Rect2(0, -1, 3, 3), Color("d8dce8"))
+			draw_rect(Rect2(-15, -1, 3, 3), Color("c04a40"))
+			draw_set_transform(Vector2.ZERO)
+			continue
 		if b.blast > 0.0:
 			draw_set_transform(b.p.round(), b.v.angle())
 			draw_rect(Rect2(-8, -2, 9, 4), Color("6a7450"))
@@ -201,6 +223,12 @@ func _draw() -> void:
 		var c := Color("9fe8ff") if b.turret else (Color("ff9a50") if g.perk("fire") > 0 else Color("ffe9a0"))
 		draw_line(tail, b.p, Color(c, 0.45), 2.0)
 		draw_line(tail.lerp(b.p, 0.5), b.p, c, 1.0 if b.turret else 2.0)
+	for b in g.beams:
+		draw_line(b.a, b.b, Color(0.2, 0.75, 1.0, 0.35), 8.0)
+		draw_line(b.a, b.b, Color(0.5, 0.95, 1.0, 0.8), 4.0)
+		draw_line(b.a, b.b, Color.WHITE, 1.0)
+	for s in g.shots:
+		draw_line(s.p - s.v.normalized() * 12.0, s.p, Color("ff7a50"), 2.0)
 	for s in g.spits:
 		var at := Vector2(s.p.x, s.p.y + s.d)
 		draw_rect(Rect2(roundf(s.p.x) - 3, roundf(Data.GROUND + s.d) - 1, 6, 2), Color(0, 0, 0, 0.4))

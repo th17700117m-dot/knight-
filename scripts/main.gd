@@ -46,7 +46,7 @@ func new_run() -> void:
 		# 이어하던 판을 버려도 거기까지 번 골드는 준다
 		var r := Save.run
 		Save.run = {}
-		Save.add_gold(Data.settle_total(Data.settle(int(r.night), int(r.kills), int(r.bosses), false)))
+		Save.add_gold(Data.settle_total(Data.settle(int(r.night), int(r.kills), int(r.bosses), false, int(r.level))))
 	start_run()
 
 
@@ -93,7 +93,13 @@ func show_menu() -> void:
 	Ui.label(root, Rect2(24, 12, 270, 50), "30days", Ui.TEXT, Ui.BOLD, 48)
 	Ui.label(root, Rect2(26, 74, 260, 18), "구조대가 올 때까지 30일", Ui.RED)
 	if Save.run.is_empty():
-		Ui.button(root, Rect2(26, 106, 200, 36), "시작", start_run, Ui.GOLD)
+		Ui.button(root, Rect2(26, 106, 126, 36), "시작", start_run, Ui.GOLD)
+		if Save.top_level > 0:
+			Ui.button(root, Rect2(158, 106, 24, 36), "<", _pick_level.bind(-1), Ui.TEXT, Save.level > 0)
+			Ui.label(root, Rect2(184, 106, 62, 36), "난이도 %d" % (Save.level + 1), Ui.RED if Save.level > 0 else Ui.TEXT, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_CENTER)
+			Ui.button(root, Rect2(248, 106, 24, 36), ">", _pick_level.bind(1), Ui.TEXT, Save.level < Save.top_level)
+		else:
+			Ui.label(root, Rect2(160, 106, 150, 36), "30일을 깨면\n다음 난이도가 열린다", Ui.DIM, Ui.SMALL, 10)
 	else:
 		Ui.button(root, Rect2(26, 106, 126, 36), "이어하기 (%d일째)" % int(Save.run.night), start_run, Ui.GOLD)
 		Ui.button(root, Rect2(158, 106, 110, 36), "새로 시작", new_run)
@@ -117,6 +123,13 @@ func show_menu() -> void:
 	for i in Data.STAT_ORDER.size():
 		_stat_row(56 + i * 42, Data.STAT_ORDER[i])
 	Ui.label(root, Rect2(328, 312, 280, 20), "골드는 죽어도 남는다", Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _pick_level(step: int) -> void:
+	Save.level = clampi(Save.level + step, 0, Save.top_level)
+	Save.save_game()
+	Sfx.play("click")
+	show_menu()
 
 
 ## 만들어 본 조합만 보이고 나머지는 물음표다
@@ -160,12 +173,12 @@ func show_result(r: Dictionary) -> void:
 	Ui.label(root, Rect2(180, 50, 280, 34), "30일을 버텼다" if r.won else "YOU DIED", Ui.GOLD if r.won else Color("b81a20"), Ui.BOLD, 24, HORIZONTAL_ALIGNMENT_CENTER)
 	Ui.label(root, Rect2(180, 84, 280, 16), "구조대는 없었다. 그래도 살아남았다." if r.won else "%d분 %02d초 동안 싸웠다" % [int(r.time) / 60, int(r.time) % 60],
 		Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
-	var y := 110
+	var y := 104
 	for row in r.rows:
 		Ui.label(root, Rect2(206, y, 90, 18), row[0], Ui.DIM)
 		Ui.label(root, Rect2(290, y, 70, 18), row[1], Ui.TEXT, Ui.FONT, 12, HORIZONTAL_ALIGNMENT_RIGHT)
 		Ui.label(root, Rect2(364, y, 70, 18), "+%dG" % row[2], Ui.GOLD, Ui.FONT, 12, HORIZONTAL_ALIGNMENT_RIGHT)
-		y += 21
+		y += 18
 	Ui.panel(root, Rect2(206, 197, 228, 1), Ui.LINE)
 	Ui.label(root, Rect2(206, 202, 100, 22), "받은 골드", Ui.TEXT, Ui.BOLD)
 	Ui.label(root, Rect2(334, 202, 100, 22), "+%dG" % r.gold, Ui.GOLD, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_RIGHT)

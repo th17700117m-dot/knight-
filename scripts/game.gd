@@ -40,6 +40,14 @@ var actives: Array[Dictionary] = []  ## {id, level, cd} 최대 두 개 (Q, E)
 var flare_t := 0.0
 var demo_cd := 0.0
 var dark_t := 0.0  ## 불이 꺼진 시간
+var shots: Array[Dictionary] = []  ## 적이 쏜 총알
+var fires: Array[Dictionary] = []  ## 바닥에 남은 불 {x, d, t}
+var beams: Array[Dictionary] = []
+var curses: Array[String] = []
+var event := ""  ## 오늘 밤의 특수 규칙
+var next_event := ""
+var streak := 0  ## 안 맞고 이어 잡은 수
+var level := 0
 var cars: Array[Dictionary] = []  ## 거구가 던진 차. to는 떨어질 바닥 위치
 var hover: Zombie = null  ## 조준점이 올라간 좀비
 var hover_part := ""
@@ -83,6 +91,7 @@ func _ready() -> void:
 	add_child(shop)
 	player.hp = max_hp()
 	player.ammo["pistol"] = mag_size("pistol")
+	level = Save.level
 	if Save.run.is_empty():
 		start_night()
 	else:
@@ -176,7 +185,9 @@ func tick(dt: float) -> void:
 func start_night() -> void:
 	night += 1
 	phase = "fight"
-	to_spawn = Data.night_count(night)
+	event = next_event
+	next_event = ""
+	to_spawn = int(Data.night_count(night) * (1.0 + Data.LEVEL_COUNT * level) * (2.0 if event == "blood" else 1.0))
 	spawn_t = 3.0 if night == 1 else 1.8
 	wait_release = true
 	for a in actives:
@@ -185,12 +196,17 @@ func start_night() -> void:
 	for id in weapons:
 		player.ammo[id] = mag_size(id)
 	player.reload_t = 0.0
+	player.heat = 0.0
+	player.overheated = false
 	boss = null
 	Sfx.play("night", 1.0, 0.0)
 	if Data.RADIO.has(night):
 		hud.radio(Data.RADIO[night])
 	backdrop.set_stage(Data.stage(night))
-	hud.banner("%d일째 밤" % night, "%s 등장" % Data.BOSS_NAMES[night] if Data.is_boss_night(night) else Data.STAGES[Data.stage(night)])
+	if event != "":
+		hud.banner("%d일째 밤: %s" % [night, Data.EVENTS[event].name], Data.EVENTS[event].desc)
+	else:
+		hud.banner("%d일째 밤" % night, "%s 등장" % Data.BOSS_NAMES[night] if Data.is_boss_night(night) else Data.STAGES[Data.stage(night)])
 	if Data.is_boss_night(night):
 		boss = add_zombie("final" if night == Data.LAST_NIGHT else "boss", Data.WORLD_W + 40.0)
 		boss.cooldown = 3.0
@@ -223,7 +239,7 @@ func _spawn(dt: float) -> void:
 	spawn_t -= dt
 	if spawn_t > 0.0 or zombies.size() >= Data.MAX_ALIVE:
 		return
-	spawn_t = Data.spawn_gap(night) * randf_range(0.5, 1.5)
+	spawn_t = Data.spawn_gap(night) * randf_range(0.5, 1.5) * (0.55 if event == "blood" else 1.0)
 	to_spawn -= 1
 	add_zombie(pick_zombie(night), Data.WORLD_W + 25.0)
 
@@ -244,6 +260,9 @@ static func pick_zombie(n: int) -> String:
 
 func add_zombie(id: String, px: float) -> Zombie:
 	var z := Zombie.make(id, px, night)
+	z.max_hp *= 1.0 + Data.LEVEL_HP * level
+	z.hp = z.max_hp
+	z.dmg *= 1.0 + Data.LEVEL_DMG * level
 	zombies.append(z)
 	return z
 
@@ -309,6 +328,8 @@ func _use(id: String, level: int) -> void:
 				if s != "":
 					player.ammo[s] = mag_size(s)
 			player.reload_t = 0.0
+			player.heat = 0.0
+			player.overheated = false
 			Sfx.play("ready")
 
 
@@ -328,6 +349,8 @@ func _clear_night() -> void:
 	dollars += night_cash()
 	spits.clear()
 	cars.clear()
+	shots.clear()
+	fires.clear()
 	dark_t = 0.0
 	waves.clear()
 	for p in pickups:
@@ -345,13 +368,16 @@ func _open_shop() -> void:
 	phase = "shop"
 	rerolls = 0
 	roll_offers()
+	if night + 1 >= Data.EVENT_FROM and not Data.is_boss_night(night + 1) and event == "" and randf() < Data.EVENT_CHANCE:
+		next_event = Data.EVENTS.keys().pick_random()
 	save_run()
 	shop.open()
 
 
 ## 상점에 들어올 때와 살 때마다 저장한다.
 func save_run() -> void:
-	Save.run = {"night": night, "dollars": dollars, "bosses": bosses, "kills": kills,
+	Save.run = {"version": Save.RUN_VERSION, "level": level, "curses": curses.duplicate(), "next_event": next_event, "streak": streak,
+		"night": night, "dollars": dollars, "bosses": bosses, "kills": kills,
 		"time": time_played, "weapons": weapons.duplicate(), "slots": slots.duplicate(), "gear": gear.duplicate(), "perks": perks.duplicate(),
 		"tiers": tiers.duplicate(), "offers": offers.duplicate(true), "rerolls": rerolls, "revived": revived, "actives": actives.duplicate(true), "hp": player.hp, "weapon": player.weapon}
 	Save.save_game()
@@ -359,6 +385,10 @@ func save_run() -> void:
 
 func _load_run(r: Dictionary) -> void:
 	night = int(r.night)
+	level = int(r.level)
+	curses.assign(r.curses)
+	next_event = r.next_event
+	streak = int(r.streak)
 	dollars = int(r.dollars)
 	bosses = int(r.bosses)
 	kills = int(r.kills)
@@ -394,9 +424,12 @@ func _end(won: bool) -> void:
 	Save.runs += 1
 	if won:
 		Save.wins += 1
+		if level == Save.top_level and level < Data.MAX_LEVEL - 1:
+			Save.top_level = level + 1
+			Save.level = Save.top_level
 	Save.run = {}
 	var days := night if won or phase == "clear" else night - 1
-	var rows := Data.settle(days, kills, bosses, won)
+	var rows := Data.settle(days, kills, bosses, won, level)
 	Save.add_gold(Data.settle_total(rows))
 	phase = "over"
 	run_ended.emit({"won": won, "days": days, "rows": rows, "gold": Data.settle_total(rows), "time": time_played})
@@ -427,32 +460,43 @@ func has_part(id: String) -> bool:
 
 
 func max_hp() -> float:
-	return Data.PLAYER.hp + Save.stat("hp") + bonus("hp")
+	return (Data.PLAYER.hp + Save.stat("hp") + bonus("hp")) * (0.5 if curses.has("blood") else 1.0)
 
 
 func move_speed() -> float:
-	return Data.PLAYER.speed * (1.0 + Save.stat("speed")) * (1.0 + bonus("speed"))
+	return Data.PLAYER.speed * (1.0 + Save.stat("speed")) * (1.0 + bonus("speed")) * (0.8 if curses.has("bone") else 1.0)
 
 
 func crit_chance() -> float:
-	return Save.stat("crit") + bonus("crit")
+	return Save.stat("crit") + bonus("crit") + (0.25 if curses.has("bone") else 0.0)
 
 
 func income_mult() -> float:
-	return (1.0 + Save.stat("income")) * (1.0 + bonus("greed"))
+	return (1.0 + Save.stat("income")) * (1.0 + bonus("greed")) * (1.6 if curses.has("eye") else 1.0)
 
 
 func night_cash() -> int:
 	return int(round(Data.night_cash(night) * income_mult()))
 
 
+## 0이면 보너스 없음, 0.6이면 달러 +60%
+func streak_bonus() -> float:
+	return minf(Data.STREAK_MAX, (streak / Data.STREAK_STEP) * Data.STREAK_GAIN)
+
+
 func damage_mult() -> float:
 	var v := (1.0 + Save.stat("atk")) * (1.0 + bonus("dmg"))
+	if curses.has("blood"):
+		v *= 1.5
 	if player.hp < max_hp() * 0.5:
 		v *= 1.0 + 0.6 * perk("rage")
 	if player.x < Data.WALL_X + 70.0:
 		v *= 1.0 + 0.4 * perk("wall")
 	return v
+
+
+func weapon_mult_of(id: String) -> float:
+	return weapon_mult(id) if tiers.has(id) else 1.0
 
 
 func weapon_mult(id: String) -> float:
@@ -468,7 +512,7 @@ func reload_mult() -> float:
 
 
 func mag_size(id: String) -> int:
-	return int(ceil(Data.WEAPONS[id].mag * (1.0 + bonus("mag"))))
+	return roundi(Data.WEAPONS[id].mag * (1.0 + bonus("mag")))
 
 
 # --- 상점 규칙 ---------------------------------------------------------
@@ -512,6 +556,9 @@ func _gain(kind: String, id: String, tier: int) -> void:
 			perks[id] = minf(perk(id) + add, Data.PERKS[id].get("max", 999.0))
 			if id == "hp":
 				player.hp += add * float(Data.PERKS.hp.unit)
+		"curse":
+			curses.append(id)
+			player.hp = minf(player.hp, max_hp())
 		"active":
 			for a in actives:
 				if a.id == id:
@@ -543,6 +590,9 @@ func roll_offers() -> void:
 		var o := _roll_offer(used)
 		used.append(o.get("id", ""))
 		offers.append(o)
+	var left := Data.CURSES.keys().filter(func(id): return not curses.has(id))
+	if night >= Data.CURSE_FROM and left.size() and randf() < Data.CURSE_CHANCE:
+		offers[-1] = {"kind": "curse", "id": left.pick_random(), "tier": 0, "price": 0}
 
 
 func _roll_offer(used: Array) -> Dictionary:
@@ -607,7 +657,7 @@ func buy_offer(i: int) -> bool:
 
 
 func buy_heal() -> bool:
-	if dollars < Data.HEAL_PRICE or player.hp >= max_hp():
+	if curses.has("flesh") or dollars < Data.HEAL_PRICE or player.hp >= max_hp():
 		return false
 	dollars -= Data.HEAL_PRICE
 	player.hp = minf(max_hp(), player.hp + Data.HEAL_AMOUNT)
@@ -649,7 +699,33 @@ func add_bullet(from: Vector2, angle: float, w: Dictionary, dmg: float, opt := {
 	bullets.append({"p": from, "o": from, "from": from, "stop": opt.get("stop", 99999.0), "v": Vector2.from_angle(angle) * float(w.speed),
 		"dmg": dmg, "blast": float(w.get("blast", 0.0)), "knock": float(w.knock), "life": float(w.life),
 		"pierce": int(w.pierce) + (0 if opt.has("bounced") else int(perk("pierce"))),
-		"hit": opt.get("skip", []), "bounced": opt.has("bounced"), "turret": opt.has("turret"), "last": opt.has("last")})
+		"hit": opt.get("skip", []), "bounced": opt.has("bounced"), "turret": opt.has("turret"), "last": opt.has("last"),
+		"arrow": w.has("arrow"), "flame": w.has("flame")})
+
+
+## 레이저는 한 줄에 있는 놈을 전부 지진다
+func fire_laser(from: Vector2, angle: float, w: Dictionary, dmg: float) -> void:
+	var dir := Vector2.from_angle(angle)
+	var to := from + dir * 560.0
+	var floor_end := Data.GROUND + Data.DEPTH + 6.0
+	if to.y > floor_end:
+		to = from.lerp(to, clampf((floor_end - from.y) / (to.y - from.y), 0.0, 1.0))
+	var b := {"dmg": dmg, "v": dir * float(w.speed), "knock": float(w.knock), "blast": 0.0, "bounced": false,
+		"turret": false, "last": false, "arrow": false, "flame": false, "beam": true}
+	for z: Zombie in zombies.duplicate():
+		if not z.dead:
+			var k := segment_hit(from, to, z.rect().grow(4.0))
+			if k >= 0.0:
+				_bullet_hit(b, z, from.lerp(to, k))
+	beams.append({"a": from, "b": to, "life": 0.08})
+	fx.light(from, 40.0, Color(0.3, 0.9, 1.0, 0.7), 0.08)
+	fx.light(to, 30.0, Color(0.3, 0.9, 1.0, 0.7), 0.08)
+
+
+func add_fire(x: float, d: float) -> void:
+	if fires.size() >= 40:
+		fires.pop_front()
+	fires.append({"x": x, "d": d, "t": 3.5})
 
 
 ## 선분 a-b가 네모에 처음 닿는 지점(0~1). 안 닿으면 -1.
@@ -714,6 +790,10 @@ func _bullets(dt: float) -> void:
 				b.dmg *= 1.3
 		if stopped:
 			continue
+		if b.flame and (not alive or b.life - dt <= 0.0):
+			if randf() < 0.3:
+				add_fire(e.x, blast_d)
+			continue
 		if not alive:
 			if b.blast > 0.0:
 				explode(Vector2(e.x, blast_d), b.blast, b.dmg)
@@ -742,7 +822,7 @@ func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2) -> void:
 	if absf(b.v.x) > 1.0:
 		line_y = clampf(at.y + (z.x - at.x) * b.v.y / b.v.x, r.position.y + 0.5, r.end.y - 0.5)
 	var part := z.part_at(line_y)
-	var armored := z.type == "armor" and z.down <= 0.0
+	var armored: bool = z.type == "armor" and z.down <= 0.0 and not b.arrow
 	var head := part == "head" and not armored
 	var crit: bool = randf() < crit_chance() or (b.bounced and not b.turret and synergy("pinball"))
 	if crit:
@@ -756,6 +836,9 @@ func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2) -> void:
 		dmg *= Data.LEGS_MULT * (1.0 + 0.5 * perk("legs"))
 	elif z.down > 0.0:
 		dmg *= Data.DOWN_MULT
+	if b.flame:
+		z.burn = 2.0
+		z.burn_dps = maxf(z.burn_dps, b.dmg * 2.5)
 	if perk("fire") > 0 and not b.turret:
 		z.burn = 2.5
 		z.burn_dps = 9.0 * perk("fire") * Data.hp_mult(night)
@@ -765,7 +848,7 @@ func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2) -> void:
 		player.ammo[player.weapon] = mag_size(player.weapon)
 		player.reload_t = 0.0
 		Sfx.play("ready")
-	if not b.bounced and not b.turret and randf() < 0.25 * perk("bounce"):
+	if not b.bounced and not b.turret and not b.flame and not b.has("beam") and randf() < 0.25 * perk("bounce"):
 		var best: Zombie = null
 		for o in zombies:
 			if o != z and not o.dead and absf(o.x - z.x) < 130.0:
@@ -790,9 +873,15 @@ func hurt_legs(z: Zombie, dmg: float, dir: float) -> void:
 
 
 func damage_zombie(z: Zombie, dmg: float, knock: float, at: Vector2, opt := {}) -> void:
-	if z.dead:
+	if z.dead or z.immune():
 		return
 	z.hp -= dmg
+	if z.type == "final" and z.stage < 3:
+		var line := z.max_hp * (3 - z.stage) / 3.0
+		if z.hp <= line:
+			z.hp = line
+			z.morph(self)
+			return
 	z.knock = clampf(z.knock + knock / float(z.info.mass), -260.0, 260.0)
 	if not opt.has("quiet"):
 		if not opt.has("dot"):
@@ -816,7 +905,10 @@ func kill_zombie(z: Zombie, opt := {}) -> void:
 	var fused: bool = opt.has("fuse")
 	if not fused:
 		kills += 1
-		var cash := int(round(float(z.info.cash) * income_mult()))
+		streak += 1
+		var cash := int(round(float(z.info.cash) * income_mult() * (1.0 + streak_bonus()) * (2.0 if event == "blood" else 1.0)))
+		if curses.has("flesh"):
+			heal(2.0)
 		if opt.get("head", false) and perk("exec") > 0.0:
 			player.rush_t = 3.0 * perk("exec")
 		_drop_cash(z, cash, 8 if z.is_boss() else 1)
@@ -879,7 +971,10 @@ static func floor_dist(at: Vector2, x: float, d: float) -> float:
 func hurt_player(dmg: float, from_x: float) -> void:
 	if player.iframe > 0.0 or phase != "fight":
 		return
-	player.hp -= dmg
+	if streak >= 15:
+		hud.toast("연속 처치 %d에서 끊김" % streak)
+	streak = 0
+	player.hp -= dmg * (1.4 if curses.has("eye") else 1.0)
 	player.iframe = Data.PLAYER.hurt_iframe
 	player.flash = 0.12
 	player.push += (1.0 if player.x >= from_x else -1.0) * 130.0
@@ -960,6 +1055,26 @@ func _projectiles(dt: float) -> void:
 			explode(Vector2(n.p.x, n.d), Data.GRENADE_RADIUS, Data.GRENADE_DMG * damage_mult() * Data.hp_mult(night))
 	nades = nades.filter(func(n): return n.t > 0.0)
 	dark_t = maxf(0.0, dark_t - dt)
+	for s in shots:
+		var next: Vector2 = s.p + s.v * dt
+		s.life -= dt
+		if player.iframe <= 0.0 and segment_hit(s.p, next, player.rect()) >= 0.0:
+			hurt_player(s.dmg, s.p.x - s.v.x)
+			s.life = 0.0
+		s.p = next
+	shots = shots.filter(func(s): return s.life > 0.0 and s.p.x > Data.WALL_X)
+	for f in fires:
+		f.t -= dt
+		if randf() < dt * 7.0:
+			fx.fire(Vector2(f.x, Data.GROUND + f.d - 4.0))
+		for z in zombies:
+			if z.y >= Data.GROUND - 4.0 and absf(z.x - f.x) < 14.0 and absf(z.d - f.d) < 8.0:
+				z.burn = maxf(z.burn, 1.0)
+				z.burn_dps = maxf(z.burn_dps, 12.0 * damage_mult() * weapon_mult_of("flame"))
+	fires = fires.filter(func(f): return f.t > 0.0)
+	for b in beams:
+		b.life -= dt
+	beams = beams.filter(func(b): return b.life > 0.0)
 	for c in cars:
 		c.t += dt / 1.1
 		if c.t >= 1.0:

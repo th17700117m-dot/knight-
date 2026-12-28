@@ -13,7 +13,7 @@ var radio_text := ""
 var radio_t := 0.0
 var toast_text := ""
 var toast_t := 0.0
-var dark_tex := GradientTexture2D.new()
+var sight := ColorRect.new()
 var vignette := GradientTexture2D.new()
 
 
@@ -22,15 +22,6 @@ func _ready() -> void:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.45, 1.0])
 	grad.colors = PackedColorArray([Color(0.01, 0.01, 0.03, 0.0), Color(0.01, 0.01, 0.03, 0.6)])
-	var hole := Gradient.new()
-	hole.offsets = PackedFloat32Array([0.06, 0.17])
-	hole.colors = PackedColorArray([Color(0, 0, 0.01, 0.0), Color(0, 0, 0.01, 0.96)])
-	dark_tex.gradient = hole
-	dark_tex.width = 512
-	dark_tex.height = 512
-	dark_tex.fill = GradientTexture2D.FILL_RADIAL
-	dark_tex.fill_from = Vector2(0.5, 0.5)
-	dark_tex.fill_to = Vector2(1.0, 0.5)
 	vignette.gradient = grad
 	vignette.width = 215
 	vignette.height = 125
@@ -40,6 +31,11 @@ func _ready() -> void:
 	view.size = Vector2(640, 360)
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	view.draw.connect(_paint)
+	sight.size = Vector2(640, 360)
+	sight.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sight.material = ShaderMaterial.new()
+	sight.material.shader = preload("res://scripts/sight.gdshader")
+	add_child(sight)
 	add_child(view)
 
 
@@ -68,6 +64,7 @@ func _process(dt: float) -> void:
 	hp_lag = move_toward(hp_lag, g.player.hp / g.max_hp(), dt * 0.5)
 	visible = g.phase != "shop"
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if g.phase in ["fight", "clear", "dying"] and not get_tree().paused else Input.MOUSE_MODE_VISIBLE
+	_update_sight()
 	view.queue_redraw()
 
 
@@ -84,8 +81,10 @@ func _text(at: Vector2, s: String, col := Ui.TEXT, font: Font = Ui.FONT, size :=
 
 func _paint() -> void:
 	view.draw_texture_rect(vignette, Rect2(-110, -70, 860, 500), false)
-	if g.dark_t > 0.0:
-		_darkness()
+	if g.boss and (g.dark_t > 0.0):
+		_eyes()
+	if g.event == "blood" and g.phase == "fight":
+		view.draw_rect(Rect2(0, 0, 640, 360), Color(0.6, 0.02, 0.04, 0.13))
 	var p := g.player
 	var low := p.hp / g.max_hp() < 0.3
 	var red := maxf(hurt * 0.5, (0.18 + 0.1 * sin(Time.get_ticks_msec() * 0.006)) if low else 0.0)
@@ -107,29 +106,41 @@ func _paint() -> void:
 	if g.boss:
 		view.draw_rect(Rect2(200, 28, 240, 8), Color("0d0c16"))
 		view.draw_rect(Rect2(201, 29, 238.0 * maxf(0, g.boss.hp) / g.boss.max_hp, 6), Color("b050d0"))
-		Ui.outlined(view, Vector2(320, 24), Data.BOSS_NAMES.get(g.night, ""), Color("e0b0f0"), Ui.BOLD, 12)
+		Ui.outlined(view, Vector2(320, 24), Data.FINAL_NAMES[g.boss.stage - 1] if g.boss.type == "final" else Data.BOSS_NAMES.get(g.night, ""), Color("e0b0f0"), Ui.BOLD, 12)
+
+	if g.boss and g.boss.type == "final":
+		for i in [1, 2]:
+			view.draw_rect(Rect2(200 + i * 80, 28, 1, 8), Color("e0b0f0"))
+	if g.streak >= Data.STREAK_STEP:
+		_text(Vector2(630, 54), "연속 %d  달러 +%d%%" % [g.streak, roundi(g.streak_bonus() * 100)], Ui.CASH, Ui.FONT, 12, true)
+	if g.level > 0:
+		_text(Vector2(150, 40), "난이도 %d" % (g.level + 1), Ui.DIM)
 
 	# 무기
 	var held_name: String = g.melee().name if p.melee_out else Data.WEAPONS[p.weapon].name
 	_text(Vector2(12, 334), held_name, Ui.TEXT, Ui.BOLD)
 	var ammo := "장전 중" if p.reload_t > 0.0 else "%d / %d" % [p.ammo[p.weapon], g.mag_size(p.weapon)]
+	if p.weapon == "laser":
+		ammo = "과열!" if p.overheated else "열기 %d%%" % roundi(p.heat * 100)
 	if p.melee_out:
 		ammo = ""
-	_text(Vector2(74, 334), ammo, Ui.GOLD if p.reload_t > 0.0 else Ui.TEXT)
+	_text(Vector2(84, 334), ammo, Ui.GOLD if p.reload_t > 0.0 else (Ui.RED if p.overheated and p.weapon == "laser" else Ui.TEXT))
 	for i in 2:
 		var id: String = g.slots[i]
-		var r := Rect2(12 + i * 78, 340, 75, 14)
+		var r := Rect2(12 + i * 87, 340, 84, 14)
 		var on := id == p.weapon and not p.melee_out
 		view.draw_rect(r, Color("3d3a60") if on else Color("1b1a2b"))
 		view.draw_rect(r.grow(-0.5), Ui.GOLD if on else Ui.LINE, false, 1.0)
 		var text := "%d 비었음" % (i + 1)
 		if id != "":
 			text = "%d %s %d" % [i + 1, Data.WEAPONS[id].name, p.ammo[id]]
-		view.draw_string(Ui.SMALL, r.position + Vector2(5, 11), text, HORIZONTAL_ALIGNMENT_LEFT, 68, 10, (Ui.RED if int(p.ammo[id]) == 0 else (Data.TIER_COLORS[g.tiers[id]] as Color).lightened(0.3)) if id != "" else Color("55527a"))
+			if id == "laser":
+				text = "%d 레이저 %d%%" % [i + 1, roundi(p.heat * 100)]
+		view.draw_string(Ui.SMALL, r.position + Vector2(5, 11), text, HORIZONTAL_ALIGNMENT_LEFT, 78, 10, (Ui.RED if int(p.ammo[id]) == 0 or (id == "laser" and p.overheated) else (Data.TIER_COLORS[g.tiers[id]] as Color).lightened(0.3)) if id != "" else Color("55527a"))
 	var held: String = g.melee().name
-	_slot(Rect2(168, 340, 60, 14), "3 " + held, p.melee_out, Ui.TEXT)
+	_slot(Rect2(186, 340, 60, 14), "3 " + held, p.melee_out, Ui.TEXT)
 	for i in 2:
-		var r := Rect2(240 + i * 88, 340, 85, 14)
+		var r := Rect2(252 + i * 86, 340, 83, 14)
 		var key := "Q" if i == 0 else "E"
 		if i < g.actives.size():
 			var a := g.actives[i]
@@ -137,7 +148,7 @@ func _paint() -> void:
 		else:
 			_slot(r, key + " 비었음", false, Color("55527a"))
 	if g.gear.has("roll"):
-		_slot(Rect2(416, 340, 70, 14), "Ctrl 구르기", false, Ui.TEXT if p.dash_cd <= 0.0 else Ui.DIM, 1.0 - p.dash_cd / Data.PLAYER.dash_cd)
+		_slot(Rect2(424, 340, 70, 14), "Ctrl 구르기", false, Ui.TEXT if p.dash_cd <= 0.0 else Ui.DIM, 1.0 - p.dash_cd / Data.PLAYER.dash_cd)
 
 	_threats()
 	if g.night == 1 and g.phase == "fight" and g.time_played < 12.0:
@@ -159,15 +170,29 @@ func _paint() -> void:
 	_crosshair(p)
 
 
-## 불이 꺼지면 내 주변만 보이고, 어둠 속에선 놈의 눈만 빛난다
-func _darkness() -> void:
-	var a := clampf(minf(g.dark_t, 6.0 - g.dark_t) * 3.0, 0.0, 1.0)
-	var c := g.player.pivot() - g.camera.position + Vector2(320, 180)
-	view.draw_texture_rect(dark_tex, Rect2(c - Vector2(700, 700), Vector2(1400, 1400)), false, Color(1, 1, 1, a))
-	if g.boss:
-		var e := Vector2(g.boss.x, g.boss.y + g.boss.d - g.boss.h + 4) - g.camera.position + Vector2(320, 180)
-		for i in 2:
-			view.draw_rect(Rect2(roundf(e.x) - 6 + i * 8, roundf(e.y), 4, 3), Color("ff4040"))
+## 정전(보스 기술, 특수한 밤)과 안개
+func _update_sight() -> void:
+	var fog := g.event == "fog" and g.phase == "fight"
+	var night_dark := g.event == "dark" and g.phase == "fight"
+	sight.visible = fog or night_dark or g.dark_t > 0.0
+	if not sight.visible:
+		return
+	var m: ShaderMaterial = sight.material
+	m.set_shader_parameter("center", g.player.pivot() - g.camera.position + Vector2(320, 180))
+	m.set_shader_parameter("dir", Vector2.from_angle(g.player.aim))
+	var boss_dark := g.dark_t > 0.0
+	m.set_shader_parameter("amount", clampf(minf(g.dark_t, 6.0 - g.dark_t) * 3.0, 0.0, 1.0) if boss_dark else 1.0)
+	m.set_shader_parameter("radius", 230.0 if fog else 95.0)
+	m.set_shader_parameter("cone", 0.9 if night_dark else 0.0)
+	m.set_shader_parameter("flash", 0.0 if fog else clampf(g.player.recoil / 4.0, 0.0, 0.8))
+	m.set_shader_parameter("tint", Color(0.2, 0.22, 0.26, 0.95) if fog else Color(0.0, 0.0, 0.01, 0.96))
+
+
+## 어둠 속에선 놈의 눈만 빛난다
+func _eyes() -> void:
+	var e := Vector2(g.boss.x, g.boss.y + g.boss.d - g.boss.h + 4) - g.camera.position + Vector2(320, 180)
+	for i in 2:
+		view.draw_rect(Rect2(roundf(e.x) - 6 + i * 8, roundf(e.y), 4, 3), Color("ff4040"))
 
 
 func _slot(r: Rect2, text: String, on: bool, col: Color, fill := 0.0) -> void:
@@ -215,5 +240,7 @@ func _crosshair(p: Player) -> void:
 		var far := (m + o * (r + 3.0)).round()
 		view.draw_rect(Rect2(at.min(far), (far - at).abs() + Vector2.ONE), c)
 	view.draw_rect(Rect2(m.x, m.y, 1, 1), Ui.RED)
+	if p.weapon == "laser" and p.heat > 0.0 and not p.melee_out:
+		view.draw_arc(m + Vector2(0.5, 0.5), r + 6.0, -PI / 2, -PI / 2 + TAU * p.heat, 24, Ui.RED if p.overheated else Color("50d8ff"), 2.0)
 	if p.reload_t > 0.0:
 		view.draw_arc(m + Vector2(0.5, 0.5), r + 6.0, -PI / 2, -PI / 2 + TAU * (1.0 - p.reload_t / p.reload_total), 24, Ui.GOLD, 2.0)

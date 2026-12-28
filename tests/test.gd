@@ -31,6 +31,7 @@ func _ready() -> void:
 	_save_rules()
 	_shop_rules()
 	_combat_rules()
+	_v2_rules()
 	_full_runs()
 	DirAccess.remove_absolute(Save.path)
 	print("검사 %d개, 실패 %d개" % [checks, fails])
@@ -48,6 +49,13 @@ func _save_rules() -> void:
 	Save.load_game()
 	check(Save.gold == 0 and FileAccess.file_exists(Save.path + ".broken"), "깨진 저장은 따로 남기고 새로 시작한다")
 	DirAccess.remove_absolute(Save.path + ".broken")
+	f = FileAccess.open(Save.path, FileAccess.WRITE)
+	f.store_string('{"gold": 50, "stats": {"atk": 2}, "run": {"night": 8, "kills": 100, "bosses": 0, "weapons": ["minigun"]}}')
+	f.close()
+	Save.load_game()
+	check(Save.run.is_empty() and Save.gold > 50 and Save.stats.atk == 2, "옛 버전 저장은 골드와 스탯을 살린다")
+	DirAccess.remove_absolute(Save.path)
+	Save.load_game()
 
 
 func _shop_rules() -> void:
@@ -56,10 +64,10 @@ func _shop_rules() -> void:
 	Save.gold = 40
 	check(g.buy_with_gold("weapon", "rifle") and Save.gold == 15, "골드는 진열에 없는 총도 산다")
 	check(not g.buy_with_gold("weapon", "rifle"), "같은 무기를 두 번 못 산다")
-	check(not g.buy_with_gold("weapon", "minigun") and Save.gold == 15, "골드가 모자라면 못 산다")
+	check(not g.buy_with_gold("weapon", "lmg") and Save.gold == 15, "골드가 모자라면 못 산다")
 	check(g.slots == (["pistol", "rifle"] as Array[String]), "새로 산 총은 빈 칸에 끼워진다")
 	check(g.set_slot(0, "rifle") and g.slots == (["rifle", "pistol"] as Array[String]), "같은 총을 고르면 두 칸을 맞바꾼다")
-	check(not g.set_slot(0, "minigun"), "없는 총은 못 끼운다")
+	check(not g.set_slot(0, "lmg"), "없는 총은 못 끼운다")
 	g.offers.assign([{"kind": "perk", "id": "hp", "tier": 5, "price": 520}, {"kind": "weapon", "id": "rifle", "tier": 4, "price": 900},
 		{"kind": "gear", "id": "axe", "tier": 1, "price": 99999}, {"kind": "perk", "id": "fire", "tier": 2, "price": 140}])
 	var hp := g.max_hp()
@@ -191,9 +199,9 @@ func _combat_rules() -> void:
 	var g := new_game()
 	var z := g.add_zombie("walker", 800.0)
 	var hp := z.hp
-	g._bullet_hit({"dmg": 10.0, "v": Vector2(1, 0), "knock": 0.0, "blast": 0.0, "bounced": false, "turret": false, "last": false}, z, Vector2(800, z.y + z.d - z.h * 0.9))
+	g._bullet_hit({"dmg": 10.0, "v": Vector2(1, 0), "knock": 0.0, "blast": 0.0, "bounced": false, "turret": false, "last": false, "arrow": false, "flame": false}, z, Vector2(800, z.y + z.d - z.h * 0.9))
 	check(is_equal_approx(hp - z.hp, 16.0), "머리는 1.6배")
-	var shot := {"dmg": 20.0, "v": Vector2(1, 0), "knock": 0.0, "blast": 0.0, "bounced": false, "turret": false, "last": false}
+	var shot := {"dmg": 20.0, "v": Vector2(1, 0), "knock": 0.0, "blast": 0.0, "bounced": false, "turret": false, "last": false, "arrow": false, "flame": false}
 	var a := g.add_zombie("armor", 700.0)
 	g._bullet_hit(shot, a, Vector2(700, a.y + a.d - a.h * 0.9))
 	g._bullet_hit(shot, a, Vector2(700, a.y + a.d - a.h * 0.5))
@@ -241,6 +249,120 @@ func _combat_rules() -> void:
 	g.free()
 
 
+func _v2_rules() -> void:
+	var g := new_game()
+	var p := g.player
+	# 활은 중갑을 뚫는다
+	g._gain("weapon", "bow", 1)
+	var a := g.add_zombie("armor", 400.0)
+	a.d = p.d
+	g.add_bullet(Vector2(350, a.center().y), 0.0, Data.WEAPONS.bow, 20.0)
+	for i in 10:
+		g._bullets(1.0 / 60.0)
+	check(is_equal_approx(a.max_hp - a.hp, 20.0), "화살은 중갑 몸통을 그대로 뚫는다")
+	# 레이저는 줄에 선 놈을 다 맞히고 과열된다
+	g.zombies.clear()
+	g._gain("weapon", "laser", 4)
+	g.player.equip("laser", g)
+	for i in 3:
+		var z := g.add_zombie("walker", 300.0 + i * 60)
+		z.d = p.d
+		z.max_hp = 99999.0
+		z.hp = z.max_hp
+	g.fire_laser(p.pivot(), 0.0, Data.WEAPONS.laser, 10.0)
+	check(g.zombies.all(func(z): return z.hp < z.max_hp), "레이저는 한 줄을 전부 맞힌다")
+	g.zombies.clear()
+	g.wait_release = false
+	g.input.aim = Vector2(500, 260)
+	g.input.fire = true
+	g.to_spawn = 1
+	g.spawn_t = 999.0
+	for i in 200:
+		g.tick(1.0 / 60.0)
+	check(p.overheated, "레이저를 계속 쏘면 과열된다")
+	g.input.fire = false
+	for i in 200:
+		g.tick(1.0 / 60.0)
+	check(not p.overheated and p.heat == 0.0, "다 식으면 다시 쏠 수 있다")
+	# 화염방사기는 바닥에 불을 남긴다
+	g._gain("weapon", "flame", 2)
+	g.player.equip("flame", g)
+	g.input.fire = true
+	for i in 90:
+		g.tick(1.0 / 60.0)
+	check(g.fires.size() > 0, "화염방사기는 불을 남긴다")
+	g.input.fire = false
+	# 연속 처치
+	g.streak = 23
+	check(is_equal_approx(g.streak_bonus(), 0.12), "5마리마다 3%씩 오른다")
+	p.iframe = 0.0
+	g.hurt_player(5.0, 900.0)
+	check(g.streak == 0, "맞으면 연속 처치가 끊긴다")
+	# 저주
+	var hp := g.max_hp()
+	var dmg := g.damage_mult()
+	g._gain("curse", "blood", 0)
+	check(g.max_hp() == hp * 0.5 and is_equal_approx(g.damage_mult(), dmg * 1.5), "피의 계약은 체력 절반, 공격력 1.5배")
+	g._gain("curse", "flesh", 0)
+	g.dollars = 999
+	p.hp = 1.0
+	check(not g.buy_heal(), "살점 탐식은 치료를 막는다")
+	# 피의 달
+	g.night = 11
+	g.next_event = "blood"
+	g.zombies.clear()
+	g.start_night()
+	check(g.to_spawn == Data.night_count(12) * 2, "피의 달엔 좀비가 두 배")
+	g.free()
+	# 최종 보스 세 단계
+	var f := new_game()
+	f.night = 29
+	f.zombies.clear()
+	f.start_night()
+	f.to_spawn = 0
+	var b := f.boss
+	check(b.stage == 1 and b.h == 28.0, "처음엔 사람이다")
+	b.x = 600.0
+	b.entered = true
+	var shot_seen := false
+	for i in 60 * 6:
+		f.player.hp = 100.0
+		f.tick(1.0 / 60.0)
+		shot_seen = shot_seen or f.shots.size() > 0
+	check(shot_seen, "1단계는 총을 쏜다")
+	b.set_state("walk", 0.0)
+	b.dodge_cd = 0.0
+	f.nades.append({"p": Vector2(b.x, Data.GROUND), "v": Vector2.ZERO, "d": b.d, "vd": 0.0, "t": 0.5, "rot": 0.0})
+	f.tick(1.0 / 60.0)
+	check(b.state == "roll", "수류탄이 오면 구른다")
+	for want in [2, 3]:
+		b.set_state("walk", 0.0)
+		f.damage_zombie(b, 999999.0, 0.0, b.center())
+		check(not b.dead and b.stage == want and b.immune(), "한 방에 단계를 건너뛰지 않는다")
+		for i in 60 * 8:
+			f.player.hp = 100.0
+			f.tick(1.0 / 60.0)
+		check(b.h > 30.0 and b.x >= Data.WALL_X, "%d단계 몸으로 싸운다" % want)
+	b.set_state("walk", 0.0)
+	f.damage_zombie(b, 999999.0, 0.0, b.center())
+	check(b.dead, "3단계에서 죽는다")
+	f.free()
+	# 난이도 단계
+	Save.level = 0
+	Save.top_level = 0
+	var w := new_game()
+	w.night = 30
+	w._end(true)
+	check(Save.top_level == 1 and Save.level == 1, "깨면 다음 난이도가 열린다")
+	w.free()
+	var h := new_game()
+	var tough := h.add_zombie("walker", 500.0)
+	check(is_equal_approx(tough.max_hp, 40.0), "난이도가 오르면 좀비가 튼튼해진다")
+	h.free()
+	Save.level = 0
+	Save.top_level = 0
+
+
 func _full_runs() -> void:
 	# 약한 상태(그냥 봇)와 강한 상태(스탯 최대)로 여러 판을 끝까지 돌린다
 	for mode in ["맨몸", "스탯 최대", "무적"]:
@@ -250,6 +372,7 @@ func _full_runs() -> void:
 			for id in Data.STAT_ORDER:
 				Save.stats[id] = 0 if mode == "맨몸" else 10
 			Save.gold = 0
+			Save.level = 0
 			var g := new_game()
 			var result := {}
 			g.run_ended.connect(func(r): result.merge(r))

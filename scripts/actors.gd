@@ -46,6 +46,9 @@ func _draw() -> void:
 
 
 func _draw_player() -> void:
+	for z in g.zombies:
+		if z.state == "air":  # 덮칠 자리
+			_box(z.leap_to.x - 28, Data.GROUND + z.leap_to.y - 8, 56, 16, Color(1.0, 0.2, 0.15, 0.25))
 	_shadow(g.player.x, 12, g.player.y, g.player.d)
 	_player(g.player)
 
@@ -155,11 +158,32 @@ func _gun(p: Player, at: Vector2, skin: Color) -> void:
 			if int(p.ammo["rpg"]) > 0:
 				_box(o + n - 6, -4, 6, 5, Color("6a7450"))
 				_box(o + n, -3, 3, 3, Color("c8402f"))
-		"minigun":
-			_box(o - 5, -4, 10, 8, GUN)
-			var roll := int(Time.get_ticks_msec() / 30) % 2 if p.spin > 0.0 else 0
-			for i in 3:
-				_box(o + 5, -4 + i * 3, n - 5, 2, GUN_HI if i % 2 == roll else Color("9aa0b8"))
+		"bow":
+			draw_arc(Vector2(o - 1, 0), 9.0, -1.2, 1.2, 10, Color("8a5a34"), 2.0)
+			var pull := -5.0 if int(p.ammo["bow"]) > 0 else 0.0
+			draw_line(Vector2(o + 2, -8), Vector2(o + 2 + pull, 0), Color("d8d8e0"), 1.0)
+			draw_line(Vector2(o + 2, 8), Vector2(o + 2 + pull, 0), Color("d8d8e0"), 1.0)
+			if int(p.ammo["bow"]) > 0:
+				_box(o + 2 + pull, 0, 14, 1, Color("b08a5a"))
+				_box(o + 15 + pull, -1, 3, 3, Color("d8dce8"))
+		"flame":
+			_box(o - 4, -3, 9, 5, Color("a4402c"))
+			_box(o + 5, -2, n - 7, 2, GUN_HI)
+			_box(o + n - 2, -3, 3, 4, GUN)
+			_box(o, 2, 7, 4, Color("6a7450"))
+			_box(o + n + 1, -2, 2, 2, Color("ffb040"))
+		"lmg":
+			_box(o - 6, -2, 6, 4, GUN)
+			_box(o, -3, 12, 5, GUN)
+			_box(o + 12, -2, n - 12, 2, GUN_HI)
+			_box(o + 3, 2, 7, 6, Color("5a6048"))
+			_box(o + n - 4, 0, 1, 5, GUN_HI)
+		"laser":
+			var hot := Color("50d8ff").lerp(Color("ff5030"), p.heat)
+			_box(o - 5, -3, 8, 6, Color("d0d4e0"))
+			_box(o + 3, -2, n - 5, 4, Color("8a90a8"))
+			_box(o + 4, -1, n - 8, 2, hot)
+			_box(o + n - 2, -3, 3, 6, Color("d0d4e0"))
 	_box(1, -1, o + 1, 3, skin.darkened(0.12))
 	draw_set_transform(Vector2.ZERO)
 
@@ -183,7 +207,7 @@ func _body(z: Zombie) -> void:
 	var cloth: Color = Color.WHITE if white else CLOTH[z.type].lightened(z.tint * 0.12)
 	if z.burn > 0.0 and not white:
 		skin = skin.lerp(Color("ff7a30"), 0.35)
-	var windup := z.state == "windup" or z.state.begins_with("pre_")
+	var windup := z.state == "windup" or z.state.begins_with("pre_") or z.state == "aim"
 	if windup and fmod(z.timer, 0.16) > 0.08 and not white:
 		skin = skin.lerp(Color("ff5040"), 0.6)
 	var x := roundf(z.x)
@@ -245,37 +269,91 @@ func _body(z: Zombie) -> void:
 			_box(x + (5 if f > 0 else -7), base - 9, 2, 1, eye)
 			_box(x - 4, base - 7 - maxf(flap, 0), 7, absf(flap) + 2, cloth if not white else skin)
 		"boss", "final":
-			if z.type == "final":
-				var s := 1.2
-				draw_set_transform(Vector2(x, base) * (1.0 - s), 0.0, Vector2(s, s))
-			_legs(x, base, z.anim, 16, 10, cloth.darkened(0.3), false)
-			_box(x - 19, y - 48, 38, 34, cloth)
-			_box(x - 14, y - 40, 28, 18, skin.darkened(0.25))
-			for i in 3:
-				_box(x - 10, y - 38 + i * 5, 20, 2, Color("d8d0c0") if not white else skin)
-			_box(x - 21, y - 50, 42, 8, skin)
-			_box(x - 8 + lean * 3, y - 60, 16, 13, skin)
-			_box(x + lean * 3 + (1 if f > 0 else -7), y - 55, 6, 3, eye)
-			var raise := -22.0 if windup else sin(z.anim) * 3.0
-			_box(x + (14 if f > 0 else -26), y - 44 + raise, 12, 28, skin)
-			_box(x + (-24 if f > 0 else 14), y - 44 + (raise if z.state == "pre_stomp" else -raise * 0.2), 10, 27, skin.darkened(0.2))
-			if z.type == "final":
+			if z.type == "final" and z.stage == 1:
+				_rescuer(z, x, base, y, white)
+			elif z.type == "final":
+				var k := 0.68 if z.stage == 2 else 1.2
+				if z.state == "morph":
+					k = lerpf(k, 0.55 if z.stage == 2 else 0.75, z.timer / 2.0) + sin(z.timer * 40.0) * 0.04
+				draw_set_transform(Vector2(x, base) * (1.0 - k), 0.0, Vector2(k, k))
+				_giant(z, x, base, y, f, lean, skin, cloth, eye, windup, white)
 				if not white:
-					# 앞쪽 절반은 구조대원, 뒤쪽 절반은 뒤틀린 살덩이
-					var side := 0 if f > 0 else -19
-					_box(x + side, y - 48, 19, 34, Color("a4562a"))
-					_box(x + side, y - 32, 19, 3, Color("d8d4a0"))
-					_box(x - 8 + lean * 3 + (8 if f > 0 else 0), y - 60, 8, 13, Color("c8a080"))
-					_box(x - 9 + lean * 3, y - 64, 18, 6, Color("b03a2a"))
-					_box(x - 2 + lean * 3, y - 63, 4, 4, Color("e0dcc8"))
-					_box(x + lean * 3 + (3 if f > 0 else -6), y - 55, 3, 3, Color("f0f0e0"))
-					for i in 4:
-						_box(x - side - 19 + 2 + i * 4, y - 46 + i * 7, 6, 5, Color("8a3a44"))
-				if z.enraged():
-					_box(x - 6, y - 36, 12, 12, Color("ff3a30"))
+					_mutant(z, x, y, f, lean)
 				draw_set_transform(Vector2.ZERO)
+			else:
+				_giant(z, x, base, y, f, lean, skin, cloth, eye, windup, white)
 	if windup:
 		Ui.outlined(self, Vector2(x, y - float(z.info.h) - 6), "!", Color("ff5040"), Ui.BOLD, 12)
+
+
+func _giant(z: Zombie, x: float, base: float, y: float, f: int, lean: float, skin: Color, cloth: Color, eye: Color, windup: bool, white: bool) -> void:
+	_legs(x, base, z.anim, 16, 10, cloth.darkened(0.3), z.y < Data.GROUND)
+	_box(x - 19, y - 48, 38, 34, cloth)
+	_box(x - 14, y - 40, 28, 18, skin.darkened(0.25))
+	for i in 3:
+		_box(x - 10, y - 38 + i * 5, 20, 2, Color("d8d0c0") if not white else skin)
+	_box(x - 21, y - 50, 42, 8, skin)
+	_box(x - 8 + lean * 3, y - 60, 16, 13, skin)
+	_box(x + lean * 3 + (1 if f > 0 else -7), y - 55, 6, 3, eye)
+	var raise := -22.0 if windup else sin(z.anim) * 3.0
+	_box(x + (14 if f > 0 else -26), y - 44 + raise, 12, 28, skin)
+	_box(x + (-24 if f > 0 else 14), y - 44 + (raise if z.state == "pre_stomp" else -raise * 0.2), 10, 27, skin.darkened(0.2))
+
+
+## 최종 보스 1단계: 멀쩡해 보이는 구조대원
+func _rescuer(z: Zombie, x: float, base: float, y: float, white: bool) -> void:
+	var suit := Color.WHITE if white else Color("c0622c")
+	var face_col := Color.WHITE if white else Color("d8b090")
+	var f := z.face
+	if z.state == "roll":
+		draw_set_transform(Vector2(x, base - 8), (1.0 - z.timer / 0.3) * TAU * signf(z.roll_dir.x))
+		_box(-8, -8, 16, 16, suit)
+		_box(-3, -8, 7, 6, Color("b03a2a"))
+		draw_set_transform(Vector2.ZERO)
+		return
+	_legs(x, base, z.anim, 8, 4, suit.darkened(0.35), false)
+	_box(x - 5, y - 20, 10, 12, suit)
+	_box(x - 5, y - 14, 10, 2, Color("e0dca0"))
+	_box(x - 4, y - 28, 9, 8, face_col)
+	_box(x - 5, y - 30, 11, 4, Color.WHITE if white else Color("b03a2a"))
+	_box(x + (2 if f > 0 else -3), y - 25, 2, 2, Color("20202c"))
+	if z.state == "aim":
+		var to := Vector2(x, y - 15) + Vector2.from_angle(z.aim) * 420.0
+		draw_line(Vector2(x, y - 15), to, Color(1.0, 0.2, 0.15, 0.55), 1.0)
+	draw_set_transform(Vector2(x, y - 15), z.aim, Vector2(1, f))
+	_box(-1, -2, 5, 4, GUN)
+	_box(4, -3, 10, 4, GUN)
+	_box(14, -2, 6, 2, GUN_HI)
+	_box(9, 1, 3, 5, Color("5a5f74"))
+	draw_set_transform(Vector2.ZERO)
+
+
+## 2단계는 앞쪽 절반만 사람이고, 3단계엔 찢긴 옷 조각만 남는다
+func _mutant(z: Zombie, x: float, y: float, f: int, lean: float) -> void:
+	var hx := x + lean * 3
+	if z.stage == 2:
+		var side := 0 if f > 0 else -19
+		_box(x + side, y - 48, 19, 34, Color("a4562a"))
+		_box(x + side, y - 32, 19, 3, Color("d8d4a0"))
+		_box(hx + (0 if f > 0 else -8), y - 60, 8, 13, Color("c8a080"))
+		_box(hx + (0 if f > 0 else -9), y - 64, 9, 6, Color("b03a2a"))
+		_box(hx + (3 if f > 0 else -6), y - 55, 3, 3, Color("20202c"))
+		_box(hx + (-6 if f > 0 else 3), y - 55, 4, 4, Color("ff4040"))
+		for i in 4:
+			_box(x - side - 17 + i * 4, y - 46 + i * 7, 6, 5, Color("8a3a44"))
+		# 사람 손에 든 마체테
+		draw_line(Vector2(x + f * 22, y - 22), Vector2(x + f * 40, y - 42), Color("c0c6d4"), 3.0)
+	else:
+		for i in 7:
+			var px := x - 18 + i * 5 + (i % 2) * 2
+			_box(px, y - 46 + (i * 11) % 28, 6, 6, Color("8a2f3a") if i % 3 else Color("a4562a"))
+		for i in 5:
+			_box(x - 20 + i * 9, y - 56 - (i % 2) * 5, 3, 10, Color("d8d0bc"))
+		for i in 3:
+			_box(hx - 6 + i * 5, y - 57 + (i % 2) * 3, 3, 3, Color("ff3a30"))
+		_box(hx - 7, y - 50, 15, 4, Color("2a0a10"))
+		for i in 4:
+			_box(hx - 6 + i * 4, y - 50, 2, 2, Color("e8e0d0"))
 
 
 func _wire() -> void:

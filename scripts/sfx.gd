@@ -1,7 +1,7 @@
 extends Node
 ## 효과음. 같은 소리가 한순간에 겹쳐 찢어지지 않게 간격을 둔다.
 
-const IDS := ["pistol", "smg", "shotgun", "rifle", "sniper", "minigun", "reload", "ready",
+const IDS := ["pistol", "smg", "shotgun", "rifle", "sniper", "lmg", "bow", "flame", "laser", "reload", "ready",
 	"hit", "head", "die", "explode", "coin", "gold", "buy", "deny", "hurt", "dash", "jump",
 	"spit", "roar", "stomp", "night", "win", "lose", "click", "turret", "swing", "rpg", "radio", "clank"]
 const MIN_GAP_MS := 35

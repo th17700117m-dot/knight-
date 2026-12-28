@@ -24,7 +24,6 @@ var fire_cd := 0.0
 var reload_t := 0.0
 var reload_total := 1.0
 var recoil := 0.0
-var spin := 0.0
 var melee_out := false  ## 3번: 근접 무기를 들고 있다
 var rush_t := 0.0
 var running := false
@@ -33,6 +32,8 @@ var rest := 0.0
 var melee_cd := 0.0
 var swing := 0.0
 var holster_t := 0.0
+var heat := 0.0  ## 레이저 열기. 1이 되면 과열
+var overheated := false
 
 
 func pivot() -> Vector2:
@@ -80,7 +81,6 @@ func tick(dt: float, g: Game) -> void:
 	if running:
 		speed *= Data.RUN_MULT
 		reload_t = 0.0
-		spin = 0.0
 	if w.has("slow") and inp.fire and not running and not melee_out and reload_t <= 0.0:
 		speed *= w.slow
 	vx = move_toward(vx, dir * speed, 900.0 * dt)
@@ -113,8 +113,12 @@ func tick(dt: float, g: Game) -> void:
 			g.fx.dust(Vector2(x, y + d), 3)
 	anim += maxf(absf(vx), absf(inp.move_y) * speed * 0.7) * dt * 0.13
 
+	_cool(dt, g)
 	if not melee_out and not running:
-		_gun(dt, g, w)
+		if w.has("heat"):
+			_laser(g, w)
+		else:
+			_gun(dt, g, w)
 	if (inp.melee or (melee_out and inp.fire)) and not running and melee_cd <= 0.0:
 		melee_cd = g.melee().cd
 		swing = 0.16
@@ -135,18 +139,12 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 			else:
 				ammo[weapon] = g.mag_size(weapon)
 				Sfx.play("ready")
-		spin = 0.0
 		return
 	if int(ammo[weapon]) <= 0 or (g.input.reload and int(ammo[weapon]) < g.mag_size(weapon)):
 		start_reload(g)
 		return
 	if not g.input.fire:
-		spin = maxf(0.0, spin - dt * 2.0)
 		return
-	if w.has("spinup"):
-		spin = minf(w.spinup, spin + dt)
-		if spin < w.spinup:
-			return
 	if fire_cd > 0.0:
 		return
 	fire_cd = 1.0 / (float(w.rate) * g.rate_mult())
@@ -168,9 +166,39 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 	push -= cos(aim) * float(w.recoil) * 5.0
 	g.shake(w.shake)
 	g.cam_kick -= Vector2.from_angle(aim) * float(w.recoil) * 0.5
-	g.fx.muzzle(m, aim, w.recoil)
-	g.fx.casing(pivot() + Vector2.from_angle(aim) * 4.0, face, weapon, Data.GROUND + d)
+	if not w.has("arrow"):
+		g.fx.muzzle(m, aim, w.recoil)
+	if Fx.CASINGS.has(weapon):
+		g.fx.casing(pivot() + Vector2.from_angle(aim) * 4.0, face, weapon, Data.GROUND + d)
 	Sfx.play(weapon)
+
+
+## 레이저는 탄 대신 열이 쌓인다. 끝까지 달궈지면 다 식을 때까지 못 쏜다
+func _laser(g: Game, w: Dictionary) -> void:
+	if not g.input.fire or overheated or fire_cd > 0.0:
+		return
+	fire_cd = 1.0 / (float(w.rate) * g.rate_mult())
+	heat += float(w.heat) / (1.0 + g.bonus("mag"))
+	rest = 0.0
+	recoil = w.recoil
+	g.shake(w.shake)
+	g.fire_laser(muzzle(), aim, w, w.dmg * g.damage_mult() * g.weapon_mult(weapon))
+	Sfx.play("laser", 0.7)
+	if heat >= 1.0:
+		heat = 1.0
+		overheated = true
+		Sfx.play("deny")
+
+
+func _cool(dt: float, g: Game) -> void:
+	if heat <= 0.0 or (not overheated and rest < 0.25):
+		return
+	# 총을 바꿔 들면 천천히 식는다
+	var speed := 1.0 if weapon == "laser" and not melee_out else 0.4
+	heat = maxf(0.0, heat - dt * speed / (float(Data.WEAPONS.laser.reload) * g.reload_mult()))
+	if heat <= 0.0 and overheated:
+		overheated = false
+		Sfx.play("ready")
 
 
 func _holster(dt: float, g: Game) -> void:
@@ -197,7 +225,6 @@ func equip(id: String, g: Game) -> void:
 	weapon = id
 	melee_out = false
 	reload_t = 0.0
-	spin = 0.0
 	fire_cd = 0.15
 	bloom = 0.0
 	Sfx.play("click")
@@ -208,5 +235,4 @@ func draw_melee() -> void:
 		return
 	melee_out = true
 	reload_t = 0.0
-	spin = 0.0
 	Sfx.play("click")

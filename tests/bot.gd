@@ -34,10 +34,14 @@ static func play(g: Game) -> void:
 			i.move_y = 0.0
 	elif p.x < 250.0:
 		i.move = 1.0
-	if p.reload_t > 0.0:
+	if p.reload_t > 0.0 or (p.weapon == "laser" and p.overheated):
 		var other: String = g.slots[1 - g.slots.find(p.weapon)]
 		if other != "" and int(p.ammo[other]) > 0:
 			g.swap_weapon()
+	for s in g.shots:
+		if absf(s.p.x - p.x) < 60.0:
+			i.dash = true
+			i.move_y = 1.0 if p.d < Data.DEPTH * 0.5 else -1.0
 	for w in g.waves:
 		if absf(w.x - p.x) < 34.0:
 			i.jump = true
