@@ -264,4 +264,4 @@ func hurt(dmg: float, from_x: float, g: Game) -> void:
 	if hp <= 0.0:
 		hp = 0.0
 		state = "down"
-		g.hud.toast("생존자가 쓰러졌다. 내일 다시 일어난다")
+		g.hud.toast("생존자가 쓰러졌다")
