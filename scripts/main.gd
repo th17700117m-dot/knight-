@@ -29,7 +29,7 @@ func _fit_window() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and game:
 		game.quit_save()
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and game and game.phase == "fight" and not get_tree().paused:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and game and game.phase in ["fight", "final"] and not get_tree().paused:
 		pause()
 
 
@@ -95,7 +95,7 @@ func pause() -> void:
 	Ui.label(root, Rect2(180, 90, 280, 24), "일시정지", Ui.TEXT, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_CENTER)
 	Ui.button(root, Rect2(200, 122, 240, 28), "계속하기", resume)
 	Ui.button(root, Rect2(200, 158, 116, 28), "저장하고 나가기", func():
-		if game.phase == "fight":
+		if game.phase in ["fight", "final"]:
 			game.save_day()
 		show_menu(), Ui.TEXT, game.can_save())
 	Ui.button(root, Rect2(324, 158, 116, 28), "포기하기", _ask_give_up, Ui.RED)
@@ -126,7 +126,8 @@ func show_menu() -> void:
 	Ui.clear(root)
 	Ui.panel(root, Ui.FULL, Color("12111e"), Color("12111e"))
 	Ui.label(root, Rect2(24, 12, 270, 50), "30days", Ui.TEXT, Ui.BIG, 48)
-	Ui.label(root, Rect2(26, 74, 270, 18), "깨진 기록을 예비 저장에서 되살렸다" if Save.recovered else "백신까지 30일", Ui.RED)
+	if Save.recovered:
+		Ui.label(root, Rect2(26, 74, 270, 18), "깨진 기록을 예비 저장에서 되살렸다", Ui.RED)
 	var saved := not Save.run.is_empty()
 	Ui.button(root, Rect2(26, 98, 122, 28), "시작", _ask_new if saved else start_run, Ui.TEXT if saved else Ui.GOLD)
 	Ui.button(root, Rect2(154, 98, 122, 28), "이어하기 (day %d)" % _saved_day() if saved else "이어하기", start_run, Ui.GOLD, saved)

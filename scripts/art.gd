@@ -22,7 +22,7 @@ const SHEETS := {
 	"boss20": {"tex": preload("res://art/boss20.png"), "size": Vector2(180, 170), "foot": Vector2(90, 166)},
 	"final1": {"tex": preload("res://art/final1.png"), "size": Vector2(72, 72), "foot": Vector2(36, 69)},
 	"final2": {"tex": preload("res://art/final2.png"), "size": Vector2(112, 96), "foot": Vector2(56, 92)},
-	"final3": {"tex": preload("res://art/final3.png"), "size": Vector2(230, 190), "foot": Vector2(115, 186)},
+	"final3": {"tex": preload("res://art/final3.png"), "size": Vector2(240, 200), "foot": Vector2(115, 196)},
 	"crow": {"tex": preload("res://art/crow.png"), "size": Vector2(56, 48), "foot": Vector2(28, 28)},
 	"owl": {"tex": preload("res://art/owl.png"), "size": Vector2(56, 48), "foot": Vector2(28, 28)},
 	"boar": {"tex": preload("res://art/boar.png"), "size": Vector2(72, 44), "foot": Vector2(36, 41)},

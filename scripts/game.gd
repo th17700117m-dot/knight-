@@ -41,6 +41,7 @@ var to_spawn := 0  ## 이번 웨이브에 아직 안 나온 수
 var plan: Array[int] = []  ## 아직 안 온 웨이브들의 마릿수
 var wave := 0
 var wave_n := 0
+var final_t := 0.0  ## 마지막 밤 연출이 흐른 시간
 var rest_t := 0.0  ## 다음 웨이브까지 쉬는 시간
 var pack_left := 0  ## 지금 이어서 나오는 무리의 남은 수
 var spawn_t := 0.0
@@ -181,6 +182,9 @@ func _key(k: Key) -> bool:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_TAB:
+		skip()
+		return
 	if phase != "fight" and phase != "clear":
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
@@ -217,6 +221,19 @@ func set_slot(i: int, id: String) -> bool:
 	return true
 
 
+## Tab. 연출을 넘기거나, 쉬는 시간이면 다음 웨이브를 바로 부른다
+func skip() -> void:
+	if phase == "final":
+		if Save.seen_final:
+			_final_begins()
+	elif hud.chapter_t > 0.0:
+		hud.chapter_t = 0.0
+	elif resting():
+		aiming = -1
+		placing = ""
+		_next_wave()
+
+
 # --- 진행 -------------------------------------------------------------
 
 func tick(dt: float) -> void:
@@ -231,6 +248,12 @@ func tick(dt: float) -> void:
 	_camera(real)
 	for k in ["jump", "dash", "reload", "cancel", "q", "e"]:
 		input[k] = false
+	if phase == "final":
+		final_t += real
+		if final_t >= Data.FINAL_TITLE and hud.radio_t <= 0.0 and hud.radio_text == "":
+			hud.radio(Data.RADIO[night], Data.FINAL_RADIO - Data.FINAL_TITLE)
+		if final_t >= Data.FINAL_RADIO:
+			_final_begins()
 	if phase == "clear" or phase == "dying":
 		phase_t -= real
 		if phase_t <= 0.0:
@@ -293,6 +316,9 @@ func start_night() -> void:
 	player.overheated = false
 	boss = null
 	Sfx.play("night", 1.0, 0.0)
+	if night == Data.LAST_NIGHT:
+		_final_intro()
+		return
 	if Data.RADIO.has(night):
 		var said = Data.RADIO[night]
 		for line in said if said is Array else [said]:
@@ -304,6 +330,28 @@ func start_night() -> void:
 		hud.banner("%d일째 밤: %s" % [night, Data.EVENTS[event].name], Data.EVENTS[event].desc, "", 3.0)
 	else:
 		hud.banner("%d일째 밤" % night, "%s 등장" % Data.BOSS_NAMES[night] if Data.is_boss_night(night) else Data.STAGES[Data.stage(night)])
+
+
+## 마지막 밤은 바로 싸우지 않는다. 모두 멈춘 채 연출이 흐르고 나서 보스전이 열린다
+func _final_intro() -> void:
+	phase = "final"
+	final_t = 0.0
+	hud.quiet()
+	backdrop.set_stage(Data.stage(night))
+
+
+func _final_begins() -> void:
+	phase = "fight"
+	Save.seen_final = true
+	Save.save_game()
+	hud.quiet()
+	hud.lamp_t = 0.5
+	_next_wave()
+	boss.x = minf(cam_x + 200.0, Data.WORLD_W - 40.0)
+	boss.d = player.d
+	boss.cooldown = 1.6
+	Sfx.play("ready", 1.0, 0.0)
+	wait_release = true
 
 
 func resting() -> bool:
@@ -322,7 +370,8 @@ func _next_wave() -> void:
 		boss = add_zombie("final" if night == Data.LAST_NIGHT else "boss", _spawn_x() + 20.0)
 		boss.cooldown = 3.0
 		sub = "%s 등장" % Data.BOSS_NAMES[night]
-	hud.wave_banner("마지막 웨이브" if last else "%d웨이브" % wave, sub)
+	if night < Data.LAST_NIGHT:
+		hud.wave_banner("마지막 웨이브" if last else "%d웨이브" % wave, sub)
 	Sfx.play("night", 0.6, 0.0)
 
 
@@ -843,7 +892,7 @@ func _clear_night() -> void:
 	Save.best_night = maxi(Save.best_night, night)
 	Save.save_game()
 	Sfx.play("win", 0.8, 0.0)
-	hud.banner("%d일째 생존" % night, "백신까지 %d일" % (Data.LAST_NIGHT - night) if night < Data.LAST_NIGHT else "백신은 없었다", "+%d$" % night_cash())
+	hud.banner("%d일째 생존" % night, "D-%d" % (Data.LAST_NIGHT - night) if night < Data.LAST_NIGHT else "백신은 없었다", "+%d$" % night_cash())
 
 
 func _open_shop() -> void:
@@ -875,7 +924,7 @@ func save_day() -> void:
 
 
 func can_save() -> bool:
-	return phase == "shop" or phase == "fight"
+	return phase in ["shop", "fight", "final"]
 
 
 func _state(at: String) -> Dictionary:

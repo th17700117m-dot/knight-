@@ -400,6 +400,10 @@ const SHELLS := {"shotgun": "shell", "shotgun2": "slug", "sniper": "long", "snip
 const BOLTS := ["sniper", "breaker"]  ## 쏠 때마다 노리쇠를 당기는 총
 const HEAVY := ["can", "flame", "flame2", "tube", "cell2", "smg2"]  ## 둔하게 떨어지는 것
 const DRAW_TIME := 0.18  ## 바꿔 든 총이 올라오는 시간
+## 마지막 밤의 연출: 암전, 화면이 밝아지며 제목, 멈춘 채 무전, 수술등이 켜지며 의사
+const FINAL_DARK := 1.5
+const FINAL_TITLE := 4.6
+const FINAL_RADIO := 10.4
 const BREATH := 2.6  ## 서 있을 때 숨 한 번 쉬는 시간
 
 const RADIO := {
@@ -497,7 +501,7 @@ const PIGEON := 1
 const BIRD_TOP := 62.0  ## 새는 화면의 이 높이보다 위로 안 간다
 const BIRD_LIKES := [1, 0, 2, 2]  ## 까마귀는 중간, 비둘기는 낮게, 독수리와 돌연변이는 높게
 const MAX_ALIVE := 60
-const WAVE_REST := 7.0  ## 웨이브 사이에 쉬는 시간
+const WAVE_REST := 20.0  ## 웨이브 사이에 쉬는 시간
 const FIRST_REST := 5.0  ## 밤이 시작되고 첫 웨이브까지
 const TAIL := 3  ## 웨이브에 이만큼 남으면 서둘러 온다
 
@@ -525,7 +529,7 @@ static func night_count(n: int) -> int:
 
 ## 하룻밤을 나누는 웨이브 수
 static func wave_count(n: int) -> int:
-	return 2 if n <= 5 or is_boss_night(n) else 3 if n <= 10 else 4 if n <= 20 else 5
+	return 1 if n == LAST_NIGHT else 2 if n <= 5 or is_boss_night(n) else 3 if n <= 10 else 4 if n <= 20 else 5
 
 
 ## 웨이브마다 나올 마릿수. 뒤로 갈수록 많아지고 합은 그대로다

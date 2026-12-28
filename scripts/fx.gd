@@ -153,7 +153,7 @@ func gore_player(p: Player) -> void:
 
 
 ## 총에서 떨어져 바닥을 구르는 탄창이나 큰 탄피
-func drop(kind: String, at: Vector2, d: float, v: Vector2, face: int) -> void:
+func litter(kind: String, at: Vector2, d: float, v: Vector2, face: int) -> void:
 	var heavy := Data.HEAVY.has(kind)
 	_piece({"drop": Hitbox.DROPS.find(kind), "x": at.x, "y": at.y - d, "d": d, "rot": randf_range(-0.5, 0.5), "face": face, "rest": 3.5 if heavy else 1.5, "heavy": heavy}, Vector2.ZERO)
 	pieces[-1].v = v
@@ -164,7 +164,7 @@ func drop(kind: String, at: Vector2, d: float, v: Vector2, face: int) -> void:
 
 func casing(at: Vector2, face: int, weapon: String, floor_y: float) -> void:
 	if Data.SHELLS.has(weapon):
-		drop(Data.SHELLS[weapon], at, floor_y - Data.GROUND, Vector2(-face * randf_range(45, 95), randf_range(-170, -110)), face)
+		litter(Data.SHELLS[weapon], at, floor_y - Data.GROUND, Vector2(-face * randf_range(45, 95), randf_range(-170, -110)), face)
 		return
 	weapon = weapon.trim_suffix("2")
 	if not CASINGS.has(weapon):

@@ -191,8 +191,8 @@ func tick(dt: float, g: Game) -> void:
 		vy = -Data.PLAYER.jump
 		Sfx.play("jump", 0.7)
 	if melee_out and g.melee().has("slam") and inp.fire and y < Data.GROUND - 16.0 and slam == Vector2.ZERO and dash_t <= 0.0:
-		var to := clampf(inp.aim.x - x, -170.0, 170.0)
-		slam = Vector2(to * 3.2, 640.0)
+		var leap := clampf(inp.aim.x - x, -170.0, 170.0)
+		slam = Vector2(leap * 3.2, 640.0)
 		swung = 0.0
 		strike_t = -1.0
 		vy = maxf(vy, 0.0)
@@ -573,7 +573,7 @@ func _eject(g: Game) -> void:
 	for i in list.size():
 		var at := (Holds.HIP.get(weapon, Vector2.ZERO) as Vector2) + Holds.port(weapon).rotated(a)
 		at = pivot() + Vector2((at.x + i * 4.0) * face, at.y)
-		g.fx.drop(list[i], at, d, Vector2(face * randf_range(-28.0, 34.0) + vx * 0.4, randf_range(-20.0, 25.0)), face)
+		g.fx.litter(list[i], at, d, Vector2(face * randf_range(-28.0, 34.0) + vx * 0.4, randf_range(-20.0, 25.0)), face)
 	if weapon == "rpg":  # 뒤로 빠지는 연기
 		g.fx.dust(pivot() - Vector2.from_angle(aim) * 14.0, 7)
 

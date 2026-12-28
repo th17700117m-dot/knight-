@@ -73,7 +73,7 @@ static func gun_pose(id: String, a: float, tilt := 0.0, q := 0.0, rack := 0.0, f
 	var g: Array = Hitbox.GRIPS[id]
 	var up := {"shotgun": -0.62, "bow": 0.25, "rpg": -0.3, "pistol": -0.5, "lmg": 0.18}.get(kind, -0.42) as float
 	var w := a + (clampf(up, -PI / 2.0 - a, PI / 2.0 - a)) * tilt
-	var from := Vector2(-1.5, 3.0) * tilt + HIP.get(id, Vector2.ZERO) - Vector2.from_angle(a) * kick
+	var from: Vector2 = Vector2(-1.5, 3.0) * tilt + HIP.get(id, Vector2.ZERO) - Vector2.from_angle(a) * kick
 	var rear: Vector2 = g[0]
 	var near: Vector2 = g[1]
 	var item := ""

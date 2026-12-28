@@ -423,8 +423,18 @@ func _v2_rules() -> void:
 	f.night = 29
 	f.zombies.clear()
 	f.start_night()
+	check(f.phase == "final" and f.plan.size() == 1, "마지막 밤은 멈춘 채 연출로 시작한다")
+	var still := f.player.x
+	f.input.move = 1.0
+	Save.seen_final = false
+	f.skip()
+	f.tick(1.0 / 30.0)
+	check(f.phase == "final" and f.player.x == still, "처음엔 못 넘기고, 멈춘 동안 안 움직인다")
+	Save.seen_final = true
 	f.plan.assign([1])
-	f._next_wave()
+	f.skip()
+	check(f.phase == "fight" and f.boss != null and not f.resting(), "두 번째부터는 Tab으로 넘긴다")
+	f.input.move = 0.0
 	f.to_spawn = 0
 	var b := f.boss
 	check(b.stage == 1 and b.sheet() == "final1", "처음엔 사람이다")
@@ -2235,9 +2245,9 @@ func _wave_rules() -> void:
 	g.tick(1.0 / 60.0)
 	check(g.resting() and g.phase == "fight", "웨이브를 다 잡으면 쉰다")
 	var old: float = g.pickups[0].age
-	for i in 60 * 6:
+	for i in int(Data.WAVE_REST - 1.0) * 60:
 		g.tick(1.0 / 60.0)
-	check(g.resting() and is_equal_approx(g.pickups[0].age, old), "쉬는 7초 동안 돈이 안 사라진다")
+	check(g.resting() and is_equal_approx(g.pickups[0].age, old), "쉬는 동안 돈이 안 사라진다")
 	# 쉬는 동안엔 바로, 싸울 땐 1초 멈춰서 놓는다
 	g.kit = {"mine": 3, "wire": 2, "barricade": 1}
 	var p := g.player
@@ -2258,7 +2268,7 @@ func _wave_rules() -> void:
 	while g.resting():
 		g.input.fire = false
 		g.tick(1.0 / 60.0)
-	check(g.wave == 2 and g.plan.is_empty(), "7초 뒤 다음 웨이브")
+	check(g.wave == 2 and g.plan.is_empty(), "쉬는 시간이 끝나면 다음 웨이브")
 	g.spawn_t = 999.0
 	g.zombies.clear()
 	g.pick_place("mine")

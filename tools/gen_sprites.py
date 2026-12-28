@@ -107,6 +107,36 @@ def box(x0, y0, x1, y1):
     return tuple(round(float(v), 1) for v in (x0, y0, x1 - x0, y1 - y0))
 
 
+def side_hand(c, w, b, h, hand, spread=0.0, claw=True):
+    """옆에서 본 손: 손등이 보이고 손가락은 겹쳐서 갈고리처럼 안으로 굽는다. 엄지만 따로 떨어진다. spread: 벌린 정도"""
+    bone = Mat("#cfc3a2")
+    palm = polar(w, b, h * 0.95)
+    dark = tuple(hand.ramp[0])
+
+    def finger(at, a, k, r, bend):
+        p = at
+        for n, (da, long) in enumerate(((0.1, 0.62), (-bend, 0.55), (-bend * 2.0, 0.42))):
+            q = polar(p, a + da, h * long * k)
+            c.limb(p, q, h * r * (1.0 - 0.12 * n), h * r * (0.9 - 0.12 * n), hand)
+            p, last = q, a + da
+        if claw:
+            c.limb(p, polar(p, last - bend * 0.5, h * 0.62 * k), h * r * 0.72, 0.3, bone)
+    # 먼 쪽 손가락부터. 뒤의 것은 끝만 살짝 비친다
+    finger(polar(palm, b + math.pi / 2, h * 0.34), b + 0.34 + spread, 0.88, 0.24, 0.5)
+    c.limb(w, palm, h * 0.68, h * 0.72, hand)
+    finger(polar(palm, b + math.pi / 2, h * 0.16), b + 0.16 + spread * 0.5, 1.06, 0.26, 0.55)
+    finger(polar(palm, b - math.pi / 2, h * 0.1), b - 0.04, 1.0, 0.28, 0.62)
+    t = polar(polar(w, b, h * 0.45), b - math.pi / 2, h * 0.5)  # 엄지
+    e = polar(t, b - 0.75 - spread * 0.6, h * 0.62)
+    c.limb(t, e, h * 0.27, h * 0.2, hand)
+    c.limb(e, polar(e, b - 0.25, h * 0.45), h * 0.2, h * 0.14, hand)
+    if claw:
+        q = polar(e, b - 0.25, h * 0.45)
+        c.limb(q, polar(q, b - 0.1, h * 0.4), h * 0.15, 0.3, bone)
+    for k in (0.05, 0.3):  # 손등의 힘줄
+        c.line(polar(polar(w, b, h * 0.2), b + math.pi / 2, h * k), polar(palm, b + math.pi / 2, h * k * 1.1), dark, 0.5)
+
+
 class Man:
     """자세 하나를 계산해 두고, 부위를 차례로 그린다"""
 
@@ -148,10 +178,29 @@ class Man:
         toe_a = min(0.0, a) * 0.6
         heel = (ankle[0] - p["foot"] * 0.22, ankle[1] + p["rshin"][1] * 0.1)
         toe = (ankle[0] + math.cos(toe_a) * p["foot"] * 0.85, ankle[1] - math.sin(toe_a) * p["foot"] * 0.5 + p["rshin"][1] * 0.15)
-        if shoe:
+        bare = p.get("beef") and boot.ramp.mean() > 62
+        if shoe and not bare:
             c.limb((ankle[0], ankle[1] - p["rshin"][1] * 2.2), ankle, p["rshin"][1] * 1.12, p["rshin"][1] * 1.12, boot)
         rr = p["rshin"][1]
-        c.limb(heel, toe, rr * 1.02, rr * 0.8, boot)
+        if p.get("beef"):
+            t0, s0 = p["rthigh"][0], p["rshin"][0]
+            u = (hip[0] + (knee[0] - hip[0]) * 0.45 + t0 * 0.22, hip[1] + (knee[1] - hip[1]) * 0.45)
+            c.limb(u, (knee[0] + t0 * 0.12, knee[1] - t0 * 0.5), t0 * 0.66, t0 * 0.42, pants)
+            c.limb((knee[0] - s0 * 0.3, knee[1] + s0 * 0.7), (ankle[0] + (knee[0] - ankle[0]) * 0.45 - s0 * 0.2, ankle[1] + (knee[1] - ankle[1]) * 0.45), s0 * 0.74, s0 * 0.42, pants)
+            c.limb((knee[0] + s0 * 0.4, knee[1] - s0 * 0.2), (knee[0] + s0 * 0.45, knee[1] + s0 * 0.3), s0 * 0.42, s0 * 0.36, pants)
+        if bare:  # 발꿈치 뼈, 발등, 복사뼈
+            c.limb((knee[0] + (ankle[0] - knee[0]) * 0.6 - rr * 0.5, knee[1] + (ankle[1] - knee[1]) * 0.6), (heel[0] - rr * 0.2, heel[1] - rr * 0.3), rr * 0.42, rr * 0.4, boot)  # 아킬레스건
+            c.limb((heel[0] - rr * 0.1, heel[1] + rr * 0.1), (heel[0] + rr * 0.3, heel[1] + rr * 0.15), rr * 0.82, rr * 0.8, boot)
+            c.limb((ankle[0] + rr * 0.1, ankle[1] - rr * 0.2), (toe[0], toe[1] + rr * 0.3), rr * 0.86, rr * 0.5, boot)
+            c.limb((ankle[0], ankle[1] - rr * 0.1), (ankle[0] + rr * 0.1, ankle[1]), rr * 0.34, rr * 0.3, boot)
+        else:
+            c.limb(heel, toe, rr * 1.02, rr * 0.8, boot)
+        if bare:  # 맨발의 발가락과 발톱
+            for k in range(3):
+                q = (toe[0] + rr * (0.15 + 0.3 * k), toe[1] + rr * (0.28 - 0.2 * k))
+                c.limb(q, (q[0] + rr * 0.5, q[1] + rr * 0.16), rr * 0.36, rr * 0.3, boot)
+                c.limb((q[0] + rr * 0.7, q[1] + rr * 0.1), (q[0] + rr * 1.15, q[1] + rr * 0.35), rr * 0.17, 0.35, Mat("#cfc3a2"))
+            return
         if boot.ramp.mean() < 95:  # 맨발이 아니면 밑창과 끈
             c.line((heel[0] - rr * 0.6, heel[1] + rr * 0.72), (toe[0] + rr * 0.35, toe[1] + rr * 0.62), "#0f0d10")
             c.line((heel[0] - rr * 0.5, heel[1] + rr * 0.45), (toe[0] + rr * 0.45, toe[1] + rr * 0.35), tuple(boot.ramp[3]), 0.5)
@@ -175,17 +224,43 @@ class Man:
         c.limb(s, e, *p["rarm"], sleeve)
         c.limb(e, w, *p["rfarm"], fore or sleeve)
         tip = polar(w, b, p["hand"] * 0.9)
+        if p.get("beef"):  # 큰 몸은 근육과 힘줄, 뼈마디까지 그린다
+            self.grip = (tip, b)
+            self.brawn(s, a, e, b, w, tip, fore or sleeve, hand)
+            return w
         c.limb(w, tip, p["hand"], p["hand"] * 0.85, hand)
         self.grip = (tip, b)
         r = p["hand"]
         for k in (-0.5, 0.15):  # 손가락 사이
             q = polar(tip, b + math.pi / 2, r * k)
             c.line(q, polar(q, b, r * 0.8), tuple(hand.ramp[0]), 0.5)
-        if claw:
-            for k in (-0.5, 0.0, 0.5):
-                q = polar(tip, b + k, p["hand"] * 1.7)
-                c.line(tip, q, tuple(hand.ramp[1]))
+        if claw:  # 겹쳐서 안으로 굽은 손가락
+            for k, n in ((0.42, 0.85), (0.1, 1.0), (-0.16, 0.95)):
+                root = polar(tip, b + math.pi / 2, r * k)
+                mid = polar(root, b + 0.12 + k * 0.4, r * 1.0 * n)
+                c.limb(root, mid, 0.62, 0.55, hand)
+                c.line(mid, polar(mid, b - 0.75 + k * 0.3, r * 0.9 * n), "#cfc3a2", 0.6)
+            t = polar(w, b - math.pi / 2, r * 0.7)
+            c.limb(t, polar(t, b - 0.6, r * 1.1), 0.6, 0.45, hand)
         return w
+
+    def brawn(self, s, a, e, b, w, tip, mat, hand):
+        c, p = self.c, self.p
+        r0, r1 = p["rarm"]
+        q0, q1 = p["rfarm"]
+        dark, bone = tuple(mat.ramp[0]), Mat("#cfc3a2")
+        side = 1 if math.sin(a) >= 0 else -1
+
+        def off(o, t, d, k):  # 뼈를 따라 d만큼 가고 옆으로 k만큼 비낀 자리
+            x, y = polar(o, t, d)
+            return x + math.cos(t) * k * side, y - math.sin(t) * k * side
+        c.limb(off(s, a, p["uarm"] * 0.1, -r0 * 0.1), off(s, a, p["uarm"] * 0.42, r0 * 0.1), r0 * 1.12, r0 * 0.7, mat)  # 어깨 근육
+        c.limb(off(s, a, p["uarm"] * 0.5, r0 * 0.32), off(s, a, p["uarm"] * 0.86, r0 * 0.2), r0 * 0.62, r1 * 0.5, mat)
+        c.limb(off(e, b, p["farm"] * 0.14, q0 * 0.24), off(e, b, p["farm"] * 0.5, q0 * 0.16), q0 * 0.84, q0 * 0.5, mat)
+        for k in (-0.35, 0.1, 0.5):  # 팔뚝 힘줄
+            c.line(off(e, b, p["farm"] * 0.45, q1 * k), off(e, b, p["farm"] * 0.96, q1 * k * 0.8), dark, 0.6)
+        c.limb(off(e, b, 0, -q0 * 0.6), off(e, a, q0 * 1.3, -q0 * 1.0), q0 * 0.4, 0.5, bone)  # 살을 뚫은 팔꿈치 뼈
+        side_hand(c, w, b, p["hand"], hand, p.get("spread", 0.0))
 
     def head(self, skin, hair=None, hat=None):
         c, p = self.c, self.p
@@ -763,6 +838,16 @@ def upright(s, path, gaits):
             w = math.cos(i / IDLE_N * math.tau)
             out.append((([(0.2, 0.25 + 0.05 * q), (-0.25, 0.12 + 0.05 * q)], [(arms[0][0] + 0.1 * w, arms[0][1] + 0.12 * q), (arms[1][0] - 0.1 * w, arms[1][1] + 0.1 * q)],
                          lean + 0.04 * q, head - 0.07 * w, 0.95), 0.0, 0))
+    if s.get("slam"):  # 두 팔을 머리 위로 들었다가 땅을 내려친다. 무릎 꿇는 자세도 있다
+        up = ([(0.3, 0.3), (-0.45, 0.2)], [(2.75, 3.25), (2.95, 3.4)], lean - 0.42, -0.45, 1.1)
+        down = ([(0.75, 0.95), (-0.55, 0.6)], [(0.72, 0.5), (0.5, 0.3)], lean + 0.62, 0.1, -0.05)
+        sets["slam"], sets["raise"], sets["smash"] = len(out), 16, 12
+        out += [(mix(stand, up, swift(i / 15)), 0.0, 8) for i in range(16)]
+        for i, t in enumerate((0.35, 0.8, 1.0, 1.04, 1.0, 0.98, 0.96, 0.86, 0.7, 0.5, 0.3, 0.12)):
+            out.append((mix(up, down, t) if i < 4 else mix(stand, down, t), 0.0, 9 if i < 7 else 0))
+        knee = ([(1.25, 1.35), (-0.15, 1.55)], [(0.5, 0.35), (0.25, 0.1)], lean + 0.3, 0.5, 0.0)
+        sets["kneel"], sets["kneels"] = len(out), 10
+        out += [(mix(stand, knee, (i / 9) ** 1.6), 0.0, 0) for i in range(10)]
     sets["lie"] = len(out)
     out.append((([(0.12, 0.2), (-0.2, 0.05)], [(0.5, 0.2), (-0.35, -0.6)], 0.0, 0.1, 0.0), 0.0, 10))
     SETS[path[:-4]] = sets
@@ -1562,12 +1647,283 @@ def giant():
             m.c.line((x - 9 + k * 9, y - 8), (x - 6 + k * 9, y - 2), "#39343c", 2)
         chain = "#8a8f9c"
         a = m.shoulder
-        for k in range(12):
-            m.c.dot(a[0] - 9 + k * 1.7, a[1] + 2 + k * 2.0, chain if k % 2 else "#5a5e6a", 2, 2)
-    zombie_rows([dict(seed=131, skin="#857a72", shirt="#6f655f", pants="#3a3944", hair=None)], "boss10.png",
-                plan=dict(thigh=19, shin=19, torso=38, uarm=23, farm=24, neck=2, head=(6.6, 7.4), rthigh=(9, 7), rshin=(6.6, 5), chest=17, waist=12,
-                          rarm=(8, 6.6), rfarm=(6.6, 7.4), foot=11, hand=6.5),
+        for k in range(13):
+            x, y = a[0] - 11 + k * 1.9, a[1] - 2 + k * 2.3
+            m.c.limb((x - 0.8, y - 0.8), (x + 0.8, y + 0.8), 1.9, 1.9, Mat(chain if k % 2 else "#646874", spread=0.9))
+            m.c.dot(x - 0.4, y - 0.4, "#1c1c24", 0.9, 0.9)
+    zombie_rows([dict(seed=131, skin="#857a72", shirt="#6f655f", pants="#3a3944", boot="#857a72", hair=None)], "boss10.png",
+                plan=dict(thigh=19, shin=19, torso=38, uarm=23, farm=24, neck=2, head=(6.6, 7.4), rthigh=(9, 7), rshin=(6.6, 4.2), chest=17, waist=12,
+                          rarm=(8, 6), rfarm=(6.8, 4.8), foot=11, hand=6.4, beef=True),
                 size=(180, 160), origin=(90, 156), bare_arm=True, lean=0.28, stride=0.42, head_lean=0.25, on_body=scraps, arm=0.5, fore=0.8, arm2=0.1, fore2=0.5, rot=0.3, eye="#ff5a3a")
+
+
+def brutes():
+    """거인 좀비 세 모습: 환자복이 찢어진 비대한 몸, 살가죽이 벗겨진 몸, 쇠사슬과 철근이 박힌 작업복"""
+    def gut(m, seed, i):
+        """환자복 밖으로 쏟아진 배. 꿰맨 자국과 터진 옆구리"""
+        c = m.c
+        s, h = m.shoulder, m.hip
+        x, y = (s[0] + h[0]) / 2, (s[1] + h[1]) / 2
+        cloth = Mat("#8fa9a6", layers(folds(5), stains(0.34)), seed=seed + 3)
+        skin = Mat("#93907c", layers(rotten(0.2), stains(0.12)), seed=seed)
+        wob = 0.6 * math.sin(i / WALK * math.tau * 2)
+        c.limb((x + 4, y + 2), (x + 7, y + 15 + wob), 14.5, 13.0, skin)
+        c.limb((x + 5, y + 21 + wob), (x + 8, y + 23 + wob), 9.5, 7.0, skin)  # 처진 뱃살
+        c.poly([(s[0] - 15, s[1] - 1), (s[0] - 2, s[1] - 7), (s[0] + 6, s[1] - 2), (x + 1, y + 2), (x - 3, y + 12), (h[0] - 4, h[1] + 4), (h[0] - 15, h[1] + 2), (x - 17, y)], cloth, 0.5)
+        k0, k1 = m.legs[0][0], m.legs[1][0]
+        c.poly([(h[0] - 14, h[1] - 3), (h[0] - 1, h[1] - 1), (h[0] - 2, h[1] + 13), (h[0] - 6, h[1] + 9), (min(k0[0], k1[0]) - 6, h[1] + 17), (h[0] - 15, h[1] + 8)], cloth, 0.45)
+        for k in range(5):  # 옷의 무늬
+            c.dot(s[0] - 11 + k * 2.4, s[1] + 5 + (k * 7 % 5) * 4, "#5f7f86", 1.5, 0.5)
+        c.line((x + 11, y - 6), (x + 15, y + 17 + wob), "#5a1a20", 0.8)  # 길게 꿰맨 자국
+        for k in range(8):
+            yy = y - 5 + k * 3
+            c.line((x + 9.2 + k * 0.5, yy + 0.6), (x + 13.4 + k * 0.5, yy - 0.4), "#20181c", 0.7)
+        c.limb((x + 2, y + 11 + wob), (x + 3, y + 15 + wob), 4.4, 3.6, Mat("#6a1a20", stains(0.4, ramp("#2c080c"), 1.6)))
+        for k in range(3):  # 터진 자리로 밀려 나온 창자
+            c.limb((x + 1 + k * 2, y + 14 + wob), (x + 3 + k * 2.4, y + 20 + k * 2 + wob), 1.7, 1.4, Mat("#c0707a", folds(1.4)))
+
+    def jowls(m, seed, i):
+        c, (x, y) = m.c, m.skull
+        rx, ry = m.p["head"]
+        c.limb((x - rx * 0.1, y + ry * 0.85), (x + rx * 0.75, y + ry * 0.95), rx * 0.66, rx * 0.5, Mat("#93907c", rotten(0.2), seed=seed))
+        c.line((x + rx * 0.1, y + ry * 0.95), (x + rx * 0.9, y + ry * 0.9), "#4a4438", 0.6)
+        for k in range(4):
+            c.line((x - rx * 0.6 + k * 1.6, y - ry * 0.9), (x - rx * 0.9 + k * 1.4, y - ry * 0.2), "#4a4038", 0.5)
+
+    def flayed(m, seed, i):
+        """살가죽이 벗겨져 근육 결과 갈비뼈가 드러난다"""
+        c = m.c
+        s, h = m.shoulder, m.hip
+        x, y = (s[0] + h[0]) / 2, (s[1] + h[1]) / 2
+        bone, red = Mat("#d8ccae", stains(0.16)), Mat("#8c2c34", layers(folds(1.8, -1.2), stains(0.2)), seed=seed)
+        c.limb((x + 1, y - 6), (x + 0, y + 3), 9.5, 7.5, Mat("#3a0c14", seed=seed))
+        c.limb((x + 2, y - 5), (x + 2.6, y - 1), 3.0, 2.4, Mat("#d0483e", spread=0.6))  # 심장
+        for k in range(6):
+            yy = y - 13 + k * 4.0
+            c.limb((x - 9.5 + k * 0.4, yy + 2.4), (x + 1, yy), 1.35, 1.2, bone)
+            c.limb((x + 1, yy), (x + 9.6 - k * 0.5, yy + 1.8), 1.2, 1.0, bone)
+        for k in range(8):  # 등을 뚫고 나온 척추
+            t = k / 7
+            px, py = m.neck[0] + (h[0] - m.neck[0]) * t - 13 + abs(k - 3.5) * 0.8, m.neck[1] + 4 + (h[1] - m.neck[1] - 6) * t
+            c.limb((px, py), (px - 4.6, py - 2.4), 1.7, 0.6, bone)
+        c.limb((h[0] - 5, h[1] - 8), (h[0] + 5, h[1] - 7), 4.2, 4.0, red)
+        for k in range(4):
+            c.line((h[0] - 7 + k * 4, h[1] - 12), (h[0] - 6 + k * 3.6, h[1] - 3), "#4a1018", 0.6)
+        c.poly([(h[0] - 9, h[1] - 3), (h[0] + 8, h[1] - 3), (h[0] + 5, h[1] + 9), (h[0] - 1, h[1] + 6), (h[0] - 8, h[1] + 12)], Mat("#34323c", layers(folds(3), stains(0.3))), 0.4)
+
+    def skullface(m, seed, i):
+        c, (x, y) = m.c, m.skull
+        rx, ry = m.p["head"]
+        bone = Mat("#d8ccae", stains(0.2), seed=seed)
+        c.limb((x + rx * 0.2, y - ry * 0.35), (x + rx * 0.5, y + ry * 0.1), rx * 0.75, rx * 0.6, bone)
+        c.limb((x + rx * 0.55, y - ry * 0.1), (x + rx * 0.62, y - ry * 0.1), 2.1, 2.1, Mat("#1a0a10", spread=0.5), False)
+        c.dot(x + rx * 0.5, y - ry * 0.18, "#ff6a30", 1.5, 1.5)
+        c.dot(x + rx * 0.92, y + ry * 0.2, "#2a1016", 1, 1.5)
+        g = 2.4 if i in (8, 9) else 0.6
+        c.limb((x + rx * 0.2, y + ry * 0.8 + g), (x + rx * 0.8, y + ry * 0.72 + g), rx * 0.34, rx * 0.26, bone)
+        for k in range(6):
+            c.line((x + rx * 0.2 + k * 1.1, y + ry * 0.42), (x + rx * 0.2 + k * 1.1, y + ry * 0.62), "#efe6ca", 0.7)
+            c.line((x + rx * 0.2 + k * 1.05, y + ry * 0.62 + g), (x + rx * 0.2 + k * 1.05, y + ry * 0.46 + g), "#d8ccae", 0.7)
+
+    def rebar(m, seed):
+        """등에 꽂힌 철근 묶음"""
+        c, s = m.c, m.shoulder
+        for k, (a, n) in enumerate(((3.9, 26), (3.55, 32), (4.25, 21), (3.75, 29), (4.6, 17))):
+            o = (s[0] - 5, s[1] + 4 + k * 4)
+            q = polar(o, a, n)
+            c.limb(o, q, 1.05, 1.05, Mat("#8a5a3c" if k % 2 else "#74767e", lambda u, v, n, sd: [(np.mod(u, 2.2) < 0.7, None, -1.3)], seed=k))
+
+    def workwear(m, seed, i):
+        c = m.c
+        s, h = m.shoulder, m.hip
+        yellow = ramp("#d8c040")
+        c.poly([(s[0] - 14, s[1] - 2), (s[0] + 2, s[1] - 7), (s[0] + 13, s[1] - 1), (h[0] + 10, h[1] - 6), (h[0] + 3, h[1] - 9), (h[0] - 4, h[1] - 4), (h[0] - 12, h[1] - 6)],
+               Mat("#b86a2c", layers(folds(5), torn(Mat("#857a72").ramp, 0.3), stains(0.25)), seed=seed), 0.55)
+        for k in (0.3, 0.52):
+            y = s[1] + (h[1] - s[1]) * k
+            c.line((s[0] - 13, y + 1), (s[0] + 11, y - 1), tuple(yellow[3]), 2.4)
+            c.line((s[0] - 13, y + 2.4), (s[0] + 11, y + 0.4), tuple(yellow[1]), 0.6)
+        a, b = (s[0] - 9, s[1] - 5), (h[0] + 10, h[1] - 10)  # 살을 파고든 쇠사슬
+        for k in range(13):
+            t = k / 12
+            x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+            c.limb((x - 0.7, y - 0.7), (x + 0.7, y + 0.7), 1.75, 1.75, Mat("#8a8f9c" if k % 2 else "#646874", spread=0.9))
+            c.dot(x - 0.3, y - 0.3, "#1c1c24", 0.8, 0.8)
+        sway = math.sin(i / WALK * math.tau) * 1.6
+        for k in range(6):  # 허리에서 끌리는 끝
+            x, y = b[0] + 1 + sway * k * 0.2, b[1] + 3 + k * 2.9
+            c.limb((x, y - 0.8), (x, y + 0.8), 1.5, 1.5, Mat("#8a8f9c" if k % 2 else "#646874", spread=0.9))
+            c.dot(x - 0.3, y - 0.3, "#1c1c24", 0.8, 0.8)
+        q = (s[0] + 4, s[1] + 10)  # 배를 뚫고 나온 철근
+        c.limb(q, (q[0] + 13, q[1] + 5), 1.1, 1.1, Mat("#74767e", spread=0.9))
+        c.limb(q, (q[0] + 1, q[1] + 0.4), 2.6, 2.0, Mat("#6a1a20"))
+    fat = dict(thigh=21, shin=20, torso=39, uarm=23, farm=25, neck=2, head=(7.4, 7.6), rthigh=(11.5, 8.5), rshin=(8.0, 5.6), chest=17, waist=16, rarm=(8.8, 6.4), rfarm=(7.4, 5.0), foot=12, hand=6.4, beef=True)
+    lank = dict(thigh=25, shin=25, torso=37, uarm=25, farm=29, neck=4, head=(6.6, 8.0), rthigh=(7.4, 5.2), rshin=(5.2, 3.6), chest=14, waist=8.5, rarm=(5.8, 4.2), rfarm=(4.8, 3.4), foot=12, hand=5.6, beef=True)
+    mule = dict(thigh=22, shin=22, torso=38, uarm=24, farm=26, neck=3, head=(6.8, 7.6), rthigh=(9.4, 7.2), rshin=(7.0, 5.2), chest=16.5, waist=12.5, rarm=(8.4, 6.0), rfarm=(6.6, 4.8), foot=12, hand=6.2, beef=True)
+    zombie_rows([
+        dict(seed=301, skin="#93907c", shirt="#8fa9a6", pants="#93907c", boot="#93907c", hair=None, plan=fat, on_body=gut, on_head=jowls, lean=0.12, bare_arm=True),
+        dict(seed=307, skin="#a04a4c", shirt="#8c2c34", pants="#8c3a40", boot="#a04a4c", hair=None, plan=lank, on_body=flayed, on_head=skullface, lean=0.34, face=False, rot=0.4, bare_arm=True, shirt_detail=folds(1.8, -1.2)),
+        dict(seed=311, skin="#857f74", shirt="#a35f2a", pants="#3c4658", hair=None, plan=mule, before_body=rebar, on_body=workwear, on_head=helmet("#d8b030"), lean=0.2, short=True, bare_arm=True)],
+        "brute.png", size=(190, 170), origin=(90, 166), gaits=1, stride=0.36, lift=0.4, knee=0.14, head_lean=0.2, arm=0.42, fore=0.7, arm2=0.05, fore2=0.4, eye="#ff7a3a", slam=True)
+
+
+# --- 혼합 좀비 ---------------------------------------------------------
+
+FUSE = {"walk": 24, "attack": 24, "wind": 18, "hit": 10, "swell": 52, "swells": 20, "hurt": 72, "hurts": 6}
+
+
+class Part:
+    """덩어리에 붙은 한 사람의 옷차림"""
+
+    def __init__(self, seed, skin, shirt, pants, hair=None, extra=None, hat=None, boot="#2a2426", slim=False):
+        self.s = dict(seed=seed, skin=skin, shirt=shirt, pants=pants, hair=hair, boot=boot)
+        self.extra, self.hat, self.p = extra, hat, SLIM if slim else plan()
+
+
+def fused_frame(parts, i):
+    """여러 명이 엉겨 붙은 덩어리 한 장. 돌려주는 손은 던질 좀비를 쥔 자리다"""
+    F = FUSE
+    c = Canvas(200, 150, 90, 146)
+    q = i / F["walk"] * math.tau if i < F["walk"] else 0.0
+    wind = swift(min(1.0, (i - F["attack"]) / (F["wind"] - 1))) if F["attack"] <= i < F["attack"] + F["wind"] else 0.0
+    k = i - F["attack"] - F["wind"]
+    fling = (0.3, 0.75, 1.0, 1.04, 0.95, 0.8, 0.6, 0.4, 0.2, 0.08)[k] if 0 <= k < F["hit"] else 0.0
+    k = i - F["swell"]
+    swell = k / (F["swells"] - 1) if 0 <= k < F["swells"] else 0.0
+    k = i - F["hurt"]
+    ache = (0.7, 1.0, 0.85, 0.6, 0.35, 0.15)[k] if 0 <= k < F["hurts"] else 0.0
+    shake = math.sin(k * 2.4) * swell * 1.6 if swell else 0.0
+    big = 1.0 + 0.2 * swell
+    bob = 1.3 * math.sin(q * 2)
+    o = (shake - 3.0 * ache - 4.0 * wind + 6.0 * fling, -43.0 + bob - 5.0 * swell + 1.5 * fling)
+    flesh = Mat("#8c5a5c", layers(rotten(0.34), torn(FLESH, 0.24), folds(3)), seed=401)
+    pale = Mat("#8f8874", layers(rotten(0.3), stains(0.2)), seed=402)
+    raw = Mat("#7a2630", layers(folds(1.8, -1.0), stains(0.4)), seed=403)
+    bone = Mat("#d8ccae", stains(0.12))
+    skins = [Mat(p.s["skin"], rotten(0.24), seed=p.s["seed"]) for p in parts]
+    trousers = [Mat(p.s["pants"], layers(folds(4), torn(Mat(p.s["skin"]).ramp, 0.2)), seed=p.s["seed"] + 3) for p in parts]
+    boots = [Mat(p.s["boot"], seed=p.s["seed"] + 4) for p in parts]
+
+    def leg(x0, ph, j, far):
+        a = q * 1.0 + ph
+        x = x0 + 5.5 * math.cos(a) * (1.0 if i < F["walk"] else 0.0)
+        lift = max(0.0, math.sin(a)) * 4.0 if i < F["walk"] else 0.0
+        hip = (o[0] + x0 * 0.72, o[1] + 12)
+        foot = (x, -2.6 - lift)
+        mid = ((hip[0] + foot[0]) / 2 + 4.5, (hip[1] + foot[1]) / 2 - 1.5 - lift * 0.4)
+        c.limb(hip, mid, 5.6, 3.9, trousers[j])
+        c.limb(mid, foot, 3.8, 2.5, trousers[j])
+        c.limb((foot[0] - 1.4, foot[1] + 0.4), (foot[0] + 5.6, foot[1] + 1.0), 2.4, 1.9, boots[j])
+
+    def rider(j, at, ang, arms, head_lean=0.2, near=True, scale=1.0):
+        """덩어리에서 돋아난 윗몸"""
+        p = parts[j]
+        pl = {key: tuple(v * scale for v in x) if isinstance(x, tuple) else x * scale for key, x in p.p.items()}
+        m = Man(c, pl, STAND, 0.0, head_lean)
+        c.turned = (math.cos(ang), math.sin(ang), m.hip[0], m.hip[1], o[0] + at[0] * big, o[1] + at[1] * big)
+        s = p.s
+        shirt = Mat(s["shirt"], layers(folds(5), torn(Mat(s["skin"]).ramp, 0.22)), seed=s["seed"] + 1)
+        sl = Mat(s["shirt"], torn(Mat(s["skin"]).ramp, 0.25), seed=s["seed"] + 2)
+        if len(arms) > 1:
+            m.arm(*arms[1], sl, skins[j], skins[j], 0.8, claw=True)
+        m.body(shirt)
+        if p.extra:
+            p.extra(m, s["seed"], 0)
+        m.head(skins[j], s["hair"])
+        undead_face(c, *m.skull, *pl["head"], jaw=True)
+        if p.hat:
+            p.hat(m, s["seed"], 0)
+        if arms:
+            m.arm(*arms[0], sl, skins[j], skins[j], -0.6, claw=True)
+        c.turned = None
+        c.limb((o[0] + at[0] * big - 1, o[1] + at[1] * big), (o[0] + at[0] * big + 1, o[1] + at[1] * big + 2), 7.0 * scale, 6.4 * scale, raw)  # 이어 붙은 자리
+    w = 0.12 * math.sin(q) + 0.3 * swell * math.sin(i * 1.9)
+    w2 = 0.14 * math.cos(q + 0.8) + 0.3 * swell * math.cos(i * 2.3)
+    leg(-24, 0.3, 2, True)
+    leg(-6, 2.4, 3, True)
+    leg(14, 4.4, 0, True)
+    # 뒤쪽에 매달린 사람과 위로 솟은 사람
+    rider(2, (-17, -4), -1.15 + w - 0.15 * wind, [(0.5 + w2, 0.2), (-0.7 + w, -1.0)], -0.3)
+    rider(1, (-6, -13), -0.18 + w2 * 0.8 - 0.3 * wind + 0.35 * fling - 0.4 * ache, [(2.3 + w, 2.9 + w2), (1.6 - w, 2.4)], 0.1)
+    # 살덩이
+    c.limb((o[0] - 12 * big, o[1] + 5), (o[0] + 10 * big, o[1] + 4), 13.0 * big, 14.0 * big, flesh)
+    c.limb((o[0] - 4, o[1] - 9 * big), (o[0] + 8, o[1] - 5 * big), 11.5 * big, 11 * big, pale)
+    # 서로 다른 방향으로 짓눌려 붙은 몸통들. 옷이 찢어진 채 살에 묻혀 있다
+    for j, x0, y0, x1, y1, r0, r1 in ((4, -23, 10, -11, -4, 7.0, 8.0), (3, 20, 9, 9, -6, 6.6, 7.6), (1, -10, 14, 7, 13, 7.4, 6.8), (2, -13, -9, 2, -15, 6.6, 6.0)):
+        sh = Mat(parts[j].s["shirt"], layers(folds(4), torn(FLESH, 0.3), stains(0.3)), seed=410 + j)
+        c.limb((o[0] + x0 * big, o[1] + y0 * big), (o[0] + x1 * big, o[1] + y1 * big), r0 * big, r1 * big, sh)
+        c.line((o[0] + x0 * big, o[1] + (y0 + 4) * big), (o[0] + x1 * big, o[1] + (y1 + 4) * big), "#5a141c", 0.8)
+    for j, x0, y0, a_, n in ((3, -2, 6, 1.9, 11), (4, -15, -2, 2.6, 10), (2, 12, 2, -0.5, 9)):  # 살에서 삐져나온 손
+        p0 = (o[0] + x0 * big, o[1] + y0 * big)
+        p1 = polar(p0, a_ + 0.2 * w, n)
+        c.limb(p0, p1, 2.3, 1.8, skins[j])
+        side_hand(c, p1, a_ + 0.2 * w, 2.6, skins[j], 0.2, False)
+    for k2 in range(5):  # 살 속에 파묻힌 갈비뼈
+        yy = o[1] - 5 + k2 * 3.4
+        c.limb((o[0] - 20 * big + k2 * 0.8, yy + 1.8), (o[0] - 9 * big, yy), 1.1, 0.9, bone)
+    for a, n in ((-2.5, 1.0), (-2.9, 0.8), (2.6, 0.7)):  # 살을 뚫고 나온 뼈
+        e = (o[0] + math.sin(a) * 17 * big, o[1] - 4 + math.cos(a) * 15 * big)
+        c.limb(e, (e[0] + math.sin(a) * 9 * n, e[1] + math.cos(a) * 9 * n), 1.9, 0.5, bone)
+    leg(-15, 3.6, 4, False)
+    leg(5, 1.2, 1, False)
+    leg(20, 5.4, 2, False)
+    # 살에 파묻힌 얼굴 둘
+    for j, fx, fy, ang in ((4, -8, 3, -0.5), (3, 9, 10, 0.5)):
+        m = Man(c, plan(), STAND)
+        c.turned = (math.cos(ang), math.sin(ang), m.skull[0], m.skull[1], o[0] + fx * big, o[1] + fy * big)
+        x, y = m.skull
+        c.limb((x - 0.6, y), (x + 0.4, y + 1.4), 5.4, 4.6, raw)
+        c.limb((x + 0.4, y - 0.6), (x + 1.0, y + 1.2), 4.2, 3.6, skins[j])
+        undead_face(c, x, y, 4.2, 5.0)
+        for b in range(4):
+            c.line((x - 4.5 + b * 0.8, y - 4 + b * 2.6), (x - 1.5, y - 2 + b * 1.6), "#b8485a", 0.7)
+        c.turned = None
+    for k2 in range(7):  # 갈라진 틈에서 새는 빛은 부풀수록 진해진다
+        a = k2 * 0.9 + 0.4
+        x, y = o[0] + math.sin(a) * 13 * big, o[1] + 2 + math.cos(a) * 9 * big
+        c.line((x, y), (x + math.sin(a * 3) * 4, y + 4), "#ff6a4a" if swell > 0.25 + 0.08 * k2 else "#4a1018", 0.8 + swell)
+    rider(0, (13, -4), 0.55 + w * 0.7 - 0.4 * wind + 0.5 * fling - 0.25 * ache, [(1.0 + w2, 1.4 + w), (0.4 - w, 0.9)], -0.2)
+    # 던지는 팔: 세 사람의 팔이 이어진 긴 팔
+    a0 = 0.5 + 0.12 * math.sin(q + 1.0)
+    a1 = 0.95 + 0.1 * math.sin(q + 0.4)
+    long = 1.0
+    a0, a1 = mix((a0, a1), (3.7, 3.35), wind) if wind else mix((a0, a1), (1.35, 1.3), min(1.0, fling)) if fling else (a0, a1)
+    long += 0.45 * wind + 0.6 * fling
+    s = (o[0] + 5, o[1] - 12 * big)
+    e = polar(s, a0, 17 * long)
+    e2 = polar(e, (a0 + a1) / 2, 15 * long)
+    h = polar(e2, a1, 13 * long)
+    c.limb(s, e, 6.4, 4.6, flesh)
+    c.limb(e, e2, 4.8, 3.9, Mat(parts[1].s["shirt"], torn(FLESH, 0.4), seed=405))
+    c.limb(e2, h, 3.8, 3.2, pale)
+    for x in (e, e2):  # 이음매에 감긴 손가락
+        c.limb((x[0] - 1, x[1]), (x[0] + 1, x[1]), 4.7, 4.5, raw)
+        for b in range(3):
+            c.line((x[0] - 3 + b * 2, x[1] - 3), (x[0] - 2.4 + b * 2.2, x[1] + 3), "#c8b898", 0.8)
+    side_hand(c, h, a1, 5.0, pale, 0.45 if fling > 0.5 else 0.0)
+    top = o[1] - 24 * big
+    hits = [box(o[0] + 18, o[1] - 40, o[0] + 42, o[1] - 10), box(o[0] - 32 * big, top, o[0] + 27 * big, o[1] + 16), box(-30, o[1] + 16, 30, 0)]
+    grip = polar(h, a1, 6)
+    return c.image(), hits, (round(grip[0], 1), round(grip[1], 1), round(math.pi / 2 - a1, 2))
+
+
+def fused():
+    g = ("#7d8a70", "#8a8c78", "#93907e", "#8c9a90", "#96917e")
+    looks = [
+        [Part(501, g[0], "#d0ccc0", "#34363f", short_hair("#2b2422"), tie), Part(502, g[2], "#a8606a", "#3a4a66", long_hair("#a07a44"), slim=True), Part(503, g[1], "#46527a", "#2e3038", None, None, hoodie("#46527a")),
+         Part(504, g[3], "#6d4a48", "#3b4258", patchy("#3a3028")), Part(505, g[4], "#5c6b58", "#4a3f36", ponytail("#2a2024"))],
+        [Part(511, g[2], "#d4d6d0", "#4c5a62", short_hair("#8a8a90")), Part(512, g[3], "#8fa6a2", g[3], patchy("#5a5048"), boot=g[3]), Part(513, g[0], "#6e9a94", "#6e9a94", bob("#5a2c24"), slim=True),
+         Part(514, g[1], "#8fa6a2", g[1], None, boot=g[1]), Part(515, g[4], "#d0ccc4", "#c4c4c0", long_hair("#4a3226"), boot="#b0b0ac")],
+        [Part(521, g[0], "#5c6240", "#4c5236", None, army_vest, army_helmet), Part(522, g[2], "#2e3850", "#262c3a", None, riot_vest, riot_helmet), Part(523, g[1], "#5c6240", "#4c5236", short_hair("#2b2422"), army_vest),
+         Part(524, g[3], "#2e3850", "#262c3a", short_hair("#4a3428")), Part(525, g[4], "#6a6f48", "#4c5236", patchy("#3a3028"))]]
+    n = FUSE["hurt"] + FUSE["hurts"]
+    made = many([(fused_frame, (look, i)) for look in looks for i in range(n)])
+    rows = [made[r * n:(r + 1) * n] for r in range(3)]
+    HIT["fused"] = [[x[1] for x in row] for row in rows]
+    HANDS["fused"] = [[x[2] for x in row] for row in rows]
+    SETS["fused"] = {"walk": FUSE["walk"], "gaits": 1, "cycles": [22.0], "attack": FUSE["attack"], "wind": FUSE["wind"], "hit": FUSE["hit"], "kinds": 1,
+                     "swell": FUSE["swells"], "swell_at": FUSE["swell"], "hurt": FUSE["hurt"], "hurts": FUSE["hurts"], "lie": FUSE["hurt"]}
+    sheet([[x[0] for x in row] for row in rows], "fused.png")
 
 
 def shade():
@@ -1592,46 +1948,120 @@ def shade():
                 on_body=lambda m, s, i: ribs(m, s, i, 1.3), on_head=grin, face=False, arm=0.7, fore=0.5, arm2=0.4, fore2=0.2, rot=0.12, torn=0.0)
 
 
-SUIT = Mat("#b0592a", layers(folds(5), band(0.62, 0.72, ramp("#d8d4a0"))), seed=171)
-SUIT_LEG = Mat("#a35227", layers(folds(5), band(0.5, 0.62, ramp("#d8d4a0"))), seed=172)
+SUIT = Mat("#d4d6d0", layers(folds(4, -0.9), stains(0.2, BLOOD, 3.0)), spread=0.5, seed=171)  # 피 묻은 가운
+SUIT_LEG = Mat("#4c5a62", layers(folds(5), band(0.0, 0.08, None, -1)), seed=172)
+SCRUB = Mat("#6e9a94", folds(3), seed=173)
+APRON = Mat("#5c1a20", layers(folds(3), stains(0.5, BLOOD, 2.5)), spread=0.8, seed=174)
 
 
-def rescue_head(m):
-    m.head(SKIN)
+def doctor_head(m, mask=True):
+    """뒤로 빗어 넘긴 잿빛 머리, 둥근 안경, 턱에 내린 수술 마스크"""
+    c = m.c
     x, y = m.skull
     rx, ry = m.p["head"]
-    living_face(m.c, x, y, rx, ry)
-    red = Mat("#a8322a", spread=0.7)
-    m.c.limb((x - rx * 0.35, y - ry * 0.6), (x + rx * 0.4, y - ry * 0.62), rx * 1.02, rx * 0.9, red)
-    m.c.line((x - rx * 0.6, y - ry * 0.14), (x + rx * 1.55, y - ry * 0.2), "#701c1a")
-    m.c.dot(x + rx * 0.35, y - ry * 1.05, "#ece8d8", 3, 3)
+    pale = Mat("#c8a48c")
+    m.head(pale)
+    living_face(c, x, y, rx, ry)
+    grey = Mat("#8a8a90", strands, seed=21)
+    c.limb((x - rx * 0.4, y - ry * 0.5), (x + rx * 0.3, y - ry * 0.86), rx * 0.78, rx * 0.36, grey)
+    c.limb((x - rx * 0.62, y - ry * 0.3), (x - rx * 0.7, y + ry * 0.45), rx * 0.46, rx * 0.26, grey)
+    c.line((x + rx * 0.25, y + ry * 0.1), (x + rx * 0.5, y + ry * 0.34), "#9a7466", 0.5)  # 팬 볼
+    glass = Mat("#1c1e26", spread=0.7)
+    c.limb((x + rx * 0.6, y - ry * 0.1), (x + rx * 0.64, y - ry * 0.1), 1.8, 1.8, glass, False)
+    c.limb((x + rx * 0.6, y - ry * 0.1), (x + rx * 0.64, y - ry * 0.1), 1.2, 1.2, Mat("#dfeef0", spread=0.3), False)
+    c.dot(x + rx * 0.74, y - ry * 0.08, "#3a4a58", 0.5, 1)
+    c.line((x + rx * 0.3, y - ry * 0.14), (x - rx * 0.4, y - ry * 0.02), "#1c1e26", 0.5)
+    if mask:
+        c.limb((x + rx * 0.42, y + ry * 0.78), (x + rx * 0.72, y + ry * 0.72), rx * 0.42, rx * 0.32, Mat("#7fb0ac", layers(folds(1), stains(0.3))))
+        c.line((x + rx * 0.2, y + ry * 0.66), (x - rx * 0.36, y + ry * 0.06), "#b8d4d0", 0.5)
+
+
+def doctor_tail(m, near, back=0.15, sway=0.0, long=15.0):
+    """무릎 아래까지 오는 가운 자락"""
+    x, y = m.hip
+    rear, front = min(m.legs[0][0][0], m.legs[1][0][0], x), max(m.legs[0][0][0], m.legs[1][0][0], x)
+    hem = y + long
+    b = x - 6.0 + (rear - x) * 0.6 - back * 5 + sway
+    f = x + 5.0 + (front - x) * 0.35
+    if near:
+        m.c.poly([(x - 5.4, y - 5), (x + 2.2, y - 5), (x + 1.4 + (f - x) * 0.2, hem - 2), (x - 1.0, hem - 0.6), (b, hem - back * 4)], SUIT, 0.5)
+        m.c.line((x - 4.4, y + 1.6), (x - 0.2, y + 1.9), "#8e9490", 0.6)
+        m.c.line((x - 4.4, y + 1.6), (x - 4.6, y + 5.6), "#a4aaa4", 0.5)
+        for k in range(4):  # 자락 끝에 튄 피
+            t = k / 4
+            m.c.dot(b + (x - 1 - b) * t + 0.6, hem - 2.6 - (k * 7 % 4) * 0.8, "#7a1620", 1.0, 1.5)
+    else:
+        m.c.poly([(x - 4, y - 4), (x + 5, y - 4), (f, hem - 2), (x, hem - 1), (b + 2, hem - back * 4 - 1.5)], Mat("#9a9e98", folds(4, -0.8), seed=175), 0.3)
+
+
+def doctor_gear(m):
+    """벌어진 가운 사이로 수술복과 전술 조끼가 보인다"""
+    c = m.c
+    s, h, n = m.shoulder, m.hip, m.neck
+    c.poly([(s[0] + 0.5, s[1] - 1.5), (s[0] + 5.0, s[1] + 0.5), (h[0] + 5.0, h[1] + 0.5), (h[0] + 1.2, h[1] + 0.5)], SCRUB, 0.5)
+    c.limb((s[0] + 2.0, s[1] + 4.6), (h[0] + 2.0, h[1] - 5.0), 4.3, 3.8, WEB)
+    for k in (3.4, 5.6):
+        c.line((s[0] - 0.4, s[1] + k), (s[0] + 5.6, s[1] + k + 0.2), "#1b1d1a", 0.5)
+    for k in range(2):
+        x, y = h[0] + 0.0 + k * 2.8, h[1] - 8.6
+        c.poly([(x, y), (x + 2.3, y), (x + 2.3, y + 4.4), (x, y + 4.4)], Mat("#4c5044", spread=0.8), 0.6)
+        c.line((x, y + 1.4), (x + 2.0, y + 1.4), "#23251f", 0.5)
+    c.poly([(s[0] - 5.6, s[1] - 1.6), (s[0] + 0.2, s[1] - 2.2), (s[0] - 0.4, h[1] + 0.6), (h[0] - 5.4, h[1] + 0.6)], SUIT, 0.5)  # 가운의 등 쪽
+    c.line((s[0] + 0.4, s[1] - 2.0), (s[0] - 0.2, h[1] + 0.4), "#8e9490", 0.6)  # 깃
+    c.poly([(n[0] - 2.6, n[1] + 0.6), (n[0] + 1.6, n[1] + 1.4), (s[0] + 1.4, s[1] + 3.6), (s[0] - 1.6, s[1] + 0.6)], Mat("#e6e8e2", spread=0.5), 0.6)
+    c.line((n[0] - 1.6, n[1] + 1.6), (s[0] + 1.6, s[1] + 5.4), "#22252c", 0.7)  # 청진기
+    c.dot(s[0] + 1.2, s[1] + 5.4, "#b8bec8", 1.5, 1.5)
+    for q, r in ((0.35, 1.7), (0.6, 1.1), (0.8, 1.4)):  # 번진 핏자국
+        c.limb((s[0] - 3.4 + q, s[1] + 14 * q), (s[0] - 2.8, s[1] + 14 * q + 2.0), r, r * 0.6, APRON, False)
 
 
 def rescuer():
-    """30일 1단계: 멀쩡해 보이는 구조대원 (팔은 총 그림에 붙어 있다)"""
+    """30일 1단계: 피 묻은 가운에 전술 조끼를 걸친 의사 (팔은 총 그림에 붙어 있다)"""
     hits = []
 
-    def frame(legs, lean):
+    def frame(legs, lean, i=0, back=0.12):
         c = Canvas(72, 72, 36, 69)
         m = Man(c, plan(), legs, lean, 0)
         hits.append(m.hit())
+        sway = 0.9 * math.sin(i / WALK * math.tau * 2 - 0.9)
+        doctor_tail(m, False, back, sway)
         m.leg(1, SUIT_LEG, BOOTS)
         m.leg(0, SUIT_LEG, BOOTS)
         m.body(SUIT, SUIT_LEG)
-        m.c.dot(m.shoulder[0] + 1, m.shoulder[1] + 4, "#ece8d8", 3, 3)
-        rescue_head(m)
+        doctor_tail(m, True, back, sway)
+        doctor_gear(m)
+        doctor_head(m)
         return c.image()
-    stand = STAND
-    rolls = [roll_frame(Look(SUIT, SUIT, SUIT_LEG, None, cap="#a8322a"), k) for k in np.arange(0, 4, 0.25)]
-    sheet([[frame(walk(i * 8 / WALK, 0.6, 0.9), 0.1) for i in range(WALK)] + [frame(stand, 0.04)] + rolls], "final1.png")
+    rolls = [roll_frame(Look(SUIT, SUIT, SUIT_LEG, None, cap="#8a8a90"), k) for k in np.arange(0, 4, 0.25)]
+    sheet([[frame(walk(i * 8 / WALK, 0.6, 0.9), 0.1, i, 0.35) for i in range(WALK)] + [frame(STAND, 0.04)] + rolls], "final1.png")
     HIT["final1"] = [hits]
     SETS["final1"] = {"walk": WALK, "gaits": 1, "cycles": [58.0], "stand": WALK, "roll": WALK + 1, "rolls": 16, "lie": WALK}
 
 
+def bone_saw(c, hand, d):
+    """절단용 톱: 쇠 손잡이, 두꺼운 등, 굵은 톱니"""
+    n, e = polar(hand, d + 1.0, 3), polar(hand, d + 1.1, 25)
+    ux, uy = (e[0] - n[0]) / 22, (e[1] - n[1]) / 22
+    vx, vy = -uy, ux
+    if vy < 0:
+        vx, vy = -vx, -vy
+
+    def at(u, v):
+        return n[0] + ux * u + vx * v, n[1] + uy * u + vy * v
+    c.poly([at(-1, -1.8), at(22, -1.8), at(23, 0.4), at(21, 3.2), at(-1, 3.8)], Mat("#a8b0bc", stains(0.4), spread=0.8), 0.5)
+    c.line(at(0, -1.7), at(22, -1.7), "#e4e9f0", 0.7)
+    for k in range(11):
+        c.poly([at(0.5 + k * 1.9, 3.2), at(2.1 + k * 1.9, 3.2), at(1.3 + k * 1.9, 5.3)], Mat("#c4ccd6" if k % 3 else "#8a2028", spread=0.8), 0.5)
+    c.limb(at(-5, -0.6), at(0, 0.8), 1.8, 1.8, Mat("#3a3c46", spread=0.9))
+    c.dot(*at(4, 0), "#5a606c", 1, 1)
+    c.dot(*at(8, 0), "#5a606c", 1, 1)
+
+
 def half():
-    """30일 2단계: 앞쪽 절반은 사람, 뒤쪽 절반은 뒤틀린 살"""
+    """30일 2단계: 정확히 반. 앞쪽은 의사, 뒤쪽은 부풀어 터진 살"""
     row = []
-    meat = Mat("#8a5660", layers(rotten(0.4), folds(3)), seed=181)
+    meat = Mat("#8a5660", layers(rotten(0.4), torn(FLESH, 0.22), folds(3)), seed=181)
+    vein = "#c8485a"
     p = plan(1.22, chest=8.6, waist=6.2)
     big = plan(1.22, uarm=17, farm=19, rarm=(5.6, 4.8), rfarm=(4.8, 5.6), hand=4.6)
     ready = ([(0.4, 0.5), (-0.4, 0.4)], (2.7, 3.0), (-1.6, -2.2), 0.0)
@@ -1643,67 +2073,174 @@ def half():
         poses.append((walk(i * 8 / WALK, 0.5, 0.8, 0.25), (0.4 + 0.15 * math.sin(ph), 0.9), (-0.5 + 0.12 * math.cos(ph), 0.1), 0.22 + 0.03 * math.sin(ph * 2)))
     poses += [p for p, _ in blow(rest, ready, slash)] + [([(0.12, 0.2), (-0.2, 0.05)], (0.5, 0.2), (-0.3, -0.5), 0.0)]
     SETS["final2"] = {"walk": WALK, "gaits": 1, "kinds": 1, "cycles": [62.0], "attack": WALK, "wind": WIND, "hit": HIT_N, "lie": WALK + WIND + HIT_N}
-    for legs, a, b, lean in poses:
+    for i, (legs, a, b, lean) in enumerate(poses):
         c = Canvas(112, 96, 56, 92)
         m = Man(c, p, legs, lean, 0.05)
         HIT.setdefault("final2", [[]])[0].append(m.hit(1.0))
         m.p = big
-        m.arm(*b, meat, meat, meat, -3, claw=True)
+        m.arm(*b, meat, meat, meat, -3)
+        tip, d = m.grip
+        side_hand(c, polar(tip, d + math.pi, 2.0), d, 6.0, meat, 0.1)
         m.p = p
+        s, h = m.shoulder, m.hip
+        sway = math.sin(i / WALK * math.tau * 2)
         m.leg(1, meat, meat, False)
         m.leg(0, SUIT_LEG, BOOTS)
         m.body(SUIT, SUIT_LEG)
-        s, h = m.shoulder, m.hip
-        c.limb((s[0] - 5, s[1] + 1), (h[0] - 4, h[1] - 4), 6.8, 4.6, meat)
-        for k in range(4):
-            c.limb((s[0] - 9, s[1] + k * 5), (s[0] - 15 + k, s[1] - 4 + k * 5), 1.8, 0.5, Mat("#cfc3a2"))
-        rescue_head(m)
+        doctor_gear(m)
+        # 가운은 갈라진 자리에서 찢겨 앞자락만 남는다
+        c.poly([(h[0] - 0.4, h[1] - 5), (h[0] + 5.4, h[1] - 5), (m.legs[0][0][0] + 3.0 + sway, h[1] + 13), (h[0] + 2.4, h[1] + 10.4), (h[0] + 1.4 + sway, h[1] + 14), (h[0] - 0.2, h[1] + 9)], SUIT, 0.5)
+        top, low = (s[0] - 0.4, s[1] - 4.5), (h[0] - 0.4, h[1] + 3)
+        back = Mat("#7c4650", layers(rotten(0.5), torn(FLESH, 0.35)), seed=182)
+        c.limb((s[0] - 5.4, s[1] + 0.5), (h[0] - 4.4, h[1] - 3), 7.2, 5.0, back)
+        for k in range(5):
+            c.limb((s[0] - 9.5, s[1] - 1 + k * 4.6), (s[0] - 16 + k * 1.2, s[1] - 6 + k * 4.8), 1.8, 0.5, Mat("#cfc3a2"))
+        for k in range(4):  # 드러난 갈비뼈
+            c.line((s[0] - 7.5 + k * 0.4, s[1] + 4 + k * 3.2), (s[0] - 1.8 + k * 0.2, s[1] + 5.2 + k * 3.2), "#d8ccae", 1.0)
+        n = 9
+        for k in range(n):  # 갈라진 금을 따라 살이 가운을 물고 있다
+            t = k / (n - 1)
+            x, y = top[0] + (low[0] - top[0]) * t, top[1] + (low[1] - top[1]) * t
+            c.dot(x - 0.5, y, "#4a0c14", 1.5, 2.5)
+            c.line((x, y), (x + 1.6 + (k * 5 % 3) * 0.9, y + 1.2 * (-1) ** k), vein, 0.5)
+        doctor_head(m, False)
         x, y = m.skull
         rx, ry = p["head"]
-        c.limb((x - rx * 0.6, y - ry * 0.9), (x - rx * 0.45, y + ry * 0.7), rx * 0.75, rx * 0.65, meat)
-        c.dot(x - 1, y - 2, "#ff3a30", 3, 2)
-        hand = m.arm(*a, SUIT, GLOVE, None, 1.0)
-        d = a[1]
-        # 마체테
-        n = polar(hand, d + 0.9, 3)
-        e = polar(hand, d + 1.1, 24)
-        c.limb(n, e, 1.6, 2.2, Mat("#a8b0bc", stains(0.3), spread=0.8))
+        c.limb((x - rx * 0.62, y - ry * 0.82), (x - rx * 0.5, y + ry * 0.62), rx * 0.74, rx * 0.66, Mat("#96606a", layers(rotten(0.3), torn(FLESH, 0.16)), seed=183))
+        c.line((x - rx * 1.1, y + ry * 0.1), (x - rx * 0.5, y + ry * 0.3), "#5c2430", 0.6)
+        c.line((x - rx * 0.9, y - ry * 0.5), (x - rx * 0.3, y - ry * 0.42), "#5c2430", 0.6)
+        c.limb((x - rx * 0.5, y - ry * 1.0), (x - rx * 0.95, y - ry * 1.7), 1.5, 0.5, Mat("#cfc3a2"))
+        for k in range(6):
+            c.dot(x + rx * 0.08, y - ry * 1.0 + k * ry * 0.32, "#4a0c14", 1.0, 1.5)
+        c.dot(x - rx * 0.42, y - ry * 0.2, "#ff3a30", 2.5, 2)
+        c.dot(x - rx * 0.36, y - ry * 0.16, "#ffd0a0", 1, 1)
+        for k in range(4):
+            c.dot(x - rx * 0.5 + k * 1.0, y + ry * 0.5 + (k % 2) * 0.5, "#e6dcc4", 0.5, 1.5)
+        hand = m.arm(*a, SUIT, Mat("#b8d0cc"), None, 1.0)
+        bone_saw(c, hand, a[1])
         row.append(c.image())
     sheet([row], "final2.png")
 
 
+def buried_face(c, at, ang, skin, seed, wide=1.0, eyes="#e8e0c8"):
+    """살 속에 파묻힌 희생자의 얼굴. 입을 벌린 채 굳어 있다"""
+    k = wide
+    hold = c.turned
+    c.turned = None
+    raw = Mat("#6a1f2a", layers(folds(1.6, -1.0), stains(0.4)), seed=seed)
+    sk = Mat(skin, rotten(0.2), seed=seed)
+    ux, uy = math.sin(ang), -math.cos(ang)  # 정수리 쪽
+
+    def at_(u, v):
+        return at[0] + (v * -uy + u * ux) * k, at[1] + (v * ux + u * uy) * k
+    c.limb(at_(1.5, -0.4), at_(-1.8, -0.4), 5.4 * k, 4.8 * k, raw)
+    c.limb(at_(1.6, 0.3), at_(-1.9, 0.6), 4.3 * k, 3.2 * k, sk)
+    for v in (-1.1, 1.9):
+        c.limb(at_(1.2, v), at_(0.9, v), 1.15 * k, 1.0 * k, Mat("#1c0c12", spread=0.5), False)
+        c.dot(*at_(1.0, v), eyes, 0.5, 0.5)
+    c.limb(at_(-2.0, 0.5), at_(-3.4, 0.6), 1.5 * k, 1.2 * k, Mat("#1c0308", spread=0.5), False)
+    c.dot(*at_(-1.0, 0.1), "#d8ceb0", 0.5, 0.5)
+    c.dot(*at_(-1.0, 1.0), "#d8ceb0", 0.5, 0.5)
+    for v in (-4.4, -2.0, 3.4, 4.6):  # 얼굴을 덮으며 자라는 힘줄
+        c.line(at_(4.8, v), at_(-3.6 + abs(v) * 0.5, v * 0.7), "#a83a4a", 0.6)
+    c.turned = hold
+
+
 def monster():
-    """30일 3단계: 사람의 흔적이 거의 없는 괴물"""
+    """30일 3단계: 턱이 가슴까지 찢어지고, 삼킨 생존자들이 살 속에 비치는 괴물"""
+    red = Mat("#84303a", layers(folds(1.7, -1.2), stains(0.25)), seed=195)
+    bone = Mat("#d8ccae", stains(0.14))
+
     def more(m, seed):
-        meat = Mat("#7c3c44", rotten(0.45), seed=seed)
-        s = m.shoulder
-        for k in range(5):
-            a = 2.3 + k * 0.42
-            q = polar((s[0] - 6, s[1] + 6), a + math.pi * 0.35, 22 + (k % 2) * 7)
-            m.c.limb((s[0] - 6, s[1] + 6), q, 3.6, 0.7, Mat("#cfc3a2") if k % 2 else meat)
+        c, s, h = m.c, m.shoulder, m.hip
+        for k in range(6):  # 등을 찢고 나온 갈비뼈와 척추
+            a = 3.55 + k * 0.33
+            o = (s[0] - 7 - k * 0.6, s[1] + 1 + k * 5)
+            q = polar(o, a, 15 + (k * 5 % 4) * 4)
+            q2 = polar(q, a - 0.7, 8 + (k % 2) * 5)
+            c.limb(o, q, 2.9, 1.9, bone if k % 2 else red)
+            c.limb(q, q2, 1.8, 0.4, bone)
+        for k, (n, b) in enumerate(((13, -0.95), (11, -1.35))):  # 등에서 뻗어 나온 희생자의 팔
+            o = (s[0] - 14, s[1] + 13 + k * 13)
+            sk = Mat("#9a937e" if k else "#a08c7a", rotten(0.2), seed=seed + k)
+            w = 0.12 * math.sin(m.hip[1] * 3 + k * 2 + m.legs[0][0][0] * 0.4)
+            e = polar(o, b + w, n)
+            f = polar(e, b - 0.7 + w, n * 0.9)
+            c.limb(o, e, 2.8, 2.2, sk)
+            c.limb(e, f, 2.2, 1.7, sk)
+            side_hand(c, f, b - 0.8 + w, 3.0, sk, 0.2, False)
 
     def mouth(m, seed, i):
+        c = m.c
         x, y = m.skull
-        rx, ry = m.p["head"]
-        g = 4 if i in (8, 9) else 1
-        m.c.limb((x + 1, y + 3), (x + 9, y + 4 + g), 4 + g * 0.6, 3 + g * 0.5, Mat("#2a060c"))
-        for k in range(6):
-            m.c.line((x + k * 2, y + 1), (x + k * 2 + 0.4, y + 4), "#e6dcc4")
-            m.c.line((x + k * 2, y + 7 + g), (x + k * 2 + 0.4, y + 5 + g), "#e6dcc4")
-        for ex, ey, w in ((2, -5, 3), (6, -3, 3), (-2, -3, 2), (4, -8, 2)):
-            m.c.dot(x + ex, y + ey, "#ff3428", w, 2)
+        g = 5.0 if i in (8, 9) else 0.0
+        flesh = Mat("#8c4a52", layers(rotten(0.3), torn(FLESH, 0.3)), seed=seed)
+        dark = Mat("#180308", spread=0.6)
+        # 길게 늘어난 머리뼈: 가죽이 벗겨져 뒤통수는 근육, 앞은 뼈
+        c.limb((x - 5, y - 4), (x + 4, y - 1), 8.4, 6.0, red)
+        c.limb((x - 2, y - 7), (x + 6, y - 3.4), 5.2, 4.0, bone)
+        c.line((x - 5, y - 9), (x - 1, y - 3), "#5a4a40", 0.6)
+        c.line((x - 1, y - 3), (x - 4, y + 1), "#5a4a40", 0.6)
+        c.limb((x + 4, y - 2), (x + 12, y + 1), 3.6, 2.3, flesh)  # 벗겨진 콧등과 위턱
+        c.dot(x + 11.5, y - 0.6, "#1c0308", 1.5, 1)
+        # 텅 빈 눈구멍과, 신경에 매달려 튀어나온 눈알
+        c.limb((x + 1.0, y - 4.0), (x + 2.0, y - 3.6), 2.7, 2.4, dark, False)
+        c.line((x + 1.4, y - 1.8), (x + 1.0, y + 4), "#8a1a26", 0.8)
+        ex, ey = x + 6.4, y - 5.0
+        c.limb((ex, ey), (ex + 0.6, ey), 3.1, 3.0, Mat("#1c0308", spread=0.6), False)
+        c.limb((ex + 0.6, ey - 0.4), (ex + 1.2, ey - 0.3), 2.7, 2.6, Mat("#e8dcc0", spread=0.45), False)
+        c.dot(ex + 1.6, ey - 1.0, "#d02818", 1.5, 1.5)
+        c.dot(ex + 2.0, ey - 0.6, "#120408", 0.5, 1)
+        c.line((ex - 1.4, ey - 1.6), (ex + 0.8, ey - 0.6), "#c03038", 0.5)
+        c.line((ex - 1.2, ey + 1.0), (ex + 0.8, ey + 0.4), "#c03038", 0.5)
+        # 가슴까지 찢어져 매달린 아래턱
+        j0, j1 = (x - 2, y + 7), (x + 8 - g * 0.3, y + 21 + g)
+        c.poly([(x - 4, y + 2), (x + 9, y + 2), (j1[0] + 1, j1[1] - 3), (x + 1, y + 20 + g)], dark, 0.5)
+        c.limb((x - 1, y + 9), (x + 4, y + 17 + g * 0.8), 3.2, 1.5, Mat("#a83a48", folds(1.4)))  # 늘어진 혀
+        c.limb((x + 4, y + 17 + g * 0.8), (x + 9, y + 25 + g), 1.6, 0.6, Mat("#a83a48", folds(1.4)))
+        c.limb(j0, (x + 1, y + 18 + g * 0.8), 2.6, 2.4, flesh)
+        c.limb((x + 1, y + 18 + g * 0.8), j1, 2.6, 2.2, bone)
+        for k, (u, n, r) in enumerate(((3.0, 5.2, 0.9), (4.8, 3.0, 0.7), (6.4, 6.0, 1.0), (8.4, 3.6, 0.7), (10.2, 5.0, 0.9), (12.0, 2.6, 0.6))):  # 들쭉날쭉한 윗니
+            c.limb((x + u, y + 1.6), (x + u - 0.6 + (k % 3) * 0.6, y + 1.6 + n), r, 0.3, bone, False)
+        for k, (t, n) in enumerate(((0.1, 3.0), (0.35, 5.0), (0.6, 2.6), (0.82, 4.6), (1.0, 3.4))):  # 아랫니
+            px, py = x + 1 + (j1[0] - x - 1) * t, y + 17 + g * 0.8 + (j1[1] - y - 17 - g * 0.8) * t - 1.4
+            c.limb((px, py), (px + 0.4 - (k % 2) * 1.4, py - n), 0.85, 0.3, bone, False)
+        for k in range(4):  # 찢어진 볼에 남은 살 가닥
+            c.limb((x - 2 + k * 2.6, y + 2), (x + 0 + k * 2.2, y + 11 + g * 0.6 + (k % 2) * 3), 0.75, 0.45, Mat("#b8485a"), False)
+        c.line((x + 7, y + 22 + g), (x + 7.4, y + 27 + g), "#8a1a26", 0.6)
 
-    def flesh(m, seed, i):
-        ribs(m, seed, i, 2.1)
+    def flesh_(m, seed, i):
+        c = m.c
         s, h = m.shoulder, m.hip
-        m.c.limb((s[0] - 10, s[1] + 14), (h[0] - 8, h[1] - 10), 5, 4, Mat("#a35227", torn(FLESH, 0.4), seed=seed))
-        m.c.dot(s[0] + 3, s[1] + 3, "#ff5a40", 4, 4)
-        m.c.dot(h[0] + 6, h[1] - 12, "#ff5a40", 3, 3)
-    zombie_rows([dict(seed=191, skin="#84585c", shirt="#7c4a50", pants="#5c3a40", boot="#5c3a40", hair=None)], "final3.png",
-                plan=dict(thigh=23, shin=22, torso=44, uarm=30, farm=33, neck=3, head=(9, 9.5), rthigh=(10, 7.5), rshin=(7, 5), chest=19, waist=12,
-                          rarm=(8.5, 7), rfarm=(7.5, 8.5), foot=13, hand=7.5),
-                size=(230, 190), origin=(115, 186), bare_arm=True, lean=0.34, stride=0.5, lift=0.7, knee=0.35, head_lean=0.3, before_body=more, on_body=flesh, on_head=mouth, face=False,
-                arm=0.6, fore=0.7, arm2=0.2, fore2=0.4, rot=0.42)
+        x, y = (s[0] + h[0]) / 2, (s[1] + h[1]) / 2
+        beat = 0.35 * math.sin(i / WALK * math.tau * 2)
+        c.limb((s[0] - 3, s[1] + 2), (x - 5, y + 4), 12.0, 9.5, red)  # 벗겨진 등과 옆구리
+        rag = Mat("#b8bab2", layers(folds(3), stains(0.5), torn(FLESH, 0.3)), spread=0.6, seed=seed)  # 찢어진 가운 조각
+        c.poly([(s[0] - 15, s[1] - 1), (s[0] - 7, s[1] - 6), (s[0] - 7, s[1] + 5), (s[0] - 11, s[1] + 13), (s[0] - 15, s[1] + 9)], rag, 0.5)
+        c.poly([(h[0] - 13, h[1] - 6), (h[0] - 4, h[1] - 5), (h[0] - 7, h[1] + 12), (h[0] - 10, h[1] + 6), (h[0] - 14, h[1] + 15)], rag, 0.45)
+        c.limb((x + 5, y - 5), (x + 5, y + 6), 7.4, 6.6, Mat("#240610", spread=0.8))  # 벌어진 가슴 속
+        c.limb((x + 4, y - 2), (x + 6, y + 1), 3.6 + beat, 2.8 + beat, Mat("#c8382e", stains(0.3), spread=0.7))
+        for k in range(5):  # 바깥으로 꺾여 벌어진 갈비
+            yy = y - 10 + k * 4.6
+            c.limb((x - 1.5, yy + 1), (x + 6 + (k % 2) * 2, yy - 2.4), 1.5, 1.2, bone)
+            c.limb((x + 6 + (k % 2) * 2, yy - 2.4), (x + 12.5 - k * 0.5, yy + 2.2), 1.2, 0.4, bone)
+        buried_face(c, (x - 7, y - 6), -0.5 + beat * 0.2, "#a8987e", seed + 5, 1.05)
+        buried_face(c, (h[0] - 2, h[1] - 9), 0.7 - beat * 0.2, "#9c8a78", seed + 6, 0.95)
+        for k in range(6):  # 배에서 늘어진 창자와 핏줄
+            t = k / 5
+            q = (h[0] - 1 + k * 2.6, h[1] - 4 + (k * 3 % 4))
+            sw = math.sin(i / WALK * math.tau * 2 + k * 1.3) * (1.6 + t)
+            e = (q[0] + 1.6 + sw * 0.6, q[1] + 8 + (k * 5 % 3) * 2)
+            f = (e[0] + sw, e[1] + 6 + (k * 7 % 4) * 2.4)
+            thick = 1.9 if k % 2 == 0 else 0.9
+            mt = Mat("#b05a66" if k % 2 == 0 else "#7c1c2a", folds(1.5, -0.9))
+            c.limb(q, e, thick, thick * 0.9, mt)
+            c.limb(e, f, thick * 0.9, 0.5, mt)
+    zombie_rows([dict(seed=191, skin="#8a5054", shirt="#7c4a50", pants="#74424a", boot="#8a5a58", hair=None)], "final3.png",
+                plan=dict(thigh=24, shin=23, torso=44, uarm=30, farm=33, neck=5, head=(8, 9), rthigh=(9.6, 6.0), rshin=(6.4, 3.6), chest=17, waist=10,
+                          rarm=(8.5, 5.4), rfarm=(7.2, 4.4), foot=14, hand=7.6, beef=True),
+                size=(240, 200), origin=(115, 196), bare_arm=True, lean=0.42, stride=0.5, lift=0.7, knee=0.4, head_lean=0.12, before_body=more, on_body=flesh_, on_head=mouth, face=False,
+                arm=0.6, fore=0.8, arm2=0.2, fore2=0.5, rot=0.42)
 
 
 # --- 총을 든 팔 ---------------------------------------------------------
@@ -1965,7 +2502,7 @@ def write_hits():
             "## 동작마다 몇 번째 칸부터인지. cycles: 걸음새 한 바퀴에 나아가는 거리(px)", "const SETS := {"]
     out += ['\t"%s": {%s},' % (name, ", ".join('"%s": %s' % (k, v) for k, v in s.items())) for name, s in SETS.items()]
     out += ["}", "## 좀비가 무기를 쥔 손: 줄마다, 칸마다 (x, y, 각도)", "const HANDS := {"]
-    for name, rows in ((n, HANDS[n]) for n in ("walker", "walker_g2", "armor")):
+    for name, rows in ((n, HANDS[n]) for n in ("walker", "walker_g2", "armor", "fused")):
         out.append('\t"%s": [' % name)
         for frames in rows:
             out.append("\t\t[%s]," % ", ".join("Vector3(%s, %s, %s)" % f for f in frames))
@@ -1988,6 +2525,8 @@ if __name__ == "__main__":
     dog()
     bird()
     giant()
+    brutes()
+    fused()
     shade()
     rescuer()
     half()

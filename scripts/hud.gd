@@ -14,6 +14,8 @@ var wave_note := ["", ""]
 var wave_t := 0.0
 var chapter_note := ["", ""]
 var chapter_t := 0.0
+var radio_all := RADIO_TIME
+var lamp_t := 0.0  ## 수술등이 막 켜져 화면이 번쩍이는 동안
 var radio_text := ""
 var radio_t := 0.0
 var radio_next: Array[String] = []
@@ -79,13 +81,24 @@ func wave_banner(title: String, sub: String) -> void:
 
 
 ## 앞의 무전이 아직 떠 있으면 끝난 뒤에 이어서 나온다
-func radio(text: String) -> void:
+func radio(text: String, time := RADIO_TIME) -> void:
 	if radio_t > 0.0:
 		radio_next.append(text)
 		return
 	radio_text = text
-	radio_t = RADIO_TIME
+	radio_t = time
+	radio_all = time
 	Sfx.play("radio", 1.0, 0.0)
+
+
+## 떠 있는 알림을 모두 지운다
+func quiet() -> void:
+	radio_t = 0.0
+	radio_text = ""
+	radio_next.clear()
+	ban_t = 0.0
+	wave_t = 0.0
+	toast_t = 0.0
 
 
 ## 내 공격이 맞았다. 조준경에 X가 잠깐 뜬다
@@ -104,6 +117,7 @@ func toast(text: String) -> void:
 
 func _process(dt: float) -> void:
 	hurt = maxf(0.0, hurt - dt * 2.0)
+	lamp_t = maxf(0.0, lamp_t - dt)
 	if chapter_t > 0.0:
 		chapter_t = maxf(0.0, chapter_t - dt)
 		view.queue_redraw()
@@ -123,7 +137,7 @@ func _process(dt: float) -> void:
 	toast_t = maxf(0.0, toast_t - dt)
 	hp_lag = move_toward(hp_lag, g.player.hp / g.max_hp(), dt * 0.5)
 	visible = g.phase != "shop"
-	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if g.phase in ["fight", "clear", "dying"] and not get_tree().paused else Input.MOUSE_MODE_VISIBLE
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if g.phase in ["fight", "clear", "dying", "final"] and not get_tree().paused else Input.MOUSE_MODE_VISIBLE
 	_update_sight()
 	view.queue_redraw()
 
@@ -140,6 +154,9 @@ func _text(at: Vector2, s: String, col := Ui.TEXT, font: Font = Ui.FONT, size :=
 
 
 func _paint() -> void:
+	if g.phase == "final":
+		_final()
+		return
 	view.draw_texture_rect(vignette, Rect2(-110, -70, 860, 500), false)
 	if g.boss and (g.dark_t > 0.0):
 		_eyes()
@@ -168,6 +185,7 @@ func _paint() -> void:
 		_text(Vector2(630, 38), "%d / %d 웨이브" % [g.wave, g.wave_n], Ui.TEXT, Ui.FONT, 12, true)
 		_text(Vector2(630, 54), "남은 좀비 %d" % (g.to_spawn + g.zombies.size()), Ui.DIM, Ui.FONT, 12, true)
 	if g.resting():
+		_key_hint("Tab", "바로 시작 (%d)" % ceili(g.rest_t))
 		Ui.outlined(view, Vector2(320, 48), "다음 웨이브까지 %d" % ceili(g.rest_t) if g.wave > 0 else "첫 웨이브까지 %d" % ceili(g.rest_t), Ui.TEXT, Ui.BOLD, 12)
 	if g.boss:
 		view.draw_rect(Rect2(200, 28, 240, 8), Color("0d0c16"))
@@ -238,7 +256,7 @@ func _paint() -> void:
 		var a := clampf(ban_t * 2.0, 0.0, 1.0)
 		view.draw_rect(Rect2(-120, 92, 880, 56 if ban_cash == "" else 76), Color(0.03, 0.02, 0.06, 0.6 * a))
 		Ui.outlined(view, Vector2(320, 122), ban_title, Color(Ui.TEXT, a), Ui.BIG, 24)
-		Ui.outlined(view, Vector2(320, 140), ban_sub, Color(Ui.GOLD, a), Ui.FONT, 12)
+		Ui.outlined(view, Vector2(320, 140), ban_sub, Color(_dday_color(ban_sub), a), Ui.BOLD if ban_sub.begins_with("D-") else Ui.FONT, 12)
 		if ban_cash != "":
 			Ui.outlined(view, Vector2(320, 160), ban_cash, Color(Ui.CASH, a), Ui.BOLD, 12)
 	elif wave_t > 0.0:
@@ -253,14 +271,45 @@ func _paint() -> void:
 		var t := clampf((2.6 - g.phase_t - 0.4) / 0.8, 0.0, 1.0)
 		view.draw_rect(Ui.FULL, Color(0.02, 0.0, 0.01, 0.75 * t))
 		Ui.outlined(view, Vector2(320, 192), "YOU DIED", Color(0.72, 0.1, 0.12, t), Ui.BIG, 48)
+	if lamp_t > 0.0:  # 탁 켜졌다가 한 번 깜빡인다
+		var on := lamp_t > 0.4 or lamp_t < 0.3
+		view.draw_rect(Ui.FULL, Color(0.9, 1.0, 0.98, 0.5 * lamp_t) if on else Color(0, 0, 0.01, 0.6))
 	if chapter_t > 0.0:
 		var a := clampf(chapter_t / 0.9, 0.0, 1.0)
 		var in_ := clampf((CHAPTER_TIME - chapter_t - 0.25) * 2.2, 0.0, 1.0)
 		view.draw_rect(Ui.FULL, Color(0.01, 0.01, 0.02, a))
 		Ui.outlined(view, Vector2(320, 172), chapter_note[0], Color(Ui.TEXT, minf(a, in_)), Ui.BIG, 36)
 		Ui.outlined(view, Vector2(320, 200), chapter_note[1], Color(Color("c8404a"), minf(a, clampf(in_ * 2.0 - 1.0, 0.0, 1.0))), Ui.BOLD, 12)
+		_key_hint("Tab", "건너뛰기", a)
 		return
 	_crosshair(p)
+
+
+## 오른쪽 아래의 작은 키 그림과 하는 일
+func _key_hint(key: String, text: String, a := 1.0) -> void:
+	var w := Ui.SMALL.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+	var k := Ui.SMALL.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 8.0
+	var x := 628.0 - w
+	view.draw_rect(Rect2(x - k - 6, 300, k, 15), Color(0.08, 0.075, 0.12, 0.85 * a))
+	view.draw_rect(Rect2(x - k - 5.5, 300.5, k - 1, 13), Color(0.72, 0.7, 0.82, a), false, 1.0)
+	view.draw_rect(Rect2(x - k - 5, 313, k - 2, 1.5), Color(0.45, 0.43, 0.55, a))
+	view.draw_string(Ui.SMALL, Vector2(x - k - 2, 310.5), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(Ui.TEXT, a))
+	_text(Vector2(628, 311), text, Color(Ui.TEXT, a), Ui.SMALL, 10, true)
+
+
+## 마지막 밤: 암전에서 밝아지며 제목이 뜨고, 어둑한 실험실에 무전이 흐른다
+func _final() -> void:
+	var t := g.final_t
+	var dark := 1.0 if t < Data.FINAL_DARK else lerpf(1.0, 0.62, smoothstep(Data.FINAL_DARK, Data.FINAL_DARK + 1.8, t))
+	view.draw_rect(Ui.FULL, Color(0.0, 0.0, 0.01, dark))
+	var a := smoothstep(Data.FINAL_DARK + 0.5, Data.FINAL_DARK + 1.2, t) * (1.0 - smoothstep(Data.FINAL_TITLE - 0.6, Data.FINAL_TITLE, t))
+	if a > 0.0:
+		Ui.outlined(view, Vector2(320, 170), "%dday" % g.night, Color(Ui.TEXT, a), Ui.BIG, 48)
+		Ui.outlined(view, Vector2(320, 194), "D-DAY", Color(Color("d01828"), a), Ui.BOLD, 12)
+	if radio_t > 0.0:
+		_radio()
+	if Save.seen_final:
+		_key_hint("Tab", "건너뛰기")
 
 
 ## 정전(보스 기술, 특수한 밤)과 안개
@@ -282,8 +331,16 @@ func _update_sight() -> void:
 
 
 ## 무전 글자. 날이 갈수록 붉어지고, 25일부터는 가장자리가 번지고, 30일에는 피가 흘러 떨어진다
+## 남은 날은 열흘 전부터 조금씩 붉어지고 마지막 날은 핏빛이다
+func _dday_color(text: String) -> Color:
+	if not text.begins_with("D-"):
+		return Ui.GOLD
+	var left := 0 if text == "D-DAY" else int(text.trim_prefix("D-"))
+	return Ui.TEXT.lerp(Color("d01828"), clampf((11.0 - left) / 11.0, 0.0, 1.0))
+
+
 func _radio() -> void:
-	var shown := radio_text.left(int((RADIO_TIME - radio_t) * 18.0))
+	var shown := radio_text.left(int((radio_all - radio_t) * 18.0))
 	var a := minf(1.0, radio_t)
 	var turn := clampf((g.night - 6) / 19.0, 0.0, 1.0)
 	var col := Color("dcdce4").lerp(Color("ff8a80"), minf(1.0, turn * 2.0)).lerp(Color("e83438"), maxf(0.0, turn * 2.0 - 1.0))
@@ -300,7 +357,7 @@ func _radio() -> void:
 		return
 	# 글자마다 피가 맺혀 길게 흐르다가 방울져 떨어진다
 	var more: int = g.boss.stage if g.boss != null else 1
-	var gone := RADIO_TIME - radio_t
+	var gone := radio_all - radio_t
 	var step := 11.0 - more * 2.5
 	for i in int(wide / step):
 		var seed_x := fposmod(sin(i * 91.7) * 437.5, 1.0)
