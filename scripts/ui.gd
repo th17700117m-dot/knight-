@@ -5,6 +5,7 @@ extends RefCounted
 ## 한 글자를 15칸으로 그린 도트 글꼴. 획이 많은 글자도 안 뭉친다
 const FONT := preload("res://fonts/Galmuri14.ttf")
 const SMALL := FONT
+const TINY := preload("res://fonts/Galmuri7.ttf")  ## 단축키처럼 작게 덧붙이는 글자. 8로 쓴다
 const BIG := preload("res://fonts/Galmuri11-Bold.ttf")  ## 24보다 큰 제목
 static var BOLD := _bold()
 const TEXT := Color("e8e4f0")

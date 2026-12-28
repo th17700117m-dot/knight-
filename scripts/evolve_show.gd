@@ -13,22 +13,23 @@ var title := ""
 var t := 0.0
 var sparks: Array[Dictionary] = []
 var popped := false
-var icons := preload("res://art/icons.png")
 var mask := {}  ## 그림 번호 -> 그 그림에서 칠해진 점들
 
 
 func _ready() -> void:
 	size = Vector2(640, 360)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	var im := icons.get_image()
+	Art.sharpen(self)
+	var sheet := Art.info("icons")
+	var im: Image = sheet.tex.get_image()
 	im.convert(Image.FORMAT_RGBA8)
 	for id in [from, to]:
 		var pts := PackedVector2Array()
-		for y in 56:
-			for x in 64:
-				if im.get_pixel(id * 64 + x, y).a > 0.5:
-					pts.append(Vector2(x - 32, y - 28))
+		var q: PackedInt32Array = sheet.cells.slice(id * 6, id * 6 + 6)
+		for y in range(0, q[3], Cells.K):
+			for x in range(0, q[2], Cells.K):
+				if im.get_pixel(q[0] + x, q[1] + y).a > 0.5:
+					pts.append(Vector2(q[4] + x, q[5] + y) / Cells.K - Art.ICON / 2.0)
 		mask[id] = pts
 	Sfx.play("evolve", 1.0, 0.0)
 
@@ -108,7 +109,9 @@ func _draw() -> void:
 
 
 func _icon(i: int, at: Vector2, zoom: float, col: Color) -> void:
-	draw_texture_rect_region(icons, Rect2(at - Vector2(32, 28) * zoom, Vector2(64, 56) * zoom), Rect2(i * 64, 0, 64, 56), col)
+	draw_set_transform(at - Art.ICON / 2.0 * zoom, 0.0, Vector2(zoom, zoom))
+	Art.stamp(self, "icons", 0, i, col)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _shape(pts: PackedVector2Array, at: Vector2, zoom: float, col: Color) -> void:

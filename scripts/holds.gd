@@ -6,16 +6,7 @@ extends RefCounted
 const BONE := 9.5  ## 위팔과 아래팔의 길이
 const POUCH := Vector2(-3, 21)  ## 허리의 탄띠
 const RACK := 0.32  ## 샷건 펌프를 당기는 시간
-const RECOVER := 0.16  ## 휘두른 뒤 자세로 돌아오는 시간
 
-## 휘두르는 무기의 자세. rest: 겨눈 쪽에서 무기가 벌어진 각도, at: 아랫손 자리, from/to: 휘두르는 각도, out: 휘두를 때 손을 뻗는 거리
-const SWINGS := {
-	"bat": {"rest": -1.25, "at": Vector2(7, 6), "from": -2.3, "to": 1.0, "out": 11.0},
-	"axe": {"rest": -0.95, "at": Vector2(2, 11), "from": -2.2, "to": 0.95, "out": 6.5},
-	"hammer": {"rest": -1.15, "at": Vector2(2, 11), "from": -2.35, "to": 0.85, "out": 7.0},
-	"halberd": {"rest": -0.4, "at": Vector2(9, 9), "from": -2.0, "to": 1.0, "out": 8.0},
-	"katana": {"rest": -0.6, "at": Vector2(8, 7), "from": -2.0, "to": 1.1, "out": 11.0},
-}
 ## 잔상: c 안쪽과 바깥 색, w 두께(무기 길이의 몫), a 진하기, line 가장자리의 가는 선
 const TRAILS := {
 	"knife": {"c": [Color("ffffff"), Color("e8ecf4")], "w": 0.1, "a": 0.4},
@@ -47,97 +38,94 @@ static func local(angle: float, face: int) -> float:
 	return angle if face > 0 else wrapf(PI - angle, -PI, PI)
 
 
-## 근접 무기의 자세. a: 겨누는 각도, t: 휘두르기 시작한 뒤 지난 시간, charge: 힘을 모은 정도
-## [무기의 원점, 무기의 각도, 뒤쪽 손, 앞쪽 손]
-static func melee_pose(id: String, a: float, t: float, charge := 0.0, sweep := false) -> Array:
-	var kind := "halberd" if sweep and t < Data.SWING + RECOVER else id.trim_suffix("2")
-	var g: Array = Hitbox.GRIPS[id]
-	var g0: Vector2 = g[0]
-	var g1: Vector2 = g[1]
-	var k := clampf(t / Data.SWING, 0.0, 1.0)
-	var back := clampf((t - Data.SWING) / RECOVER, 0.0, 1.0)
-	back = back * back * (3.0 - 2.0 * back)
-	if SWINGS.has(kind):
-		var s: Dictionary = SWINGS[kind]
-		var rest: float = a + s.rest
-		var hold: Vector2 = s.at.rotated(a * 0.55)
-		if charge > 0.0:
-			var pull := ease_out(charge)
-			rest = lerpf(rest, a + s.from - 0.25, pull)
-			hold = hold.lerp(Vector2(-3, 1).rotated(a * 0.5), pull)
-		var w := rest
-		if t < Data.SWING + RECOVER:
-			var turn := lerpf(s.from, s.to, ease_out(clampf((k - 0.08) / 0.62, 0.0, 1.0)))
-			w = a + turn
-			var out := Vector2.from_angle(a + clampf(turn, -1.5, 0.9) * 0.62) * float(s.out)
-			if k < 0.08:
-				w = a + lerpf(s.rest, s.from, k / 0.08)
-			w = lerpf(w, rest, back)
-			hold = out.lerp(hold, back)
-		var low: float = g1.x
-		var from := hold - Vector2.from_angle(w) * low
-		return [from, w, from + Vector2.from_angle(w) * g0.x, hold]
-	var dir := Vector2.from_angle(a)
-	var jab := sin(minf(1.0, k * 1.35) * PI) if t < Data.SWING else 0.0
-	match kind:
-		"spear":
-			var from: Vector2 = Data.GRIP + dir * jab * 16.0
-			return [from, a, Data.GRIP + dir * 9.0, Data.GRIP + dir * (-9.0 + jab * 14.0)]
-		"knife":
-			var w := a - 0.2 + 0.2 * jab
-			var hold := (dir * 9.0 + Vector2(0, 5)).lerp(dir * 17.5, jab)
-			if id == "knife2":  # 낫처럼 긁어 내린다
-				w = a + (lerpf(-1.5, 1.0, ease_out(k)) if t < Data.SWING else lerpf(1.0, -0.35, back))
-				hold = (dir * 10.0 + Vector2(0, 4)).lerp(Vector2.from_angle(a + (w - a) * 0.5) * 16.0, jab)
-			if charge > 0.0:
-				hold = hold.lerp(Vector2(-4, 8), charge)
-				w = lerpf(w, a + 0.5, charge)
-			var from := hold - Vector2.from_angle(w) * g1.x
-			return [from, w, dir.rotated(0.55) * 12.0 + Vector2(0, 3), hold]
-		"shield":
-			var push := lerpf(-6.0, 1.5, maxf(jab, charge))
-			var w := a * 0.75
-			var from := Vector2.from_angle(w) * push
-			return [from, w, from + g0.rotated(w), from + g1.rotated(w)]
-	# 전기톱
-	var at := Vector2(-1, 5) + (Vector2(randf_range(-1, 1), randf_range(-1, 1)) + dir * 2.0 if t < 0.15 else Vector2.ZERO)
-	return [at, a + 0.08, at + g0.rotated(a + 0.08), at + g1.rotated(a + 0.08)]
+## 노리쇠, 그리고 탄창을 꽂은 뒤 당기는 장전 손잡이의 자리
+const BOLTS := {"sniper": Vector2(13, -3), "breaker": Vector2(13, -3.5)}
+const SLIDES := {"pistol": Vector2(17, -3.5), "smg": Vector2(17, -3.5), "rifle": Vector2(16, -3), "sniper": Vector2(13, -3), "breaker": Vector2(13, -3.5), "lmg": Vector2(16, -5), "tesla": Vector2(16, -4)}
+const HIP := {"lmg2": Vector2(-5, 13)}  ## 어깨에 대지 않고 허리춤에 드는 총
 
 
-## 무기 끝. 잔상이 지나는 자리다
-static func tip(pose: Array, reach: float) -> Vector2:
-	var p: Vector2 = pose[0] + Vector2.from_angle(pose[1]) * 40.0
-	return p.normalized() * reach
+## 총을 겨눈 각도가 a일 때 총구의 한가운데 (어깨에서 잰 자리). 그림에서 뽑은 자리라 총과 늘 붙어 있다
+static func muzzle(id: String, a: float, which := 0) -> Vector2:
+	var spots: Array = Hitbox.MUZZLES[id]
+	return (HIP.get(id, Vector2.ZERO) as Vector2) + (spots[which % spots.size()] as Vector2).rotated(a)
+
+
+## 총구에서 곧게 나간 줄이 to(어깨에서 잰 자리)를 지나도록 하는 각도
+static func aim(id: String, to: Vector2) -> float:
+	var far := maxf(46.0, to.length())
+	var a := to.angle()
+	var spots: Array = Hitbox.MUZZLES[id]
+	for i in 4:
+		var side := Vector2.from_angle(a).orthogonal()
+		var off := 0.0
+		for k in spots.size():
+			off += muzzle(id, a, k).dot(side) / spots.size()
+		a = to.angle() - asin(clampf(off / far, -0.6, 0.6))
+	return a
 
 
 ## 총을 쥔 자세. tilt: 장전하려고 총을 세운 정도, q: 장전이 진행된 정도(0~1), rack: 펌프를 당긴 뒤 남은 몫(1~0)
 ## first, last: 한 발씩 넣는 총의 첫 발과 마지막 발. 그 사이에는 손이 탄띠와 총을 바로 오간다
+## kick: 반동으로 밀린 거리. 총과 손만 밀리고 어깨는 그대로라 팔이 굽는다
 ## [무기의 원점, 각도, 뒤쪽 손, 앞쪽 손, 뒤쪽 손에 든 것]
-static func gun_pose(id: String, a: float, tilt := 0.0, q := 0.0, rack := 0.0, first := true, last := true) -> Array:
-	var kind := id.trim_suffix("_empty").trim_suffix("2")
+static func gun_pose(id: String, a: float, tilt := 0.0, q := 0.0, rack := 0.0, first := true, last := true, kick := 0.0) -> Array:
+	var kind := base(id)
 	var g: Array = Hitbox.GRIPS[id]
-	var up := {"shotgun": -0.62, "bow": 0.25, "rpg": -0.3, "pistol": -0.5}.get(kind, -0.42) as float
+	var up := {"shotgun": -0.62, "bow": 0.25, "rpg": -0.3, "pistol": -0.5, "lmg": 0.18}.get(kind, -0.42) as float
 	var w := a + (clampf(up, -PI / 2.0 - a, PI / 2.0 - a)) * tilt
-	var from := Vector2(-1.5, 3.0) * tilt
+	var from := Vector2(-1.5, 3.0) * tilt + HIP.get(id, Vector2.ZERO) - Vector2.from_angle(a) * kick
 	var rear: Vector2 = g[0]
-	var port: Vector2 = PORTS.get(kind, Vector2(15, 7))
+	var near: Vector2 = g[1]
 	var item := ""
-	if rack > 0.0:  # 펌프를 당겼다 민다
-		rear.x -= 5.5 * sin(clampf(rack, 0.0, 1.0) * PI)
+	var bolt: Vector2 = BOLTS.get(kind, Vector2.ZERO)
+	if rack > 0.0:
+		var pull := sin(clampf(rack, 0.0, 1.0) * PI)
+		if bolt != Vector2.ZERO:  # 노리쇠를 잡아 뒤로 당겼다 민다
+			near = near.lerp(bolt - Vector2(4.0 * smoothstep(0.35, 0.65, 1.0 - rack) * (1.0 - smoothstep(0.65, 0.85, 1.0 - rack)), 0), clampf(pull * 2.2, 0.0, 1.0))
+			w -= 0.05 * pull
+		else:  # 펌프를 당겼다 민다
+			rear.x -= 5.5 * pull
+	if tilt > 0.05 and q > 0.0 and last and bolt == Vector2.ZERO:
+		w -= 0.07 * _bump(q, 0.06, 0.2)  # 탄창이 빠질 때 총이 들리고, 꽂을 때 눌린다
+	if tilt > 0.05 and q > 0.0:
+		w += 0.06 * _bump(q, 0.6, 0.78)
 	var hand := from + rear.rotated(w)
 	if tilt > 0.05 and q > 0.0:
-		var load_at := from + port.rotated(w)
-		if q < 0.34:  # 허리로 손을 내린다
-			hand = hand.lerp(POUCH, smoothstep(0.0, 0.3, q)) if first else POUCH
-		elif q < 0.68:
-			hand = POUCH.lerp(load_at, smoothstep(0.36, 0.66, q))
+		var load_at := from + port(id).rotated(w)
+		var rest := hand
+		var slide: Vector2 = SLIDES.get(kind, Vector2.ZERO)
+		if q < 0.12 and first:  # 빈 탄창을 잡아 뺀다
+			hand = hand.lerp(load_at, smoothstep(0.0, 0.1, q))
+		elif q < 0.34:  # 허리로 손을 내린다
+			hand = load_at.lerp(POUCH, smoothstep(0.12, 0.32, q)) if first else POUCH
+		elif q < 0.62:
+			hand = POUCH.lerp(load_at + Vector2.from_angle(w).orthogonal() * 3.0, smoothstep(0.36, 0.6, q))
 			item = kind
+		elif q < 0.76:
+			var push := smoothstep(0.62, 0.7, q)
+			hand = load_at + Vector2.from_angle(w).orthogonal() * 3.0 * (1.0 - push) + Vector2.from_angle(w) * (3.0 * push if kind == "shotgun" else 0.0)
+			item = kind if q < 0.72 else ""
+			from += Vector2(0, -1.8 * sin(clampf((q - 0.68) / 0.08, 0.0, 1.0) * PI))  # 넣는 순간 들썩인다
+		elif not last:
+			hand = load_at.lerp(POUCH, smoothstep(0.76, 1.0, q))
+		elif slide != Vector2.ZERO:  # 장전 손잡이나 덮개를 당겼다 놓는다
+			var grab := from + (slide - Vector2(4.5 * smoothstep(0.84, 0.9, q) * (1.0 - smoothstep(0.91, 0.94, q)), 0)).rotated(w)
+			hand = load_at.lerp(grab, smoothstep(0.76, 0.83, q)) if q < 0.94 else grab.lerp(rest, smoothstep(0.94, 1.0, q))
 		else:
-			var push := smoothstep(0.68, 0.8, q)
-			hand = (load_at + Vector2.from_angle(w) * 3.5 * push * (1.0 if kind != "bow" else 0.0)).lerp(hand if last else POUCH, smoothstep(0.82, 1.0, q))
-			item = kind if q < 0.76 else ""
-			from += Vector2(0, -1.8 * sin(clampf((q - 0.68) / 0.16, 0.0, 1.0) * PI))  # 넣는 순간 들썩인다
-	return [from, w, hand, from + (g[1] as Vector2).rotated(w), item]
+			hand = load_at.lerp(rest, smoothstep(0.78, 1.0, q))
+	return [from, w, hand, from + near.rotated(w), item]
+
+
+static func base(id: String) -> String:
+	return id.trim_suffix("_empty").trim_suffix("2")
+
+
+static func port(id: String) -> Vector2:
+	return PORTS.get(base(id), Vector2(15, 7))
+
+
+static func _bump(q: float, a: float, b: float) -> float:
+	return sin(clampf((q - a) / (b - a), 0.0, 1.0) * PI)
 
 
 ## 자세대로 그린다. at: 어깨의 화면 자리
@@ -147,7 +135,7 @@ static func draw(c: CanvasItem, id: String, pose: Array, at: Vector2, face: int,
 		_held(c, pose[4], pose[2], at, face)
 	var mid := Vector2(20.5 if id.begins_with("spear") else 27.0, 0.0).rotated(pose[1])
 	if not empty:
-		Art.draw(c, "items", Hitbox.ITEMS.find(id), _step(pose[1]), at + _flip(pose[0] + mid, face), face, 0.0, Color.WHITE, white)
+		Art.draw(c, "items", 0, Hitbox.ITEMS.find(id), at + _flip(pose[0] + mid, face), face, pose[1] * face, Color.WHITE, white)
 	_arm(c, Vector2(-0.5, 0), pose[3], at, face, white, who)
 
 
@@ -169,7 +157,9 @@ static func _arm(c: CanvasItem, from: Vector2, to: Vector2, at: Vector2, face: i
 	var fore := (to - elbow).angle()
 	for pass_ in 2:
 		for part in [[0, upper, from], [1, fore, elbow]]:
-			Art.draw(c, "limbs", who * 4 + pass_ * 2 + part[0], _step(part[1]), at + _flip(part[2], face), face, 0.0, Color.WHITE, white)
+			var turn := _step(part[1])
+			# 5도마다 그려 둔 팔을 남은 각도만큼 더 돌려 끊김 없이 움직인다
+			Art.draw(c, "limbs", who * 4 + pass_ * 2 + part[0], turn, at + _flip(part[2], face), face, wrapf(part[1] - deg_to_rad(turn * 5.0), -PI, PI) * face, Color.WHITE, white)
 
 
 ## 플라즈마 방패의 막. 육각 무늬가 비치고, 막은 순간(hit) 물결이 퍼진다
@@ -197,7 +187,7 @@ static func plasma(c: CanvasItem, pose: Array, at: Vector2, face: int, hit: floa
 
 ## 장전하는 손에 든 것
 static func _held(c: CanvasItem, kind: String, hand: Vector2, at: Vector2, face: int) -> void:
-	c.draw_set_transform((at + _flip(hand, face)).round(), 0.0, Vector2(face, 1))
+	c.draw_set_transform(at + _flip(hand, face), 0.0, Vector2(face, 1))
 	match kind:
 		"shotgun":
 			c.draw_rect(Rect2(0, -3, 7, 4), Color("14101c"))
@@ -219,43 +209,15 @@ static func _held(c: CanvasItem, kind: String, hand: Vector2, at: Vector2, face:
 	c.draw_set_transform(Vector2.ZERO)
 
 
-## 휘두른 자리에 짧게 남는 잔상. 무기마다 색과 모양이 다르다
-static func trail(c: CanvasItem, id: String, a: float, t: float, at: Vector2, face: int, reach: float, sweep := false) -> void:
+## 찌르거나 미는 무기의 잔상. 휘두르는 무기의 것은 fight.gd 에 있다
+static func trail(c: CanvasItem, id: String, a: float, t: float, at: Vector2, face: int, reach: float) -> void:
 	var look: Dictionary = TRAILS[id]
-	var kind := "halberd" if sweep else id.trim_suffix("2")
+	var kind := id.trim_suffix("2")
 	if t > Data.SWING + 0.06:
 		return
 	var fade := 1.0 - clampf((t - 0.12) / 0.14, 0.0, 1.0)
-	c.draw_set_transform(at.round(), 0.0, Vector2(face, 1))
-	if SWINGS.has(kind) or id == "knife2":
-		for copy in 2 if look.has("twice") else 1:
-			var outer := PackedVector2Array()
-			var inner := PackedVector2Array()
-			var cols := PackedColorArray()
-			var back := PackedColorArray()
-			var far := reach - copy * 7.0
-			for i in 25:
-				var q := i / 24.0
-				var old := maxf(0.008, t - (1.0 - q) * 0.13)
-				var p := melee_pose(id, a, old, 0.0, sweep)
-				var dir: Vector2 = (p[0] + Vector2.from_angle(p[1]) * 40.0).normalized()
-				outer.append(dir * far)
-				inner.append(dir * far * (1.0 - float(look.w) * (0.15 + 0.85 * q)))
-				cols.append(Color(look.c[1], look.a * fade * q))
-				back.append(Color(look.c[0], look.a * fade * q * 0.6))
-			for i in 24:
-				if outer[i].distance_squared_to(outer[i + 1]) > 0.4:
-					c.draw_primitive(PackedVector2Array([outer[i], outer[i + 1], inner[i + 1], inner[i]]), PackedColorArray([cols[i], cols[i + 1], back[i + 1], back[i]]), PackedVector2Array())
-			if look.has("line"):
-				for i in 24:
-					c.draw_line(outer[i], outer[i + 1], Color(look.line, 0.85 * fade * i / 24.0), 1.0, true)
-			if look.has("scratch"):
-				for j in 3:
-					for i in range(8, 24):
-						var r := 0.72 + j * 0.09
-						if (i + j * 2) % 6 > 1:
-							c.draw_line(outer[i] * r, outer[i + 1] * r, Color(look.line, 0.5 * fade * i / 24.0), 1.0)
-	elif kind == "saw":
+	c.draw_set_transform(at, 0.0, Vector2(face, 1))
+	if kind == "saw":
 		var dir := Vector2.from_angle(a + 0.08)
 		for side in [-1.0, 1.0]:  # 톱날 위아래로 번지는 핏빛
 			var smear := PackedVector2Array()

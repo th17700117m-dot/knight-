@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b2cte202k1lh"
-path="res://.godot/imported/walker_g2.png-1e93c4512ee644e4112b0cd0ca31cbaf.ctex"
+uid="uid://t7vh1v4xm1f7"
+path="res://.godot/imported/fight_cop.png-b09f95bec4ec04ab45020cf9db48d829.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/walker_g2.png"
-dest_files=["res://.godot/imported/walker_g2.png-1e93c4512ee644e4112b0cd0ca31cbaf.ctex"]
+source_file="res://art/fight_cop.png"
+dest_files=["res://.godot/imported/fight_cop.png-b09f95bec4ec04ab45020cf9db48d829.ctex"]
 
 [params]
 

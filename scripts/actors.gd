@@ -16,7 +16,7 @@ func _process(_dt: float) -> void:
 
 
 func _box(x: float, y: float, w: float, h: float, c: Color) -> void:
-	draw_rect(Rect2(roundf(x), roundf(y), roundf(w), roundf(h)), c)
+	draw_rect(Rect2(x, y, w, h), c)
 
 
 func _draw() -> void:
@@ -25,7 +25,7 @@ func _draw() -> void:
 		Art.draw(self, "props", 0, 2, Vector2(m.x, Data.GROUND + m.d))
 	if g.bar_hp > 0.0:
 		var k := g.bar_hp / g.bar_max
-		Art.draw(self, "barricade", 0, 0 if k > 0.66 else 1 if k > 0.33 else 2, Vector2(g.bar_x, Data.GROUND), 1, 0.0, Color.WHITE, g.bar_flash > 0.0)
+		_barricade(0 if k > 0.66 else 1 if k > 0.33 else 2, g.bar_x, Color(Art.WHITE, Art.WHITE, Art.WHITE) if g.bar_flash > 0.0 else Color.WHITE)
 		_box(g.bar_x - 16, Data.GROUND - 48, 32, 4, Color("1b1a2b"))
 		_box(g.bar_x - 15, Data.GROUND - 47, 30.0 * k, 2, Color("e0a050"))
 	for c in g.pickups:
@@ -98,18 +98,19 @@ func _pet(p: Pet) -> void:
 		return
 	_shadow(p.x, 34 if p.id == "boar" else 20, p.y, p.d)
 	var white := p.flash > 0.0
-	Art.draw(self, p.id, 0, p.frame(), feet, p.face, 0.0, Color.WHITE, white)
+	var hand := p.id == "survivor" and p.state != "down" and g.ally_melee != "" and (p.close or p.swing > 0.0 or p.strike_t > 0.0 or g.ally_gun == "")
+	if hand:
+		_ally_melee(p, feet, white)
+	else:
+		Art.draw(self, p.id, 0, p.frame(), feet, p.face, 0.0, Color.WHITE, white)
 	if p.id != "survivor" or p.state == "down":
 		return
-	if p.close or p.swing > 0.0 or g.ally_gun == "":
-		if g.ally_melee != "":
-			_melee_arms(g.ally_melee, p.pivot(), p.face, p.swung, p.stab(), float(Data.MELEE[g.ally_melee].reach), 0.0, white, 1)
-	else:
+	if not hand and g.ally_gun != "":
 		var ang := p.aim if absf(wrapf(p.aim - (0.0 if p.face > 0 else PI), -PI, PI)) < PI / 2.0 else (0.0 if p.face > 0 else PI)
 		var q := 1.0 - fmod(p.reload_t, p.reload_len) / p.reload_len if p.reload_t > 0.0 else 0.0
 		var left := int(p.reload_t / p.reload_len)  # 아직 넣을 탄
 		var shells := int(Data.WEAPONS[g.ally_gun].mag) if Data.WEAPONS[g.ally_gun].has("shell") else 1
-		Holds.draw(self, g.ally_gun, Holds.gun_pose(g.ally_gun, Holds.local(ang, p.face), p.tilt, q, 0.0, left == shells - 1, left == 0), p.pivot() - Vector2.from_angle(ang) * p.recoil * 0.7, p.face, white, 1)
+		Holds.draw(self, g.ally_gun, Holds.gun_pose(g.ally_gun, Holds.local(ang, p.face), p.tilt, q, 0.0, left == shells - 1, left == 0, p.recoil * Player.KICK), p.pivot(), p.face, white, 1)
 	if p.hp < Data.ALLY_HP:
 		_box(p.x - 13, feet.y - 78, 26, 4, Color("1b1a2b"))
 		_box(p.x - 12, feet.y - 77, 24.0 * p.hp / Data.ALLY_HP, 2, Color("6fd08a"))
@@ -128,16 +129,23 @@ func _pointer() -> void:
 	var p := g.player
 	if p.melee_out or p.running or p.dash_t > 0.0:
 		return
-	var from := p.muzzle()
 	if Data.WEAPONS[p.weapon].has("sink"):
-		_arrow_line(from)
+		_arrow_line(p.muzzle())
 		return
+	# 쌍권총은 두 총구에서 한 줄씩 나간다
+	for i in Hitbox.MUZZLES[p.weapon].size():
+		_laser(p, p.muzzle_of(i))
+
+
+func _laser(p: Player, from: Vector2) -> void:
 	var to := g.ray_end(from, p.aim)
 	for z in g.zombies:
 		var hit := z.hit(from, to, 1.0)
 		if not hit.is_empty():
 			to = from.lerp(to, hit[0])
-	var k := 0.35 if p.reload_t > 0.0 or p.overheated and Data.WEAPONS[p.weapon].has("heat") else 1.0
+	var k := 0.35 if p.overheated and Data.WEAPONS[p.weapon].has("heat") else (1.0 - p.tilt) * (1.0 if p.drawn >= 1.0 else 0.0)  # 장전하느라 총을 세우면 꺼진다
+	if k <= 0.0:
+		return
 	# 모니터 해상도로 부드럽게 그린다. 한 칸보다 가늘어서 계단이 안 보인다
 	draw_line(from, to, Color(1.0, 0.1, 0.08, 0.16 * k), 2.4, true)
 	draw_line(from, to, Color(1.0, 0.14, 0.1, 0.75 * k), 0.8, true)
@@ -182,7 +190,7 @@ func _place_area() -> void:
 			draw_rect(Rect2(at.x - Data.WIRE_HALF, Data.GROUND, Data.WIRE_HALF * 2.0, Data.DEPTH), Color(c, 0.14))
 			draw_rect(Rect2(at.x - Data.WIRE_HALF, Data.GROUND, Data.WIRE_HALF * 2.0, Data.DEPTH), Color(c, 0.8), false, 1.2)
 		"barricade":
-			Art.draw(self, "barricade", 0, 0, Vector2(at.x, Data.GROUND), 1, 0.0, ghost)
+			_barricade(0, at.x, ghost)
 			draw_rect(Rect2(at.x - 14.0, Data.GROUND, 28.0, Data.DEPTH), Color(c, 0.14))
 			draw_rect(Rect2(at.x - 14.0, Data.GROUND, 28.0, Data.DEPTH), Color(c, 0.8), false, 1.2)
 	if busy:  # 설치하는 중
@@ -269,7 +277,8 @@ func _player(p: Player) -> void:
 	var feet := Vector2(p.x, p.y + p.d)
 	if g.phase == "dying":
 		var k := clampf((2.6 - g.phase_t) / 0.5, 0.0, 1.0)
-		Art.draw(self, "hero", 0, 16, feet - Vector2(0, 5.0 * k), p.face, -k * k * PI / 2.0 * p.face)
+		var s: Dictionary = Hitbox.SETS.hero
+		Art.draw(self, "hero", 0, s.kneel + clampi(int(k * 1.6 * s.kneels), 0, s.kneels - 1), feet - Vector2(0, 5.0 * k), p.face, -k * k * PI / 2.0 * p.face)
 		return
 	if p.iframe > 0.0 and p.dash_t <= 0.0 and fmod(p.iframe, 0.1) > 0.05:
 		return
@@ -277,7 +286,10 @@ func _player(p: Player) -> void:
 	if p.spin_t > 0.0:
 		_spin(p, feet)
 		return
-	Art.draw(self, "hero", 0, p.frame(), feet, p.face, 0.0, Color.WHITE, white)
+	if p.weapon == "lmg2" and not p.melee_out and p.dash_t <= 0.0:
+		_ammo_pack(p, feet)
+	if not p.melee_out or p.dash_t > 0.0:
+		Art.draw(self, "hero", 0, p.frame(), feet, p.face, 0.0, Color.WHITE, white)
 	if p.dash_t > 0.0:
 		return
 	_guard(feet - Vector2(0, 31))
@@ -286,10 +298,7 @@ func _player(p: Player) -> void:
 		draw_arc(feet - Vector2(0, 30), 38.0, -PI / 2.0 - 1.1, -PI / 2.0 + 1.1, 20, Color(c, c.a * 0.55), 1.5, true)
 		draw_arc(feet - Vector2(0, 30), 38.0, 0.6, PI - 0.6, 20, Color(c, c.a * 0.3), 1.0, true)
 	if p.melee_out:
-		var pull := 1.0 if p.slam != Vector2.ZERO else p.charge
-		if pull >= 1.0 and p.slam == Vector2.ZERO:
-			feet.x += sin(Time.get_ticks_msec() * 0.06)
-		_melee_arms(g.melee_id, p.pivot(), p.face, p.swung, p.stab(), g.melee_reach(g.melee()), pull, white)
+		_hero_melee(p, feet, white)
 		return
 	var id := p.weapon
 	if int(p.ammo[id]) <= 0 and Hitbox.ITEMS.has(id + "_empty"):
@@ -300,7 +309,56 @@ func _player(p: Player) -> void:
 		at += Vector2(4.0 * p.face, 2.0 + 1.5 * sin(p.anim * 2.0))
 		ang = 0.75 if p.face > 0 else PI - 0.75
 	var q := clampf(1.0 - p.reload_t / p.reload_total, 0.0, 1.0) if p.reload_t > 0.0 else 0.0
-	Holds.draw(self, id, Holds.gun_pose(id, Holds.local(ang, p.face), p.tilt, q, p.rack(), p.loads == 0, not Data.WEAPONS[p.weapon].has("shell") or int(p.ammo[p.weapon]) + 1 >= g.mag_size(p.weapon)), at - Vector2.from_angle(ang) * p.recoil * 0.7, p.face, white)
+	if p.drawn < 1.0:  # 바꿔 든 총이 아래에서 올라온다
+		ang += (1.0 - Holds.ease_out(p.drawn)) * 1.1 * p.face
+	var pose := Holds.gun_pose(id, Holds.local(ang, p.face), p.tilt, q, p.rack(), p.loads == 0, not Data.WEAPONS[p.weapon].has("shell") or int(p.ammo[p.weapon]) + 1 >= g.mag_size(p.weapon), p.recoil * Player.KICK)
+	if id == "lmg2":
+		_belt(p, pose, at)
+		id = "lmg2_t%d" % int(p.turn * 4.0)
+	Holds.draw(self, id, pose, at, p.face, white)
+	if p.hot > 0.02:  # 오래 쏘면 총열이 달아오른다
+		var tip := Vector2(57, 0)
+		for i in 5:
+			var a: Vector2 = pose[0] + Vector2(34 + i * 4.8, 0).rotated(pose[1])
+			var b: Vector2 = pose[0] + tip.rotated(pose[1])
+			draw_line(at + Vector2(a.x * p.face, a.y), at + Vector2(b.x * p.face, b.y), Color(1.0, 0.22 + 0.08 * i, 0.05, 0.13 * p.hot), 9.0)
+		if p.whirl < 0.5 and randf() < p.hot * 0.12:
+			var m := p.muzzle()
+			g.fx.part(m, Vector2(randf_range(-6, 6), randf_range(-28, -14)), Color(0.7, 0.7, 0.74, 0.4), randf_range(2, 4), 0.9, {"grav": -10.0, "drag": 1.0})
+
+
+## 미니건의 탄약통. 등에 메고 있어 몸보다 먼저 그린다
+func _ammo_pack(p: Player, feet: Vector2) -> void:
+	draw_set_transform(feet + Vector2(-9.0 * p.face, -35.0 + (0.8 * sin(p.anim * 2.0) if p.moving else 0.0)), 0.0, Vector2(p.face, 1))
+	_box(-8, -9, 11, 19, Color("0e0c14"))
+	_box(-7.5, -8.5, 10, 18, Color("4c5436"))
+	_box(-7.5, -8.5, 10, 2.5, Color("6e7850"))
+	_box(-7.5, -8.5, 1.5, 18, Color("626b46"))
+	_box(-7.5, -3, 10, 0.5, Color("2c3120"))
+	_box(-7.5, 4, 10, 0.5, Color("2c3120"))
+	_box(-5, -1, 5, 3, Color("a8956a"))
+	_box(-1, 6, 4, 4, Color("1c1e24"))
+	draw_set_transform(Vector2.ZERO)
+
+
+## 탄약통에서 총으로 이어지는 탄띠. 쏘는 동안 총 쪽으로 빨려 들어간다
+func _belt(p: Player, pose: Array, at: Vector2) -> void:
+	var a := Vector2(-6.0, 15.0)
+	var d: Vector2 = pose[0] + Vector2(11, 5).rotated(pose[1])
+	var sag := 9.0 + sin(p.anim * 2.0) * (1.2 if p.moving else 0.0) - p.whirl * 2.0
+	var b := a + Vector2(3, sag)
+	var c := d + Vector2(-4, sag * 0.8)
+	var n := 17
+	var flow := fmod(g.time_played * 9.0, 1.0) * p.whirl
+	for i in n:
+		var t := (i + flow) / n
+		var q := a.bezier_interpolate(b, c, d, t)
+		var u := a.bezier_derivative(b, c, d, t).normalized()
+		draw_set_transform(at + Vector2(q.x * p.face, q.y), atan2(u.y, u.x) * p.face, Vector2(p.face, 1))
+		_box(-0.9, -2.4, 1.8, 5.2, Color("0e0c14"))
+		_box(-0.5, -1.8, 1.0, 2.8, Color("d8a848"))
+		_box(-0.5, 1.0, 1.0, 1.4, Color("b8693a"))
+	draw_set_transform(Vector2.ZERO)
 
 
 ## 휠윈드: 몸이 빠르게 돌고 도끼날이 둥글게 지나간다
@@ -312,20 +370,57 @@ func _spin(p: Player, feet: Vector2) -> void:
 	for i in 3:
 		draw_arc(Vector2.ZERO, far - i * 9.0, turn + i * 0.25, turn + 4.4 + i * 0.25, 40, Color([Color("ffb070"), Color("ff7a3c"), Color("a02818")][i], 0.55 - i * 0.12), 7.0 - i * 2.0)
 	draw_set_transform(Vector2.ZERO)
-	Art.draw(self, "hero", 0, p.frame(), feet, side)
-	Holds.draw(self, g.melee_id, [Vector2(-3, 5) - Vector2(4, 0), 0.12, Vector2(17, 7), Vector2(6, 6)], p.pivot(), side)
+	Fight.draw(self, "hero", "axe2_spin", 0, Fight.frame("axe2_spin", 0.99 * fposmod(-turn, PI) / PI), feet, side, p.frame() if p.moving and p.on_ground() else -1)
 
 
-func _melee_arms(id: String, at: Vector2, face: int, swung: float, stab: float, reach: float, charge: float, white: bool, who := 0) -> void:
-	var a := Holds.local(stab, face)
-	var mine := who == 0
-	var sweep := mine and g.player.swept
-	if swung < 0.3 and id != "shield2":
-		Holds.trail(self, id, a, swung, at, face, g.melee_reach(g.melee().merged(g.melee().combo, true)) if sweep else reach, sweep)
-	var pose := Holds.melee_pose(id, a, swung, charge, sweep)
-	Holds.draw(self, id, pose, at, face, white, who, mine and not g.blade.is_empty() and id == "knife2")
-	if id == "shield2" and (not mine or g.player.warding(g)):
-		Holds.plasma(self, pose, at, face, g.ward_t / 0.3 if mine else 0.0, g.time_played)
+## 근접 무기를 든 주인공. 서 있으면 다리까지 동작대로, 움직이면 걷는 다리에 윗몸을 얹는다
+func _hero_melee(p: Player, feet: Vector2, white: bool) -> void:
+	if p.charge >= 1.0:
+		feet.x += sin(Time.get_ticks_msec() * 0.06)
+	var s := p.stance(g)
+	var a := Holds.local(p.stab(), p.face)
+	var line := Fight.row("hero", s[0], a)
+	var legs := p.frame() if p.slam == Vector2.ZERO and (p.moving or not p.on_ground()) else -1
+	var cell := Fight.extra(s[0], s[2]) if s[2] >= 0 else Fight.frame(s[0], s[1])
+	var m := g.melee()
+	if p.swept and m.has("combo"):
+		m = m.merged(m.combo, true)
+	_melee_body("hero", s, line, cell, feet, p.face, legs, a, g.melee_reach(m), white)
+	if g.melee_id == "shield2" and p.warding(g):
+		var hold := Fight.path("hero", "shield2", line, s[1])
+		var w := ((hold[1] as Vector2) - (hold[0] as Vector2)).angle()
+		Holds.plasma(self, [hold[0] - Vector2.from_angle(w) * 17.4, w], feet, p.face, g.ward_t / 0.3, g.time_played)
+
+
+func _ally_melee(p: Pet, feet: Vector2, white: bool) -> void:
+	var id: String = g.ally_melee
+	var a := Holds.local(p.stab(), p.face)
+	var saw := id.begins_with("saw")
+	var move := id + "_cut" if saw and p.swung < 0.2 else id
+	var t := fmod(g.time_played * (18.0 if move != id else 5.0), 1.0 if move != id else 0.5) if saw else Fight.at(id, p.swung, 1.0)
+	var line := Fight.row("cop", move, a)
+	_melee_body("cop", [move, t, -1], line, Fight.frame(move, t), feet, p.face, p.frame() if p.moving else -1, a, float(Data.MELEE[id].reach), white)
+	if id == "shield2":
+		var hold := Fight.path("cop", id, line, 0.0)
+		Holds.plasma(self, [hold[0] - Vector2(17.4, 0), 0.0], feet, p.face, 0.0, g.time_played)
+
+
+func _melee_body(who: String, s: Array, line: int, cell: int, feet: Vector2, face: int, legs: int, a: float, reach: float, white: bool) -> void:
+	var move: String = s[0]
+	var id := move.get_slice("_", 0)
+	var shift := Fight.draw(self, who, move, line, cell, feet, face, legs, white)
+	var t: float = s[1]
+	var hit: float = Moves.LIST[move].hit
+	if s[2] >= 0 or id == "shield2" or move.ends_with("_throw"):
+		return
+	if move.ends_with("_cut"):
+		Holds.trail(self, id, a, 0.05, feet - Vector2(0, 40), face, reach)
+	elif id in ["knife", "spear", "shield"] or move == "spear2":
+		if t > hit - 0.05 and t < 1.0:
+			var m: Dictionary = Moves.LIST[move]
+			Holds.trail(self, id, a, maxf(0.0, (t - hit) / (1.0 - hit) * float(m.rest) + 0.03), feet - Vector2(0, 43), face, reach)
+	elif hit > 0.0 and t > 0.0 and t < 1.0:
+		Fight.trail(self, who, move, line, t, feet, face, reach, shift)
 
 
 func _zombie(z: Zombie) -> void:
@@ -361,8 +456,9 @@ func _zombie(z: Zombie) -> void:
 		var low := z.type + "_low"
 		var s: Dictionary = Hitbox.SETS[low]
 		var front := z.fall_dir == z.face
-		var last := 5 if front else 7
-		var step := mini(int(minf(z.fall_t / 0.06, z.down / 0.07)), last)
+		var count: int = s.falls if front else s.backs
+		var long := 0.36 if front else 0.48
+		var step := clampi(int(minf(z.fall_t / long, z.down / (long * 1.15)) * count), 0, count - 1)
 		Art.draw(self, low + ("_a%d" % z.arms if z.arms < 2 else ""), row, (s.fall if front else s.back) + step, feet - Vector2(0, hop), z.face, 0.0, tint, white)
 		return
 	var size := 1.0
@@ -404,6 +500,11 @@ func _guard(mid: Vector2) -> void:
 
 
 const WIRE := preload("res://art/wire.png")
+const BARRICADE := preload("res://art/barricade.png")
+
+
+func _barricade(step: int, x: float, tint: Color) -> void:
+	draw_texture_rect_region(BARRICADE, Rect2(x - 48.0, Data.GROUND - 46.0, 96, 160), Rect2(step * 96, 0, 96, 160), tint)
 
 
 func _wire() -> void:

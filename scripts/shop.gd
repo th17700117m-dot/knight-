@@ -133,11 +133,11 @@ func _held(kind: String) -> String:
 
 func _icon(parent: Node, id: String, at: Vector2) -> TextureRect:
 	var icon := TextureRect.new()
-	icon.texture = AtlasTexture.new()
-	icon.texture.atlas = preload("res://art/icons.png")
-	icon.texture.region = Rect2(Hitbox.ICONS.find(id) * 64, 0, 64, 56)
+	icon.texture = Art.icon(id)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.size = Art.ICON
 	icon.position = at
-	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	Art.sharpen(icon)
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(icon)
 	return icon
@@ -150,12 +150,11 @@ func _arm_window() -> void:
 	Ui.label(root, Rect2(76, 42, 200, 18), "생존자에게 무기 주기", Ui.TEXT, Ui.BOLD)
 	Ui.panel(root, Rect2(76, 66, 96, 104), Color("3a3954"), Color("4a4866"))
 	var who := TextureRect.new()
-	who.texture = AtlasTexture.new()
-	who.texture.atlas = preload("res://art/survivor.png")
-	who.texture.region = Rect2(24, 144, 32, 72)
-	who.position = Vector2(102, 80)
-	who.scale = Vector2(1.2, 1.2)
-	who.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	who.texture = Art.cut("survivor", Hitbox.SETS.survivor.idle, Vector2(72, 72))
+	who.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	who.size = Vector2(72, 72) * 1.2
+	who.position = Vector2(81, 78)
+	Art.sharpen(who)
 	root.add_child(who)
 	Ui.label(root, Rect2(76, 174, 96, 14), "체력 %d / %d" % [Data.ALLY_HP, Data.ALLY_HP], Color("6fd08a"), Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
 	for i in 2:

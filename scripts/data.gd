@@ -16,7 +16,7 @@ const HURRY_DIST := 480.0  ## 이보다 먼 좀비는 걸음이 빠르다. 화�
 const HURRY := 2.8
 const LANE := 12.0  ## 위아래로 이만큼 가까워야 손이 닿는다
 const LAST_NIGHT := 30
-const BOSS_NAMES := {10: "거구", 20: "어둠", 30: "구조대원"}
+const BOSS_NAMES := {10: "거구", 20: "어둠", 30: "의사"}
 
 const PLAYER := {
 	"hp": 100.0, "speed": 115.0, "jump": 270.0, "gravity": 640.0,
@@ -390,20 +390,32 @@ const HEAL := 5.0  ## 치료 한 번에 차는 체력
 const REROLL_PRICE := 30
 
 const STAGES := ["폐허 도시", "지하철", "격리 병원"]
+const CHAPTER := ["챕터 1", "구조 신호"]  ## 1일부터 30일까지가 한 챕터다
+## 장전할 때 바닥에 떨어지는 것 (그림은 Hitbox.DROPS). 두 개면 둘 다 떨어진다
+const DROPS := {"pistol": ["pistol"], "pistol2": ["pistol", "pistol"], "smg": ["smg"], "smg2": ["smg2"], "rifle": ["rifle"], "rifle2": ["rifle2"],
+	"sniper": ["sniper"], "sniper2": ["sniper2"], "lmg": ["can", "links"], "lmg2": ["links", "links"], "flame": ["flame"], "flame2": ["flame2"],
+	"rpg2": ["tube"], "tesla": ["cell"], "tesla2": ["cell2"]}
+## 쏠 때마다 하나씩 튀어나오는 큰 탄피
+const SHELLS := {"shotgun": "shell", "shotgun2": "slug", "sniper": "long", "sniper2": "huge", "breaker": "breaker", "breaker2": "breaker2"}
+const BOLTS := ["sniper", "breaker"]  ## 쏠 때마다 노리쇠를 당기는 총
+const HEAVY := ["can", "flame", "flame2", "tube", "cell2", "smg2"]  ## 둔하게 떨어지는 것
+const DRAW_TIME := 0.18  ## 바꿔 든 총이 올라오는 시간
+const BREATH := 2.6  ## 서 있을 때 숨 한 번 쉬는 시간
+
 const RADIO := {
-	1: "\"…생존자는 들어라. 30일 뒤 구조대가 간다. 버텨라.\"",
-	5: "\"잘하고 있다. 식량을 아끼고, 불빛을 조심해라.\"",
-	10: "\"큰 놈이 그쪽으로 간다. 살아남으면 다시 연락하겠다.\"",
-	11: "\"지상은 끝났다. 지하철로 내려가라.\"",
-	15: "\"…몇 명 남았지? 아니, 냄새는 하나뿐이군.\"",
-	20: "\"불을 끄지 마라. 아니, 꺼라. 꺼. 꺼.\"",
-	21: "\"병원으로 와라. 여긴 따뜻하다.\"",
-	25: "\"배고프지 않나? 나는… 아주 배가 고프다.\"",
-	29: "\"문 앞이다.\"",
-	30: "\"구조대다. 움직이지 마라.\"",
+	1: ["\"…들리나. 백신을 만들었다. 병원이 포위돼 나갈 수 없다.\"", "\"버틸 수 있는 건 30일. 구하러 와라.\""],
+	5: "\"식량을 아끼고, 소리를 죽여라.\"",
+	10: "\"큰 놈이 그쪽으로 간다. 살아남길 기도하지.\"",
+	11: ["\"지상은 막혔다. 지하철을 따라와라.\"", "\"백신만 나가면 다 끝난다.\""],
+	15: "\"몇 명 남았지?\"",
+	20: "\"불을 꺼라. 그래야 안 들킨다.\"",
+	21: "\"병원이 보일 거다. 문은 열어 뒀다.\"",
+	25: "\"물린 데는 없겠지? 깨끗해야 한다.\"",
+	29: "\"거의 다 왔다. 침대를 비워 뒀다.\"",
+	30: "\"30일. 정확하군.\"",
 }
-const FINAL_NAMES := ["구조대원", "반쪽", "30일째의 괴물"]
-const FINAL_LINES := ["\"총은 이제 필요 없겠군.\"", "\"전부. 내 것이다.\""]
+const FINAL_NAMES := ["의사", "반쪽", "30일째의 괴물"]
+const FINAL_LINES := ["\"절반은 성공이다.\"", "\"네 몸이면 완성된다.\""]
 
 ## 특수한 밤. 보스 밤에는 안 나온다
 const EVENTS := {
@@ -431,13 +443,6 @@ const CURSE_REST := 5  ## 한 번 뜨면 이만큼은 안 뜬다
 const STREAK_STEP := 5
 const STREAK_GAIN := 0.02
 const STREAK_MAX := 0.4
-
-## 난이도 단계: 30일을 깨면 다음 단계가 열린다
-const MAX_LEVEL := 10
-const LEVEL_HP := 0.25
-const LEVEL_DMG := 0.15
-const LEVEL_COUNT := 0.08
-const LEVEL_GOLD := 0.3
 
 ## 골드로 올리는 영구 스탯. 밸런싱은 나중에 (임시 숫자)
 const STAT_ORDER := ["hp", "atk", "reload", "speed", "crit", "income"]
@@ -602,7 +607,7 @@ static func night_gold(n: int) -> int:
 
 
 ## 정산표. 줄마다 [이름, 수, 골드]
-static func settle(days: int, kills: int, bosses: int, won: bool, level := 0) -> Array:
+static func settle(days: int, kills: int, bosses: int, won: bool) -> Array:
 	var stay := 0
 	for n in range(1, days + 1):
 		stay += night_gold(n)
@@ -612,8 +617,6 @@ static func settle(days: int, kills: int, bosses: int, won: bool, level := 0) ->
 	var rows := [["버틴 날", "%d일" % days, stay], ["잡은 좀비", "%d마리" % kills, kills / 20], ["잡은 보스", "%d" % bosses, hunt]]
 	if won:
 		rows.append(["30일 생존", "", 30])
-	if level > 0:
-		rows.append(["난이도 보너스", "%d단계" % (level + 1), int(settle_total(rows) * LEVEL_GOLD * level)])
 	return rows
 
 

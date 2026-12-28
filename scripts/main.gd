@@ -58,7 +58,7 @@ func new_run() -> void:
 		# 이어하던 판을 버려도 거기까지 번 골드는 준다
 		var r := Save.run
 		Save.run = {}
-		Save.add_gold(Data.settle_total(Data.settle(int(r.night), int(r.kills), int(r.bosses), false, int(r.level))))
+		Save.add_gold(Data.settle_total(Data.settle(int(r.night), int(r.kills), int(r.bosses), false)))
 	start_run()
 
 
@@ -126,18 +126,11 @@ func show_menu() -> void:
 	Ui.clear(root)
 	Ui.panel(root, Ui.FULL, Color("12111e"), Color("12111e"))
 	Ui.label(root, Rect2(24, 12, 270, 50), "30days", Ui.TEXT, Ui.BIG, 48)
-	Ui.label(root, Rect2(26, 74, 270, 18), "깨진 기록을 예비 저장에서 되살렸다" if Save.recovered else "구조대가 올 때까지 30일", Ui.RED)
+	Ui.label(root, Rect2(26, 74, 270, 18), "깨진 기록을 예비 저장에서 되살렸다" if Save.recovered else "백신까지 30일", Ui.RED)
 	var saved := not Save.run.is_empty()
 	Ui.button(root, Rect2(26, 98, 122, 28), "시작", _ask_new if saved else start_run, Ui.TEXT if saved else Ui.GOLD)
 	Ui.button(root, Rect2(154, 98, 122, 28), "이어하기 (day %d)" % _saved_day() if saved else "이어하기", start_run, Ui.GOLD, saved)
-	if Save.top_level > 0:
-		Ui.button(root, Rect2(26, 131, 20, 20), "<", _pick_level.bind(-1), Ui.TEXT, Save.level > 0)
-		Ui.label(root, Rect2(48, 131, 62, 20), "난이도 %d" % (Save.level + 1), Ui.RED if Save.level > 0 else Ui.TEXT, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_CENTER)
-		Ui.button(root, Rect2(112, 131, 20, 20), ">", _pick_level.bind(1), Ui.TEXT, Save.level < Save.top_level)
-	var rec := "클리어 %d번" % Save.wins
-	if Save.cleared > 0:
-		rec += " (최고 난이도 %d단계)" % Save.cleared
-	Ui.label(root, Rect2(26, 153 if Save.top_level > 0 else 132, 270, 18), rec, Ui.DIM)
+	Ui.label(root, Rect2(26, 132, 270, 18), "클리어 %d번" % Save.wins, Ui.DIM)
 	var keys := [["W A S D", "이동"], ["Shift", "달리기 (사격, 장전 불가)"], ["Space / Ctrl", "점프 / 구르기 (해금 시)"],
 		["왼쪽 클릭", "공격"], ["1 / 2 / 3", "무기 1 / 무기 2 / 근접 무기"], ["4 / 5 / 6", "지뢰 / 철조망 / 바리케이드 설치"], ["R / Q, E", "장전 / 액티브 스킬"], ["Esc / F11", "일시정지 / 전체화면"]]
 	for i in keys.size():
@@ -152,13 +145,6 @@ func show_menu() -> void:
 	Ui.label(root, Rect2(500, 20, 108, 20), "%dG" % Save.gold, Ui.GOLD, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in Data.STAT_ORDER.size():
 		_stat_row(46 + i * 40, Data.STAT_ORDER[i])
-
-
-func _pick_level(step: int) -> void:
-	Save.level = clampi(Save.level + step, 0, Save.top_level)
-	Save.save_game()
-	Sfx.play("click")
-	show_menu()
 
 
 func show_codex() -> void:
@@ -191,8 +177,8 @@ func show_result(r: Dictionary) -> void:
 	Ui.clear(root)
 	Ui.panel(root, Ui.FULL, Color(0.03, 0.02, 0.06, 0.8), Color(0, 0, 0, 0))
 	Ui.panel(root, Rect2(180, 40, 280, 280))
-	Ui.label(root, Rect2(180, 50, 280, 34), "30일을 버텼다" if r.won else "YOU DIED", Ui.GOLD if r.won else Color("b81a20"), Ui.BIG, 24, HORIZONTAL_ALIGNMENT_CENTER)
-	Ui.label(root, Rect2(180, 84, 280, 16), "구조대는 없었다. 그래도 살아남았다." if r.won else "%d분 %02d초 동안 싸웠다" % [int(r.time) / 60, int(r.time) % 60],
+	Ui.label(root, Rect2(180, 50, 280, 34), "%s 완료" % Data.CHAPTER[0] if r.won else "YOU DIED", Ui.GOLD if r.won else Color("b81a20"), Ui.BIG, 24, HORIZONTAL_ALIGNMENT_CENTER)
+	Ui.label(root, Rect2(180, 84, 280, 16), "백신은 없었다. 그래도 살아남았다." if r.won else "%d분 %02d초 동안 싸웠다" % [int(r.time) / 60, int(r.time) % 60],
 		Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
 	var y := 104
 	for row in r.rows:

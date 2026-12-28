@@ -108,7 +108,6 @@ var curse_day := -99  ## 마지막으로 계약이 진열된 날
 var event := ""  ## 오늘 밤의 특수 규칙
 var next_event := ""
 var streak := 0  ## 안 맞고 이어 잡은 수
-var level := 0
 var cars: Array[Dictionary] = []  ## 거구가 던진 차. to는 떨어질 바닥 위치
 var hover: Zombie = null  ## 조준점이 올라간 좀비
 var hover_part := ""
@@ -135,6 +134,8 @@ func _ready() -> void:
 	fx.setup(self)
 	var actors := Actors.new()
 	actors.g = self
+	for n in [fx.ground, actors, fx]:
+		Art.sharpen(n)
 	add_child(fx.ground)
 	add_child(actors)
 	add_child(fx)
@@ -152,7 +153,6 @@ func _ready() -> void:
 	add_child(shop)
 	player.hp = max_hp()
 	player.ammo["pistol"] = mag_size("pistol")
-	level = Save.level
 	if Save.run.is_empty():
 		start_night()
 	else:
@@ -248,7 +248,7 @@ func start_night() -> void:
 	phase = "fight"
 	event = next_event
 	next_event = ""
-	plan = Data.waves(night, int(Data.night_count(night) * (1.0 + Data.LEVEL_COUNT * level) * (2.0 if event == "blood" else 1.0)))
+	plan = Data.waves(night, int(Data.night_count(night) * (2.0 if event == "blood" else 1.0)))
 	wave = 0
 	wave_n = plan.size()
 	to_spawn = 0
@@ -294,8 +294,12 @@ func start_night() -> void:
 	boss = null
 	Sfx.play("night", 1.0, 0.0)
 	if Data.RADIO.has(night):
-		hud.radio(Data.RADIO[night])
+		var said = Data.RADIO[night]
+		for line in said if said is Array else [said]:
+			hud.radio(line)
 	backdrop.set_stage(Data.stage(night))
+	if night == 1:
+		hud.chapter(Data.CHAPTER[0], Data.CHAPTER[1])
 	if event != "":
 		hud.banner("%d일째 밤: %s" % [night, Data.EVENTS[event].name], Data.EVENTS[event].desc, "", 3.0)
 	else:
@@ -413,9 +417,7 @@ static func pick_zombie(n: int, late := 0.5) -> String:
 
 func add_zombie(id: String, px: float) -> Zombie:
 	var z := Zombie.make(id, px, night)
-	z.max_hp *= 1.0 + Data.LEVEL_HP * level
 	z.hp = z.max_hp
-	z.dmg *= 1.0 + Data.LEVEL_DMG * level
 	if z.bomb and zombies.any(func(o): return o.bomb):  # 수류탄 새는 한 번에 한 마리만
 		z.bomb = false
 		z.mutant = false
@@ -841,7 +843,7 @@ func _clear_night() -> void:
 	Save.best_night = maxi(Save.best_night, night)
 	Save.save_game()
 	Sfx.play("win", 0.8, 0.0)
-	hud.banner("%d일째 생존" % night, "구조까지 %d일" % (Data.LAST_NIGHT - night) if night < Data.LAST_NIGHT else "구조대는 없었다", "+%d$" % night_cash())
+	hud.banner("%d일째 생존" % night, "백신까지 %d일" % (Data.LAST_NIGHT - night) if night < Data.LAST_NIGHT else "백신은 없었다", "+%d$" % night_cash())
 
 
 func _open_shop() -> void:
@@ -877,7 +879,7 @@ func can_save() -> bool:
 
 
 func _state(at: String) -> Dictionary:
-	return {"version": Save.RUN_VERSION, "phase": at, "level": level, "curses": curses.duplicate(), "curse_day": curse_day, "next_event": next_event, "streak": streak,
+	return {"version": Save.RUN_VERSION, "phase": at, "curses": curses.duplicate(), "curse_day": curse_day, "next_event": next_event, "streak": streak,
 		"night": night, "dollars": dollars, "bosses": bosses, "kills": kills,
 		"time": time_played, "weapons": weapons.duplicate(), "slots": slots.duplicate(), "gear": gear.duplicate(), "bought": bought.duplicate(), "melees": melees.duplicate(), "melee": melee_id, "early": early.duplicate(), "gold_evos": gold_evos, "pets": pets.duplicate(), "pet": pet_id, "ally_gun": ally_gun, "ally_melee": ally_melee, "perks": perks.duplicate(),
 		"ranks": ranks.duplicate(), "offers": offers.duplicate(true), "rerolls": rerolls, "revived": revived, "actives": actives.duplicate(true), "hp": player.hp, "weapon": player.weapon}
@@ -885,7 +887,6 @@ func _state(at: String) -> Dictionary:
 
 func _load_run(r: Dictionary) -> void:
 	night = int(r.night)
-	level = int(r.level)
 	var now := func(id): return Data.RENAMED.get(id, id)
 	curses.assign(r.curses.map(now))
 	curse_day = int(r.get("curse_day", -99))
@@ -952,13 +953,9 @@ func _end(won: bool) -> void:
 	Save.runs += 1
 	if won:
 		Save.wins += 1
-		Save.cleared = maxi(Save.cleared, level + 1)
-		if level == Save.top_level and level < Data.MAX_LEVEL - 1:
-			Save.top_level = level + 1
-			Save.level = Save.top_level
 	Save.run = {}
 	var days := night if won or phase in ["clear", "shop"] else night - 1
-	var rows := Data.settle(days, kills, bosses, won, level)
+	var rows := Data.settle(days, kills, bosses, won)
 	Save.add_gold(Data.settle_total(rows))
 	phase = "over"
 	run_ended.emit({"won": won, "days": days, "rows": rows, "gold": Data.settle_total(rows), "time": time_played})
@@ -2625,4 +2622,4 @@ func _camera(dt: float) -> void:
 	cam_x = lerpf(cam_x, player.x + lead, minf(1.0, 7.0 * dt))
 	cam_x = clampf(cam_x, 320.0, Data.WORLD_W - 320.0)
 	var jitter := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * trauma * 0.6
-	camera.position = (Vector2(cam_x, 180.0) + cam_kick + jitter).round()
+	camera.position = Vector2(cam_x, 180.0) + cam_kick + jitter

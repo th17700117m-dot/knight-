@@ -46,6 +46,8 @@ var timer := 0.0
 var state_len := 0.0  ## 지금 동작의 전체 길이. 그림을 고르게 나눠 보여 줄 때 쓴다
 var gait := 0  ## 걸음새
 var att := 0  ## 이번에 쓰는 공격 동작
+const HURT_TIME := 0.15
+const LEAP_SHOW := 130.0  ## 개가 뛰어오를 때의 세로 속도. 오름과 내림에 맞춰 몸이 돈다
 var hurt_t := 0.0  ## 움찔하는 중
 var hurt_head := false
 var flinched := 9.0
@@ -174,51 +176,51 @@ func frame() -> int:
 	if type == "bird":
 		return _bird_frame(s)
 	if type == "final" and stage == 1:
-		return s.roll + posmod(int(anim / TAU * 8.0), 8) if state == "roll" else step if state == "walk" else int(s.stand)
+		return s.roll + posmod(int(anim / TAU * s.rolls), s.rolls) if state == "roll" else step if state == "walk" else int(s.stand)
 	if crawl and down > 0.0:
-		return s.fall + mini(int(fall_t / 0.07), 5)
+		return s.fall + mini(int(fall_t / 0.42 * s.falls), s.falls - 1)
 	if fuse > 0.0 and s.has("swell"):
 		return s.attack + mini(int((1.0 - fuse / Data.FUSE) * s.swell), s.swell - 1)
 	if down > 0.0:
 		return s.lie
-	var move: int = 0 if s.has("swell") else s.attack + 6 * (att % int(s.kinds))
+	var move: int = 0 if s.has("swell") else s.attack + (s.wind + s.hit) * (att % int(s.kinds))
 	if strike > 0.0 and front and s.has("idle"):  # 젖힌 고개를 앞으로 털며 뱉는다
 		return s.idle
 	if strike > 0.0:
-		return move + 3 + clampi(int((1.0 - strike / strike_len) * 3.0), 0, 2)
+		return move + s.wind + clampi(int((1.0 - strike / strike_len) * s.hit), 0, s.hit - 1)
 	if state == "leap" or state == "air":
-		return move + 3
+		return move + s.wind + 1
 	if state == "windup" or state == "morph" or state.begins_with("pre_"):
 		var k := 1.0 - timer / maxf(state_len, 0.01)
-		return move + (0 if k < 0.3 else 1 if k < 0.8 else 2)
+		return move + clampi(int(k * s.wind), 0, s.wind - 1)
 	if crawl:
 		return s.crawl + step
 	if s.has("hurt") and hurt_t > 0.0:
-		return s.hurt + (0 if hurt_head else 2) + (1 if hurt_t < 0.07 else 0)
+		return s.hurt + (0 if hurt_head else s.hurts) + clampi(int((1.0 - hurt_t / HURT_TIME) * s.hurts), 0, s.hurts - 1)
 	if s.has("idle") and still_t > 0.12:
-		return s.idle + int(idle_t * 7.0) % 8
+		return s.idle + int(idle_t * 7.0 / 8.0 * s.idles) % int(s.idles)
 	return gait * s.walk + step
 
 
 func _dog_frame(s: Dictionary, step: int) -> int:
 	if down > 0.0:
-		return s.tumble + mini(int(minf(fall_t / 0.07, down / 0.06)), 7)
+		return s.tumble + mini(int(minf(fall_t / 0.56, down / 0.48) * s.tumbles), s.tumbles - 1)
 	var k := 1.0 - timer / maxf(state_len, 0.01)
 	match state:
 		"crouch":
-			return s.crouch + mini(int(k * 3.0), 2)
+			return s.crouch + mini(int(k * 6.0), 5)
 		"leap":
-			return s.takeoff if k < 0.2 else s.air if vy < 90.0 else s.land
+			return s.leap + clampi(int(remap(vy, -LEAP_SHOW, LEAP_SHOW, 0.0, s.leaps)), 0, s.leaps - 1)
 		"skid":
-			return s.skid
+			return s.skid + clampi(int(k * s.skids), 0, s.skids - 1)
 		"hop":
-			return s.land
+			return s.leap + s.leaps - 1
 		"windup":
-			return s.bite
+			return s.bite + clampi(int(k * s.wind), 0, s.wind - 1)
 	if strike > 0.0:
-		return s.bite + 1
+		return s.bite + s.wind + clampi(int((1.0 - strike / strike_len) * s.hit), 0, s.hit - 1)
 	if hurt_t > 0.0:
-		return s.hurt
+		return s.hurt + clampi(int((1.0 - hurt_t / HURT_TIME) * s.hurts), 0, s.hurts - 1)
 	if prowl:
 		return s.prowl + step
 	return s.crouch if still_t > 0.12 else s.run + step
@@ -226,15 +228,15 @@ func _dog_frame(s: Dictionary, step: int) -> int:
 
 func _bird_frame(s: Dictionary) -> int:
 	if hurt_t > 0.0:
-		return s.hurt + (0 if hurt_t > 0.07 else 1)
+		return s.hurt + clampi(int((1.0 - hurt_t / HURT_TIME) * s.hurts), 0, s.hurts - 1)
 	match state:
 		"windup":
-			return s.rear + (0 if timer > state_len * 0.5 else 1)
+			return s.rear + clampi(int((1.0 - timer / maxf(state_len, 0.01)) * s.rears), 0, s.rears - 1)
 		"dive":
-			return s.dive + (0 if timer > state_len - 0.1 else 1)
+			return s.dive + clampi(int((state_len - timer) / 0.16 * s.dives), 0, s.dives - 1)
 	# 내려갈 땐 날개를 펴고 미끄러지고, 올라갈 땐 친다
 	if state == "walk" and sin(wave) < -0.15 and not bomb:
-		return s.glide + (2 if sin(wave) > -0.6 and cos(wave) < 0.0 else 1 if cos(wave) < 0.0 else 0)
+		return s.glide + clampi(int((0.5 - 0.5 * cos(wave)) * s.glides), 0, s.glides - 1)
 	return s.flap + posmod(int(anim / TAU * s.walk), s.walk)
 
 
@@ -465,7 +467,7 @@ func flinch(hurt: float, head: bool) -> void:
 	if flinched < 0.4 or hurt < max_hp * Data.FLINCH or is_boss():
 		return
 	flinched = 0.0
-	hurt_t = 0.15
+	hurt_t = HURT_TIME
 	hurt_head = head
 
 

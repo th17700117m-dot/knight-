@@ -15,15 +15,12 @@ var best_night := 0
 var wins := 0
 var runs := 0
 var volume := 0.7
-var cleared := 0  ## 깬 가장 높은 난이도 (1부터, 0이면 아직)
 var fps := 60
 const MODES := ["전체화면", "전체화면(창)", "창모드"]
 const WINDOW := 2
 var mode := WINDOW  ## 화면 모드 (MODES의 몇 번째)
 var screen := 1  ## 창일 때의 크기 (SCREENS의 몇 번째)
 var recovered := false  ## 저장이 깨져서 예비 저장을 읽었다
-var level := 0  ## 고른 난이도 (0부터)
-var top_level := 0  ## 열린 난이도
 var codex := []  ## 한 번이라도 만들어 본 조합
 var run := {}  ## 상점에서 멈춘 판. 비어 있으면 이어할 판이 없다
 
@@ -133,13 +130,10 @@ func load_game() -> void:
 	best_night = 0
 	wins = 0
 	runs = 0
-	level = 0
-	top_level = 0
 	run = {}
 	codex = []
 	for id in Data.STAT_ORDER:
 		stats[id] = 0
-	cleared = 0
 	recovered = false
 	var d := _read(path)
 	if d.is_empty():
@@ -157,9 +151,6 @@ func load_game() -> void:
 	best_night = int(d.get("best_night", 0))
 	wins = int(d.get("wins", 0))
 	runs = int(d.get("runs", 0))
-	top_level = clampi(int(d.get("top_level", mini(wins, 1))), 0, Data.MAX_LEVEL - 1)
-	level = clampi(int(d.get("level", 0)), 0, top_level)
-	cleared = clampi(int(d.get("cleared", top_level)), 0, Data.MAX_LEVEL)
 	var c = d.get("codex", [])
 	if c is Array:
 		codex = c.filter(func(id): return Data.SYNERGIES.has(id))
@@ -185,8 +176,7 @@ func save_game() -> void:
 		return
 	f.store_string(JSON.stringify({
 		"gold": gold, "stats": stats, "best_night": best_night,
-		"wins": wins, "runs": runs, "run": run, "codex": codex, "cleared": cleared,
-		"level": level, "top_level": top_level,
+		"wins": wins, "runs": runs, "run": run, "codex": codex,
 	}, "\t"))
 	f.close()
 	if _read(tmp).is_empty():

@@ -33,6 +33,7 @@ func _ready() -> void:
 		var s := Sprite2D.new()
 		s.centered = false
 		s.position.x = -100.0 if i == 3 else -70.0
+		Art.sharpen(s)
 		add_child(s)
 		layers.append(s)
 	live.draw.connect(_paint)
@@ -67,7 +68,7 @@ func _process(dt: float) -> void:
 	var cam := get_viewport().get_camera_2d()
 	if cam:
 		for i in 3:
-			layers[i].position.x = roundf((cam.position.x - 320.0) * FOLLOW[i]) - 70.0
+			layers[i].position.x = (cam.position.x - 320.0) * FOLLOW[i] - 70.0
 	if stage == 0:
 		next_bolt -= dt
 		if next_bolt <= 0.0:

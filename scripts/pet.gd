@@ -8,6 +8,8 @@ var y := Data.GROUND
 var d := 36.0
 var face := 1
 var anim := 0.0
+var breath := 0.0
+var down_t := 0.0  ## 무릎 꿇은 뒤 지난 시간
 var moving := false
 var state := "idle"  ## idle, charge(멧돼지), down(쓰러진 생존자)
 var cd := 0.0
@@ -23,6 +25,7 @@ var reload_t := 0.0
 var fire_cd := 0.0
 var melee_cd := 0.0
 var swing := 0.0
+var strike_t := -1.0  ## 휘두른 무기가 닿을 때까지 남은 시간
 var swung := 9.0
 var tilt := 0.0
 var reload_len := 1.0
@@ -63,16 +66,19 @@ func stab() -> float:
 
 
 func frame() -> int:
+	var s: Dictionary = Hitbox.SETS[id]
 	if id != "survivor":
-		return posmod(int(anim), 8) if moving or flies() else 8
+		return posmod(int(anim / 8.0 * s.walk), s.walk) if moving or flies() else s.idle + int(breath * s.idles) % int(s.idles)
 	if state == "down":
-		return 23
-	return posmod(int(anim), 8) if moving else 16
+		return s.kneel + clampi(int(down_t / 0.5 * s.kneels), 0, s.kneels - 1)
+	return posmod(int(anim / 8.0 * s.walk), s.walk) if moving else s.idle + int(breath * s.idles) % int(s.idles)
 
 
 func tick(dt: float, g: Game) -> void:
 	cd = maxf(0.0, cd - dt)
 	flash = maxf(0.0, flash - dt)
+	breath = fmod(breath + dt / Data.BREATH, 1.0)
+	down_t = down_t + dt if state == "down" else 0.0
 	iframe = maxf(0.0, iframe - dt)
 	swing = maxf(0.0, swing - dt)
 	swung += dt
@@ -224,6 +230,10 @@ func _survivor(dt: float, g: Game) -> void:
 	_limp(dt, g)
 	fire_cd = maxf(-dt, fire_cd - dt)
 	melee_cd = maxf(0.0, melee_cd - dt)
+	if strike_t >= 0.0:
+		strike_t -= dt
+		if strike_t < 0.0 and g.ally_melee != "":
+			g.melee_sweep(Data.MELEE[g.ally_melee], self, Data.ALLY_POWER * g.ally_mult())
 	var near: Zombie = null
 	for z in g.zombies:
 		if not z.dead and z.entered and (near == null or absf(z.x - x) < absf(near.x - x)):
@@ -245,7 +255,10 @@ func _survivor(dt: float, g: Game) -> void:
 			melee_cd = float(m.cd) * 1.3
 			swing = Data.SWING
 			swung = 0.0
-			g.melee_sweep(m, self, Data.ALLY_POWER * g.ally_mult())
+			if m.style == "saw":
+				g.melee_sweep(m, self, Data.ALLY_POWER * g.ally_mult())
+			else:
+				strike_t = Fight.wait(g.ally_melee, 1.0)
 		return
 	if _reload(dt, g):
 		return

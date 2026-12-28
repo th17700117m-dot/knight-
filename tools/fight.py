@@ -8,20 +8,24 @@
   slide: 윗손이 자루에서 잡는 자리, back: 무기가 몸 너머에 있는가, off: 남는 손의 자리(한 손으로 쥘 때)
   tail: 코트 자락이 날리는 정도"""
 import math
+from multiprocessing import Pool
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
 import weapons
 from armory import S, shrink
-from gen_sprites import BOOTS, GLOVE, JACKET, JEANS, SLEEVE, Look, Man, coat_gear, coat_tail, gas_mask, knee_pads, plan
-from pixel import Canvas
+from gen_sprites import BOOTS, COP, COP_FORE, GLOVE, JACKET, JEANS, SLEEVE, Look, Man, coat_gear, coat_tail, cop_steps, gas_mask, hero_steps, knee_pads, plan
+from pixel import K, Canvas
 
 W, H, OX, OY = 210, 160, 90, 126
 HERO = Look(JACKET, SLEEVE, JEANS, gas_mask, coat=True, extra=coat_gear)
+HERO.fore, COP.fore = None, COP_FORE
 UPPER, FORE = 9.5, 9.5
 
-READY = dict(hip=(0, -26.6), lean=0.05, twist=0.3, nod=0.0, fb=(-6, 0), ff=(6, 0), hand=(4, 8), ang=-60.0, len=1.0, slide=None, back=False, off=None, tail=0.1)
+FLAT = 0.26  # 가로로 도는 무기가 그리는 타원의 납작한 정도
+READY = dict(yaw=None, hip=(0, -26.6), lean=0.05, twist=0.3, nod=0.0, fb=(-6, 0), ff=(6, 0), hand=(4, 8), ang=-60.0, len=1.0, slide=None, back=False, off=None, tail=0.1)
 
 
 def P(base=None, **kw):
@@ -86,7 +90,7 @@ class Body(Man):
         self.near = (sx - across[0] * t, sy - across[1] * t)
         self.far = (sx + across[0] * t, sy + across[1] * t)
 
-    def limb(self, s, hand, sleeve, glove):
+    def limb(self, s, hand, sleeve, glove, fore=None):
         c, p = self.c, self.p
         dx, dy = hand[0] - s[0], hand[1] - s[1]
         d = math.hypot(dx, dy)
@@ -96,7 +100,7 @@ class Body(Man):
             s = (s[0] + dx / d * k, s[1] + dy / d * k)
         e = joint(s, hand, UPPER, FORE, False)
         c.limb(s, e, *p["rarm"], sleeve)
-        c.limb(e, hand, *p["rfarm"], sleeve)
+        c.limb(e, hand, *p["rfarm"], fore or sleeve)
         self.fist(hand, glove)
 
     def fist(self, hand, glove):
@@ -116,28 +120,39 @@ def blade(id):
     return ART[id]
 
 
-def put_weapon(c, id, at, ang, squash, u):
+def put_weapon(c, id, at, ang, squash, u, v=0.0):
     """자루의 u 자리가 at에 오도록 무기를 놓는다"""
     im, u0, v0 = blade(id)
-    q = 4
+    q = 4 * K
     ca, sa = math.cos(ang), math.sin(ang)
     k = S / q
     # 화면 자리 -> 무기 그림 자리
     cx, cy = (at[0] + OX) * q, (at[1] + OY) * q
     sq = max(0.12, squash)
     m = (ca * k / sq, sa * k / sq, 0, -sa * k, ca * k, 0)
-    m = (m[0], m[1], u0 + u * S - m[0] * cx - m[1] * cy, m[3], m[4], v0 - m[3] * cx - m[4] * cy)
+    m = (m[0], m[1], u0 + u * S - m[0] * cx - m[1] * cy, m[3], m[4], v0 + v * S - m[3] * cx - m[4] * cy)
     big = im.transform((W * q, H * q), Image.AFFINE, m, Image.BILINEAR)
     a = np.asarray(big, np.float32).copy()
     a[..., :3] = np.where(a[..., 3:4] > 0, a[..., :3] * 255.0 / np.maximum(1, a[..., 3:4]), 0)
-    s = np.asarray(shrink(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA"), (W, H), 0))
+    s = np.asarray(shrink(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA"), (W * K, H * K), 0))
     on = s[..., 3] > 0
     c.px[on] = s[on][:, :3]
     c.a |= on
 
 
+def solid(p):
+    """가로로 도는 무기의 화면 각도와 보이는 길이"""
+    if p["yaw"] is None:
+        return p
+    q, y = dict(p), math.radians(p["yaw"])
+    x, d = math.cos(y), math.sin(y) * FLAT
+    q["ang"], q["len"], q["back"] = math.degrees(math.atan2(d, x)), max(0.2, math.hypot(x, d)), math.sin(y) < -0.05
+    return q
+
+
 def aimed(p, a):
     """겨눈 쪽(라디안)으로 자세를 기울인다. 허리, 어깨, 손이 나눠서 돈다"""
+    p = solid(p)
     q = dict(p)
     share = p.get("follow", 1.0)
     a *= share
@@ -151,25 +166,26 @@ def aimed(p, a):
     return q
 
 
-def draw(id, pose, grip, look=HERO, legs=True, upper=True):
-    """자세 하나를 그린다. grip: (아랫손, 윗손)이 잡는 자루 자리. 윗손이 None이면 한 손 무기
-    [그림 판, 무기 뿌리, 무기 끝 방향]"""
-    c = Canvas(W, H, OX, OY)
-    b = Body(c, pose)
+def place(b, pose, grip):
+    """무기와 두 손의 자리를 정한다 [무기를 쥔 자리, 가까운 손, 먼 손]"""
     lo, hi = grip
-    if pose["slide"] is not None:
-        hi = pose["slide"]
     ang = math.radians(pose["ang"])
     d = (math.cos(ang), math.sin(ang))
     chest = (b.shoulder[0], b.shoulder[1] + 1.0)
     low = [chest[0] + pose["hand"][0], chest[1] + pose["hand"][1]]
     two = hi is not None and pose["off"] is None
-    gap = (hi - lo) * pose["len"] if two else 0.0
+    if two:
+        if pose["slide"] is not None:
+            hi = (pose["slide"], hi[1])
+        u, v = (hi[0] - lo[0]) * pose["len"], hi[1] - lo[1]
+        gap = (d[0] * u - d[1] * v, d[1] * u + d[0] * v)
+    else:
+        gap = (0.0, 0.0)
+    swap = pose.get("swap", False) or not two
     for _ in range(30):  # 두 손이 모두 닿는 자리까지 무기를 당긴다
         done = True
-        for s, off in ((b.far if two else b.near, 0.0), (b.near, gap)):
-            h = (low[0] + d[0] * off, low[1] + d[1] * off)
-            v = (h[0] - s[0], h[1] - s[1])
+        for s, off in ((b.near if swap else b.far, (0.0, 0.0)), (b.far if swap and two else b.near, gap)):
+            v = (low[0] + off[0] - s[0], low[1] + off[1] - s[1])
             n = math.hypot(*v)
             if n > UPPER + FORE + 1.0:
                 k = (n - UPPER - FORE - 0.9) / n
@@ -179,42 +195,79 @@ def draw(id, pose, grip, look=HERO, legs=True, upper=True):
         if done:
             break
     low = tuple(low)
-    top = (low[0] + d[0] * gap, low[1] + d[1] * gap)
+    top = (low[0] + gap[0], low[1] + gap[1])
     if two:
-        near, far = top, low
-        if pose.get("swap"):
-            near, far = low, top
+        return low, low if swap else top, top if swap else low
+    o = pose["off"] or (4, 9)
+    return low, low, (chest[0] + o[0], chest[1] + o[1])
+
+
+def trunk(b, look):
+    """팔을 뺀 몸. 골반 줄에서 위아래로 나눠 쓴다"""
+    if look.coat:
+        coat_tail(b, b.pose["tail"], b.pose.get("sway", 0.0), False)
+    b.leg(1, look.pants, BOOTS)
+    b.leg(0, look.pants, BOOTS)
+    if look.coat:
+        knee_pads(b)
+    b.body(look.jacket, look.pants)
+    if look.coat:
+        coat_tail(b, b.pose["tail"], b.pose.get("sway", 0.0), True)
+    if look.extra:
+        look.extra(b)
+    look.head(b)
+
+
+def cut(c, b, lower):
+    """허리띠 아래(다리)나 위(윗몸)만 남긴다"""
+    row = int(round((b.hip[1] - 1.0 + c.oy) * K))
+    if lower:
+        c.a[:row] = False
     else:
-        near = low
-        o = pose["off"] or (4, 9)
-        far = (chest[0] + o[0], chest[1] + o[1])
-    if legs:
-        if look.coat:
-            coat_tail(b, pose["tail"], 0, False)
-        b.legs.reverse()  # 0이 가까운 다리: 오른손잡이는 오른발이 뒤에 있다
-        b.legs.reverse()
-        b.leg(1, look.pants, BOOTS)
-        b.leg(0, look.pants, BOOTS)
-        if look.coat:
-            knee_pads(b)
-    if upper:
-        if pose["back"]:
-            b.limb(b.far, far, look.sleeve, look.hand)
-            put_weapon(c, id, low, ang, pose["len"], lo)
-        else:
-            b.limb(b.far, far, look.sleeve, look.hand)
-        b.body(look.jacket, look.pants)
-        if look.coat:
-            coat_tail(b, pose["tail"], 0, True)
-        if look.extra:
-            look.extra(b)
-        look.head(b)
-        if not pose["back"]:
-            put_weapon(c, id, low, ang, pose["len"], lo)
-            if two:
-                b.fist(far, look.hand)
-        b.limb(b.near, near, look.sleeve, look.hand)
-    return c, low, d
+        c.a[row:] = False
+    c.px[~c.a] = 0
+
+
+def layers_of(id, pose, grip, look=HERO):
+    """자세 하나를 세 겹으로 그린다 [뒤(먼 팔), 다리, 앞(윗몸, 무기, 가까운 팔)]. 걸을 때는 다리만 갈아 끼운다"""
+    out = []
+    c = Canvas(W, H, OX, OY)
+    b = Body(c, pose)
+    low, near, far = place(b, pose, grip)
+    lo = grip[0]
+    two = grip[1] is not None and pose["off"] is None
+    gone = pose.get("gone", False)
+    fore = look.fore or look.sleeve
+    ang = math.radians(pose["ang"])
+    b.limb(b.far, far, look.sleeve, look.hand)
+    if pose["back"] and not gone:
+        put_weapon(c, id, low, ang, pose["len"], *lo)
+    out.append(c)
+    c = Canvas(W, H, OX, OY)
+    b = Body(c, pose)
+    trunk(b, look)
+    cut(c, b, True)
+    out.append(c)
+    c = Canvas(W, H, OX, OY)
+    b = Body(c, pose)
+    trunk(b, look)
+    cut(c, b, False)
+    if not pose["back"] and not gone:
+        put_weapon(c, id, low, ang, pose["len"], *lo)
+        if two or pose.get("hold2"):
+            b.fist(far, look.hand)
+    b.limb(b.near, near, look.sleeve, look.hand, fore)
+    out.append(c)
+    return out, b, low
+
+
+def draw(id, pose, grip, look=HERO):
+    """겹을 모두 겹친 그림"""
+    cs, b, low = layers_of(id, pose, grip, look)
+    out = Image.new("RGBA", (W * K, H * K))
+    for c in cs:
+        out.alpha_composite(c.image())
+    return out
 
 
 # --- 동작 -------------------------------------------------------------
@@ -225,7 +278,7 @@ AXE = P(hip=(0, -26.6), lean=0.08, twist=0.35, fb=(-6, 0), ff=(7, 0), hand=(0, 1
 KATANA = P(hip=(0, -25.8), lean=0.1, twist=0.2, fb=(-8, 0), ff=(8, 0), hand=(8, 11), ang=-38.0, tail=0.15)
 
 MOVES = {
-    "bat": dict(grip=(11.6, 15.8), hit=0.42, keys=[
+    "bat": dict(grip=((11.6, 0), (15.8, 0)), time=(0.13, 0.42), hit=0.42, keys=[
         (0.0, BAT),
         (0.14, P(BAT, hip=(-4.5, -24.8), lean=-0.06, twist=1.15, ff=(5, 4.5), hand=(-7, 1.5), ang=-138.0, tail=0.0)),  # 앞발을 들고 뒤로 감는다
         (0.26, P(BAT, hip=(-1, -24.0), lean=0.0, twist=0.95, ff=(13, 0), hand=(-5, 4.5), ang=-166.0, len=0.95, tail=0.2)),  # 내딛는다
@@ -237,7 +290,7 @@ MOVES = {
         (0.88, P(BAT, hip=(1, -25.0), lean=0.0, twist=-0.1, fb=(-8, 0), ff=(9, 1.5), hand=(3, 2), ang=-460.0, len=0.95, tail=0.0)),
         (1.0, P(BAT, ang=-472.0)),
     ], frames=[0.07, 0.14, 0.26, 0.32, 0.365, 0.42, 0.47, 0.54, 0.66, 0.78, 0.89]),
-    "axe": dict(grip=(11.4, 22.0), hit=0.5, keys=[
+    "axe": dict(grip=((11.4, 0), (22.0, 0)), time=(0.19, 0.56), hit=0.5, keys=[
         (0.0, AXE),
         (0.12, P(AXE, hip=(-3, -25.8), lean=-0.02, twist=0.6, hand=(1, 3), ang=-92.0, slide=28, tail=0.0)),
         (0.26, P(AXE, hip=(-5, -26.2), lean=-0.2, twist=0.8, nod=-0.05, ff=(8, 4.0), hand=(1, -11), ang=-128.0, slide=20, tail=0.1)),
@@ -249,20 +302,188 @@ MOVES = {
         (0.84, P(AXE, hip=(2, -23.6), lean=0.3, twist=0.1, fb=(-8, 0), ff=(11, 0), hand=(4, 13), ang=10.0, slide=22, tail=0.0)),
         (1.0, AXE),
     ], frames=[0.09, 0.18, 0.28, 0.38, 0.43, 0.465, 0.5, 0.56, 0.68, 0.8, 0.91]),
-    "katana": dict(grip=(10.4, 16.8), hit=0.4, keys=[
+    "katana": dict(grip=((10.4, 0), (16.8, 0)), time=(0.11, 0.36), hit=0.4, keys=[
         (0.0, KATANA),
-        (0.16, P(KATANA, hip=(-3, -22.6), lean=0.24, twist=-0.7, nod=-0.05, fb=(-11, 0), ff=(8, 0), hand=(3, 15), ang=160.0, len=0.9, back=True, tail=0.2)),  # 허리춤으로 칼을 거둔다
-        (0.28, P(KATANA, hip=(-3, -21.0), lean=0.34, twist=-1.0, nod=-0.1, fb=(-12, 0), ff=(9, 2.0), hand=(0, 16), ang=165.0, len=0.9, back=True, tail=0.3)),
-        (0.35, P(KATANA, hip=(4, -20.4), lean=0.3, twist=-0.5, nod=-0.08, fb=(-15, 1.6), ff=(19, 0), hand=(10, 12), ang=92.0, len=0.55, off=(-5, 16), tail=1.0)),
-        (0.4, P(KATANA, hip=(6, -20.2), lean=0.22, twist=0.1, nod=-0.05, fb=(-17, 2.2), ff=(19, 0), hand=(18, 5), ang=2.0, off=(-7, 15), tail=1.3)),  # 앞으로 깊이 내딛으며 벤다
-        (0.47, P(KATANA, hip=(6.5, -20.6), lean=0.1, twist=0.8, nod=0.05, fb=(-17, 2.2), ff=(19, 0), hand=(12, -7), ang=-52.0, off=(-6, 14), tail=1.0)),
-        (0.56, P(KATANA, hip=(6.5, -21.0), lean=0.02, twist=1.1, nod=0.08, fb=(-17, 1.8), ff=(19, 0), hand=(4, -13), ang=-80.0, off=(-4, 14), tail=0.5)),  # 칼끝이 하늘로 빠진다
-        (0.72, P(KATANA, hip=(5, -21.8), lean=0.04, twist=1.0, nod=0.05, fb=(-15, 1.0), ff=(17, 0), hand=(4, -11), ang=-76.0, off=(-2, 13), tail=0.1)),
-        (0.86, P(KATANA, hip=(1, -23.6), lean=0.08, twist=0.5, fb=(-10, 0), ff=(11, 1.0), hand=(7, 4), ang=-48.0, tail=0.0)),
-        (1.0, P(KATANA, ang=-38.0)),
-    ], frames=[0.08, 0.17, 0.28, 0.33, 0.365, 0.4, 0.44, 0.5, 0.6, 0.74, 0.87]),
+        (0.14, P(KATANA, hip=(-3, -25.8), lean=-0.02, twist=0.3, ff=(7, 2), hand=(5, -4), ang=-78.0, tail=0.0)),
+        (0.26, P(KATANA, hip=(-4, -25.8), lean=-0.14, twist=0.3, nod=0.05, ff=(9, 3.5), hand=(1, -14), ang=-128.0, tail=0.1)),  # 두 손으로 머리 위까지 든다
+        (0.33, P(KATANA, hip=(2, -24.8), lean=0.04, twist=0.1, fb=(-9, 1.4), ff=(15, 0), hand=(9, -13), ang=-76.0, tail=0.8)),
+        (0.4, P(KATANA, hip=(5, -23.4), lean=0.2, twist=-0.1, nod=0.05, fb=(-10, 2.4), ff=(15, 0), hand=(17, -1), ang=-6.0, tail=1.1)),  # 한 발 내딛으며 곧게 내려벤다
+        (0.47, P(KATANA, hip=(5.5, -22.8), lean=0.26, twist=-0.2, nod=0.05, fb=(-10, 2.4), ff=(15, 0), hand=(14, 9), ang=26.0, tail=0.8)),
+        (0.66, P(KATANA, hip=(5, -23.0), lean=0.22, twist=-0.1, nod=0.05, fb=(-10, 1.8), ff=(15, 0), hand=(13, 10), ang=20.0, tail=0.2)),
+        (0.84, P(KATANA, hip=(2, -24.8), lean=0.14, twist=0.1, ff=(11, 0), hand=(10, 11), ang=-14.0, tail=0.0)),
+        (1.0, KATANA),
+    ], frames=[0.08, 0.17, 0.26, 0.31, 0.345, 0.37, 0.4, 0.44, 0.5, 0.66, 0.82, 0.93]),
 }
-CD = {"bat": 0.6, "axe": 0.95, "katana": 0.5}
+
+
+def swing(ready, *keys, **kw):
+    """keys: (시각, 자세 값). 처음과 끝은 준비 자세"""
+    end = P(ready, ang=ready["ang"] + kw.pop("wrap", 0.0))
+    if ready["yaw"] is not None:
+        end["yaw"] += kw.pop("turn")
+    frames = kw.pop("frames")
+    return dict(keys=[(0.0, ready)] + [(t, P(ready, **v)) for t, v in keys] + [(1.0, end)], frames=frames, **kw)
+
+
+# 단검: 낮게 도사렸다가 짧고 빠르게 찌른다. 빈손은 앞을 막는다
+KNIFE = P(hip=(0, -24.6), lean=0.26, twist=0.15, nod=-0.1, fb=(-9, 0), ff=(8, 0), hand=(9, 8), ang=-14.0, off=(9, 1))
+MOVES["knife"] = swing(KNIFE,
+    (0.18, dict(hip=(-2, -24.0), lean=0.2, twist=0.9, hand=(-3, 9), ang=-4.0, off=(12, 0))),
+    (0.32, dict(hip=(6, -22.4), lean=0.42, twist=-0.9, nod=-0.15, fb=(-13, 1.8), ff=(15, 0), hand=(20, 3), ang=0.0, off=(-3, 9), tail=0.9)),
+    (0.5, dict(hip=(6, -22.4), lean=0.4, twist=-0.8, nod=-0.15, fb=(-13, 1.8), ff=(15, 0), hand=(18, 4), ang=2.0, off=(-2, 9), tail=0.4)),
+    (0.75, dict(hip=(2, -24.0), lean=0.3, twist=-0.2, ff=(11, 0), hand=(11, 8), ang=-8.0, off=(5, 4))),
+    grip=((14.6, 0), None), hit=0.32, time=(0.07, 0.21), frames=[0.1, 0.2, 0.27, 0.32, 0.45, 0.62, 0.8])
+
+# 카람빗: 손목을 돌려 내려 긋고, 되돌려 올려 긋는다
+KARAM = P(KNIFE, hip=(0, -23.6), lean=0.3, twist=0.3, hand=(9, 5), ang=-42.0, off=(8, 4))
+MOVES["knife2"] = swing(KARAM,
+    (0.14, dict(hip=(-2, -23.6), lean=0.18, twist=1.0, hand=(2, -8), ang=-118.0, off=(12, 1))),
+    (0.28, dict(hip=(5, -21.8), lean=0.4, twist=-0.4, fb=(-12, 1.4), ff=(14, 0), hand=(18, 0), ang=0.0, off=(0, 8), tail=0.8)),
+    (0.4, dict(hip=(6, -21.0), lean=0.46, twist=-1.1, fb=(-12, 1.6), ff=(14, 0), hand=(8, 14), ang=74.0, off=(-3, 8), tail=0.5)),
+    (0.52, dict(hip=(6, -21.6), lean=0.36, twist=-0.2, fb=(-12, 1.6), ff=(14, 0), hand=(19, 3), ang=-8.0, off=(0, 8), tail=0.7)),
+    (0.62, dict(hip=(5, -22.4), lean=0.2, twist=0.9, fb=(-12, 1.0), ff=(13, 0), hand=(10, -10), ang=-88.0, off=(6, 6), tail=0.4)),
+    (0.8, dict(hip=(2, -23.0), lean=0.24, twist=0.7, ff=(10, 0), hand=(8, -4), ang=-72.0)),
+    grip=((16.0, -0.3), None), hit=0.28, time=(0.07, 0.21), frames=[0.08, 0.15, 0.22, 0.28, 0.34, 0.41, 0.47, 0.53, 0.6, 0.72, 0.88])
+MOVES["knife2_throw"] = swing(KARAM,
+    (0.2, dict(hip=(-5, -24.0), lean=-0.1, twist=1.3, ff=(6, 4), hand=(-10, -6), ang=-150.0, off=(14, 0))),
+    (0.42, dict(hip=(5, -22.8), lean=0.34, twist=-0.8, fb=(-13, 2.2), ff=(16, 0), hand=(19, -3), ang=-10.0, off=(-4, 8), tail=1.0, gone=True)),
+    (0.6, dict(hip=(7, -21.0), lean=0.55, twist=-1.3, fb=(-13, 2.6), ff=(16, 0), hand=(10, 13), ang=60.0, off=(-6, 6), tail=0.5, gone=True)),
+    (0.99, dict(gone=True)),
+    grip=((16.0, -0.3), None), hit=0.42, time=(0.06, 0.32), charge=0.2, frames=[0.2, 0.3, 0.42, 0.5, 0.6, 0.75, 0.9])
+MOVES["knife2_bare"] = dict(MOVES["knife2"], keys=[(0.0, P(KARAM, gone=True, off=(10, 2))), (1.0, P(KARAM, gone=True, off=(10, 2)))], frames=[])
+
+# 철조망 배트: 어깨에 걸쳤다가 아래에서 위로 퍼 올린다
+BAT2 = P(hip=(0, -26.2), lean=0.0, twist=0.5, fb=(-8, 0), ff=(7, 0), hand=(5, 5), ang=-142.0)
+MOVES["bat2"] = swing(BAT2,
+    (0.18, dict(hip=(-5, -23.4), lean=0.12, twist=1.25, fb=(-9, 0), ff=(5, 3), hand=(-7, 10), ang=-196.0, tail=0.1)),
+    (0.3, dict(hip=(-1, -21.6), lean=0.2, twist=0.8, fb=(-9, 0), ff=(14, 0), hand=(-3, 13), ang=-232.0, len=0.9, tail=0.4)),
+    (0.42, dict(hip=(5, -22.6), lean=0.02, twist=-0.5, fb=(-12, 2.2), ff=(14, 0), hand=(12, 8), ang=-344.0, tail=1.1)),
+    (0.52, dict(hip=(6, -24.6), lean=-0.16, twist=-1.1, nod=0.0, fb=(-11, 3.4), ff=(14, 0), hand=(12, -8), ang=-410.0, tail=1.0)),
+    (0.66, dict(hip=(5.5, -25.4), lean=-0.24, twist=-1.3, nod=-0.05, fb=(-10, 3.4), ff=(14, 0), hand=(4, -10), ang=-480.0, len=0.85, back=True, tail=0.4)),
+    (0.8, dict(hip=(4, -25.4), lean=-0.16, twist=-1.0, fb=(-9, 1.6), ff=(12, 0), hand=(4, -7), ang=-488.0, len=0.85, back=True)),
+    grip=((11.6, 0), (15.8, 0)), hit=0.42, time=(0.14, 0.44), charge=0.18, wrap=-360.0, frames=[0.09, 0.18, 0.28, 0.34, 0.38, 0.42, 0.47, 0.54, 0.66, 0.79, 0.9])
+
+# 창: 앞발을 크게 내딛으며 길게 찌른다. 뒷손이 자루를 밀어 준다
+SPEAR = P(hip=(-1, -25.4), lean=0.1, twist=0.4, fb=(-9, 0), ff=(8, 0), hand=(-6, 9), ang=-3.0, swap=True)
+MOVES["spear"] = swing(SPEAR,
+    (0.2, dict(hip=(-6, -24.0), lean=0.04, twist=1.0, ff=(6, 3), hand=(-13, 7), ang=-2.0, tail=0.0)),
+    (0.36, dict(hip=(7, -20.6), lean=0.4, twist=-0.8, nod=-0.1, fb=(-13, 2.4), ff=(17, 0), hand=(13, 4), ang=0.0, slide=5, tail=1.2)),
+    (0.52, dict(hip=(7, -20.8), lean=0.38, twist=-0.7, nod=-0.1, fb=(-13, 2.4), ff=(17, 0), hand=(11, 5), ang=0.0, slide=7, tail=0.5)),
+    (0.74, dict(hip=(3, -23.0), lean=0.2, twist=0.2, fb=(-11, 0), ff=(14, 0), hand=(-4, 9), ang=-2.0, slide=12)),
+    grip=((-4, 0), (13, 0)), hit=0.36, time=(0.11, 0.42), frames=[0.1, 0.2, 0.27, 0.32, 0.36, 0.44, 0.56, 0.7, 0.86])
+
+# 할버드: 끝을 세워 들고, 찌른 다음 허리를 돌려 넓게 벤다
+HALB = P(hip=(-1, -25.8), lean=0.08, twist=0.4, fb=(-9, 0), ff=(8, 0), hand=(-3, 11), ang=-34.0, swap=True)
+MOVES["spear2"] = swing(HALB,
+    (0.22, dict(hip=(-6, -23.6), lean=0.1, twist=1.1, ff=(7, 0), hand=(-13, 8), ang=-4.0, tail=0.0)),
+    (0.38, dict(hip=(8, -20.8), lean=0.36, twist=-0.7, nod=-0.1, fb=(-13, 2.2), ff=(17, 0), hand=(11, 5), ang=0.0, slide=6, tail=1.1)),
+    (0.56, dict(hip=(8, -21.0), lean=0.34, twist=-0.6, nod=-0.1, fb=(-13, 2.2), ff=(17, 0), hand=(8, 6), ang=0.0, slide=8, tail=0.4)),
+    (0.78, dict(hip=(3, -23.6), lean=0.16, twist=0.2, fb=(-11, 0), ff=(14, 0), hand=(-3, 10), ang=-18.0)),
+    grip=((-4, 0), (13, 0)), hit=0.38, time=(0.11, 0.38), frames=[0.11, 0.22, 0.3, 0.34, 0.38, 0.48, 0.6, 0.75, 0.88])
+SWEEP = P(HALB, swap=False)
+MOVES["spear2_sweep"] = swing(HALB,
+    (0.16, dict(hip=(-5, -23.4), lean=0.02, twist=1.2, ff=(7, 2), hand=(-6, 5), ang=-160.0, slide=9, swap=False, tail=0.1)),
+    (0.28, dict(hip=(0, -21.6), lean=0.1, twist=0.7, ff=(16, 0), hand=(-1, 9), ang=-222.0, len=0.7, slide=9, swap=False, tail=0.6)),
+    (0.4, dict(hip=(7, -20.8), lean=0.16, twist=-0.6, fb=(-13, 2.2), ff=(17, 0), hand=(13, 5), ang=-358.0, slide=9, swap=False, tail=1.2)),
+    (0.52, dict(hip=(8, -21.4), lean=0.04, twist=-1.2, fb=(-12, 3), ff=(17, 0), hand=(9, 0), ang=-412.0, len=0.85, slide=9, swap=False, tail=0.9)),
+    (0.68, dict(hip=(7, -22.6), lean=-0.02, twist=-1.2, fb=(-11, 2.4), ff=(16, 0), hand=(3, 1), ang=-455.0, slide=9, swap=False, tail=0.3)),
+    (0.84, dict(hip=(3, -24.4), lean=0.04, twist=-0.2, fb=(-10, 0), ff=(11, 1), hand=(1, 7), ang=-420.0, slide=11, swap=False)),
+    grip=((-4, 0), (13, 0)), hit=0.4, time=(0.12, 0.38), wrap=-360.0, frames=[0.08, 0.17, 0.27, 0.33, 0.365, 0.4, 0.45, 0.52, 0.64, 0.78, 0.92])
+
+# 대형 도끼: 어깨에 메고 있다가 무게에 끌려가듯 크게 돌린다
+AXE2 = P(hip=(-1, -26.0), lean=0.02, twist=0.4, fb=(-8, 0), ff=(7, 0), hand=(7, 7), ang=-146.0, slide=17)
+MOVES["axe2"] = swing(AXE2,
+    (0.16, dict(hip=(-6, -23.0), lean=0.08, twist=1.2, fb=(-10, 0), ff=(5, 2), hand=(-4, 9), ang=-190.0, slide=19, tail=0.0)),
+    (0.3, dict(hip=(-3, -21.0), lean=0.18, twist=1.0, fb=(-10, 0), ff=(14, 0), hand=(-3, 12), ang=-214.0, len=0.95, slide=17, tail=0.3)),
+    (0.4, dict(hip=(5, -20.4), lean=0.26, twist=0.0, fb=(-12, 1.6), ff=(16, 0), hand=(7, 11), ang=-290.0, len=0.75, slide=15.5, tail=0.9)),
+    (0.47, dict(hip=(8, -21.0), lean=0.16, twist=-0.8, fb=(-11, 2.6), ff=(16, 0), hand=(16, 5), ang=-360.0, slide=15.5, tail=1.3)),
+    (0.57, dict(hip=(11, -22.6), lean=0.04, twist=-1.3, fb=(-6, 4), ff=(16, 0), hand=(13, -6), ang=-425.0, slide=15.5, tail=1.0)),
+    (0.72, dict(hip=(11, -24.0), lean=-0.1, twist=-1.2, fb=(2, 5), ff=(16, 0), hand=(6, -8), ang=-490.0, slide=15.5, tail=0.3)),
+    (0.86, dict(hip=(6, -25.0), lean=-0.02, twist=-0.2, fb=(-4, 0), ff=(12, 0), hand=(7, 2), ang=-502.0, slide=16, tail=0.0)),
+    grip=((8, 0), (17, 0)), hit=0.47, time=(0.2, 0.55), charge=0.16, wrap=-360.0, frames=[0.08, 0.16, 0.27, 0.36, 0.41, 0.44, 0.47, 0.52, 0.6, 0.72, 0.85, 0.94])
+MOVES["axe2_spin"] = dict(grip=((8, 0), (17, 0)), hit=0.0, time=(0.1, 0.1), only=2, keys=[
+    (0.0, P(AXE2, hip=(0, -22.6), lean=0.16, twist=0.9, fb=(-9, 0), ff=(9, 0), hand=(8, 7), ang=16.0, len=0.45, slide=15.5, back=True, tail=1.2)),
+    (0.4, P(AXE2, hip=(0, -22.6), lean=0.12, twist=0.2, fb=(-9, 0), ff=(9, 0), hand=(15, 6), ang=2.0, len=0.95, slide=15.5, back=True, tail=1.2)),
+    (0.6, P(AXE2, hip=(0, -22.6), lean=0.12, twist=-0.2, fb=(-9, 0), ff=(9, 0), hand=(15, 6), ang=2.0, len=0.95, slide=15.5, tail=1.2)),
+    (1.0, P(AXE2, hip=(0, -22.6), lean=0.16, twist=-0.9, fb=(-9, 0), ff=(9, 0), hand=(6, 8), ang=26.0, len=0.45, slide=15.5, tail=1.2))],
+    frames=[0.3, 0.42, 0.58, 0.72, 0.9])
+
+# 방패: 어깨를 붙여 온몸으로 들이받는다
+SHIELD = P(hip=(0, -25.6), lean=0.1, twist=-0.1, fb=(-8, 0), ff=(7, 0), hand=(9, 6), ang=0.0, off=(7, 0))
+MOVES["shield"] = swing(SHIELD,
+    (0.2, dict(hip=(-5, -24.0), lean=0.16, twist=0.7, ff=(5, 2), hand=(4, 6), ang=-4.0, off=(5, 0), tail=0.0)),
+    (0.36, dict(hip=(9, -21.6), lean=0.46, twist=-1.1, nod=-0.2, fb=(-12, 2.4), ff=(15, 0), hand=(11, 3), ang=-6.0, off=(7, -2), tail=1.2)),
+    (0.54, dict(hip=(9, -21.6), lean=0.42, twist=-1.0, nod=-0.2, fb=(-12, 2.4), ff=(15, 0), hand=(10, 4), ang=-4.0, off=(7, -2), tail=0.5)),
+    (0.78, dict(hip=(3, -24.0), lean=0.2, twist=-0.3, fb=(-10, 0), ff=(11, 0), hand=(9, 5), ang=0.0)),
+    grip=((17.4, 0), None), hit=0.36, time=(0.1, 0.42), frames=[0.1, 0.2, 0.28, 0.36, 0.46, 0.6, 0.76, 0.9])
+
+# 플라즈마 방패: 두 다리를 벌리고 버틴다. 막는 순간 뒤로 밀렸다가 다시 민다
+WARD = P(hip=(-1, -22.4), lean=0.24, twist=-0.3, nod=-0.1, fb=(-14, 0), ff=(11, 0), hand=(11, 4), ang=0.0, off=(10, -3), tail=0.0)
+MOVES["shield2"] = swing(WARD,
+    (0.25, dict(hip=(-5, -21.4), lean=0.14, twist=0.0, fb=(-15, 0), hand=(7, 4), ang=-3.0, off=(6, -2), tail=-0.4)),
+    (0.6, dict(hip=(0, -21.8), lean=0.3, hand=(12, 4), off=(11, -3))),
+    grip=((17.4, 0), None), hit=0.25, time=(0.05, 0.25), frames=[0.12, 0.25, 0.42, 0.6, 0.8])
+
+# 흑도: 칼을 등 뒤로 감췄다가 허리를 돌려 허리 높이로 가로 벤다. 칼이 우리 쪽을 지나 앞으로 나온다
+KATANA2 = P(hip=(-1, -24.6), lean=0.12, twist=0.8, fb=(-10, 0), ff=(9, 0), hand=(-4, 10), yaw=158.0, tail=0.15)
+MOVES["katana2"] = swing(KATANA2,
+    (0.16, dict(hip=(-5, -22.4), lean=0.2, twist=1.3, fb=(-11, 0), ff=(8, 2), hand=(-8, 8), yaw=184.0, tail=0.0)),
+    (0.27, dict(hip=(-1, -21.4), lean=0.2, twist=0.9, fb=(-11, 0), ff=(16, 0), hand=(-4, 8), yaw=150.0, tail=0.4)),
+    (0.34, dict(hip=(3, -21.4), lean=0.16, twist=0.2, fb=(-12, 1.6), ff=(16, 0), hand=(6, 9), yaw=88.0, tail=1.0)),
+    (0.4, dict(hip=(6, -21.6), lean=0.12, twist=-0.5, fb=(-12, 2.4), ff=(16, 0), hand=(16, 7), yaw=14.0, tail=1.4)),
+    (0.48, dict(hip=(6.5, -21.8), lean=0.08, twist=-1.1, fb=(-12, 2.6), ff=(16, 0), hand=(13, 5), yaw=-48.0, tail=1.2)),
+    (0.6, dict(hip=(6.5, -22.0), lean=0.06, twist=-1.4, nod=0.05, fb=(-12, 2.2), ff=(16, 0), hand=(3, 6), yaw=-136.0, tail=0.6)),
+    (0.76, dict(hip=(6, -22.4), lean=0.08, twist=-1.3, fb=(-11, 1.4), ff=(15, 0), hand=(2, 7), yaw=-150.0, tail=0.1)),
+    (0.88, dict(hip=(2, -23.8), lean=0.12, twist=-0.2, fb=(-10, 0), ff=(11, 0), hand=(2, 9), yaw=-172.0)),
+    grip=((10.0, 0), (16.8, 0)), hit=0.4, time=(0.12, 0.4), charge=0.16, turn=-360.0, frames=[0.08, 0.16, 0.25, 0.3, 0.335, 0.37, 0.4, 0.435, 0.48, 0.54, 0.62, 0.75, 0.88])
+
+# 대형 망치: 느리게 들어 올려 땅까지 내려친다
+HAMMER = P(hip=(-1, -26.0), lean=0.12, twist=0.3, fb=(-8, 0), ff=(7, 0), hand=(1, 13), ang=-46.0, slide=24)
+MOVES["hammer"] = swing(HAMMER,
+    (0.12, dict(hip=(-2, -23.4), lean=0.28, twist=0.4, hand=(3, 14), ang=-30.0, slide=27)),
+    (0.26, dict(hip=(-4, -25.2), lean=-0.08, twist=0.7, hand=(1, 0), ang=-98.0, slide=25)),
+    (0.38, dict(hip=(-6, -26.0), lean=-0.28, twist=0.8, nod=0.05, ff=(9, 3), hand=(2, -13), ang=-168.0, slide=17, tail=0.2)),
+    (0.45, dict(hip=(1, -24.6), lean=0.06, twist=0.2, fb=(-9, 1.6), ff=(15, 0), hand=(9, -13), ang=-92.0, slide=15, tail=0.9)),
+    (0.52, dict(hip=(7, -18.4), lean=0.74, twist=-0.5, fb=(-13, 2.6), ff=(15, 0), hand=(13, 10), ang=34.0, slide=15, tail=1.4)),
+    (0.72, dict(hip=(7, -18.0), lean=0.76, twist=-0.5, fb=(-13, 2.6), ff=(15, 0), hand=(13, 11), ang=35.0, slide=15, tail=0.2)),
+    (0.86, dict(hip=(2, -21.0), lean=0.5, twist=0.0, fb=(-9, 0), ff=(11, 0), hand=(6, 15), ang=16.0, slide=22)),
+    grip=((9, 0), (24, 0)), hit=0.52, time=(0.26, 0.72), frames=[0.07, 0.14, 0.22, 0.31, 0.38, 0.43, 0.465, 0.49, 0.52, 0.6, 0.72, 0.82, 0.92])
+
+# 지진 망치: 앞에 늘어뜨렸다가 등 뒤로 크게 한 바퀴 돌려 내려친다. 공중에서는 몸을 접었다 꽂는다
+QUAKE = P(hip=(-1, -25.4), lean=0.16, twist=0.2, fb=(-9, 0), ff=(8, 0), hand=(5, 10), ang=30.0, slide=20)
+MOVES["hammer2"] = swing(QUAKE,
+    (0.16, dict(hip=(-4, -23.6), lean=0.2, twist=1.0, hand=(0, 14), ang=128.0, slide=20, tail=0.0)),
+    (0.28, dict(hip=(-6, -24.0), lean=0.0, twist=1.2, ff=(7, 2), hand=(-7, 6), ang=196.0, slide=18, tail=0.2)),
+    (0.4, dict(hip=(0, -25.4), lean=-0.1, twist=0.6, fb=(-9, 1.2), ff=(15, 0), hand=(3, -13), ang=262.0, slide=16, tail=0.8)),
+    (0.5, dict(hip=(8, -18.2), lean=0.72, twist=-0.6, fb=(-13, 2.8), ff=(16, 0), hand=(13, 9), ang=393.0, slide=15, tail=1.4)),
+    (0.72, dict(hip=(8, -18.0), lean=0.74, twist=-0.6, fb=(-13, 2.8), ff=(16, 0), hand=(13, 10), ang=394.0, slide=15, tail=0.2)),
+    (0.88, dict(hip=(2, -23.0), lean=0.34, twist=0.0, fb=(-9, 0), ff=(11, 0), hand=(7, 12), ang=390.0, slide=18)),
+    grip=((9, 0), (20, 0)), hit=0.5, time=(0.24, 0.6), wrap=360.0, frames=[0.08, 0.16, 0.23, 0.3, 0.36, 0.42, 0.46, 0.5, 0.6, 0.73, 0.86])
+MOVES["hammer2_air"] = dict(grip=((9, 0), (20, 0)), hit=0.0, time=(0.1, 0.1), only=2, keys=[
+    (0.0, P(QUAKE, hip=(0, -30), lean=0.62, twist=0.4, nod=0.1, fb=(-5, 15), ff=(5, 13), hand=(3, -13), ang=-160.0, slide=15, tail=1.6)),
+    (1.0, P(QUAKE, hip=(0, -30), lean=0.8, twist=-0.2, nod=0.1, fb=(-9, 13), ff=(4, 10), hand=(12, -9), ang=-60.0, slide=15, tail=1.8))], frames=[0.5, 1.0])
+MOVES["hammer2_land"] = dict(grip=((9, 0), (20, 0)), hit=0.0, time=(0.02, 0.4), only=2, keys=[
+    (0.0, P(QUAKE, hip=(2, -12.4), lean=0.9, twist=-0.5, nod=-0.2, fb=(-13, 2), ff=(12, 0), hand=(14, 8), ang=36.0, slide=15, tail=1.6)),
+    (0.6, P(QUAKE, hip=(2, -13.4), lean=0.88, twist=-0.5, nod=-0.2, fb=(-13, 2), ff=(12, 0), hand=(14, 9), ang=36.0, slide=15, tail=0.2)),
+    (1.0, QUAKE)], frames=[0.3, 0.6, 0.8])
+
+# 전기톱: 허리에 붙이고 온몸으로 민다. 떨림은 네 칸으로 그린다
+SAW = P(hip=(0, -25.2), lean=0.1, twist=0.2, fb=(-8, 0), ff=(7, 0), hand=(1, 14), ang=8.0, swap=True)
+
+
+def buzz(base, tilt):
+    return [(i / 4, P(base, hand=(base["hand"][0] + x, base["hand"][1] + y), ang=base["ang"] + r, hip=(base["hip"][0] + x * 0.4, base["hip"][1]), nod=y * 0.05))
+            for i, (x, y, r) in enumerate([(0, 0, 0), (0.9, -0.8, -tilt), (-0.5, 0.6, tilt * 0.4), (0.6, 0.9, tilt), (0, 0, 0)])]
+
+
+MOVES["saw"] = dict(grip=((7.6, 2), (15.4, -7.6)), hit=0.0, time=(0.02, 0.2), keys=buzz(SAW, 1.0), frames=[0.25])
+MOVES["saw_cut"] = dict(grip=((7.6, 2), (15.4, -7.6)), hit=0.0, time=(0.02, 0.2), loop=True,
+    keys=buzz(P(SAW, hip=(5, -22.6), lean=0.34, twist=-0.4, nod=-0.1, fb=(-14, 2), ff=(14, 0), hand=(4, 12), ang=0.0, tail=0.6), 3.0), frames=[0.25, 0.5, 0.75])
+SAW2 = P(hip=(0, -24.6), lean=0.04, twist=0.4, fb=(-10, 0), ff=(9, 0), hand=(-2, 13), ang=-16.0, swap=True)
+MOVES["saw2"] = dict(grip=((6.4, 2), (15.6, -9.0)), hit=0.0, time=(0.02, 0.2), keys=buzz(SAW2, 1.0), frames=[0.25])
+MOVES["saw2_cut"] = dict(grip=((6.4, 2), (15.6, -9.0)), hit=0.0, time=(0.02, 0.2), loop=True,
+    keys=buzz(P(SAW2, hip=(3, -21.4), lean=0.26, twist=-0.2, nod=-0.05, fb=(-15, 0), ff=(15, 0), hand=(4, 11), ang=-2.0, tail=0.7), 9.0), frames=[0.25, 0.5, 0.75])
+
 AIMS = [math.radians(a) for a in (-62, -32, 0, 28, 52)]
 
 
@@ -272,3 +493,173 @@ def at_time(id, t):
         if t <= t1:
             return blend(a, b, (t - t0) / (t1 - t0))
     return keys[-1][1]
+
+
+# --- 뽑기 -------------------------------------------------------------
+
+TIP = {"knife": 31, "knife2": 34, "bat": 42, "bat2": 42, "spear": 57, "spear2": 57, "axe": 42, "axe2": 45, "shield": 25, "shield2": 25, "katana": 50, "katana2": 52, "hammer": 44, "hammer2": 48, "saw": 45, "saw2": 50}
+COP_MOVES = [m for m in MOVES if "_" not in m] + ["saw_cut", "saw2_cut"]
+SHOULDER = ("axe2", "bat2")
+
+
+BREATHS = 10
+
+
+def times(name):
+    """그릴 때들. 적어 둔 때 사이를 한 번 더 나눠 움직임을 잇는다"""
+    m = MOVES[name]
+    keys = [0.0] + m["frames"]
+    ends = keys[1:] + [1.0 if not m.get("loop") else keys[-1] + 0.25]
+    out = []
+    for a, b in zip(keys, ends):
+        out += [a, round((a + b) / 2, 4)]
+    return out[:-1] if out[-1] >= 1.0 or not m["frames"] else out
+
+
+def shapes(name):
+    """동작에서 그릴 자세들. 끝에는 숨 쉬는 자세들과 뛰는 자세가 붙는다"""
+    m = MOVES[name]
+    out = [at_time(name, t) for t in times(name)]
+    r = out[0]
+    if name in ("hammer2_air", "hammer2_land", "axe2_spin") or m.get("loop"):
+        return out
+    for i in range(BREATHS):
+        q = 0.5 - 0.5 * math.cos(i / BREATHS * math.tau)
+        out.append(P(r, hip=(r["hip"][0], r["hip"][1] + 0.9 * q), lean=r["lean"] + 0.02 * q, hand=(r["hand"][0], r["hand"][1] + 0.9 * q), ang=r["ang"] + 1.6 * q, tail=r["tail"] + 0.08 * math.sin(i / BREATHS * math.tau)))
+    base = name.split("_")[0]
+    run = dict(lean=0.3, hip=(0, -26))
+    if base not in SHOULDER and not base.startswith(("shield", "saw", "knife", "spear")):
+        run.update(hand=(4, 11), ang=36.0, len=1.0)
+    out.append(P(r, **run))
+    return out
+
+
+def trimmed(c):
+    im = c.image()
+    box = im.getbbox()
+    if box is None:
+        return None, 0, 0
+    return im.crop(box), box[0] - OX * K, box[1] - OY * K
+
+
+def bake(job):
+    who, name, i, a = job
+    look = HERO if who == "hero" else COP
+    base, grip = name.split("_")[0], MOVES[name]["grip"]
+    out = []
+    for pose in shapes(name):
+        cs, b, _ = layers_of(base, aimed(pose, a), grip, look)
+        out.append(([trimmed(c) for c in cs], (round(b.hip[0], 1), round(b.hip[1], 1))))
+    path = []
+    hit = MOVES[name]["hit"]
+    t0, t1 = max(0.0, hit - 0.17), min(1.0, hit + 0.24)
+    c = Canvas(2, 2, 0, 0)
+    for k in range(25):
+        q = aimed(at_time(name, t0 + (t1 - t0) * k / 24), a)
+        b = Body(c, q)
+        low, _, _ = place(b, q, grip)
+        r = (TIP[base] - grip[0][0]) * q["len"]
+        ang = math.radians(q["ang"])
+        path += [round(low[0], 1), round(low[1], 1), round(low[0] + math.cos(ang) * r, 1), round(low[1] + math.sin(ang) * r, 1), int(q["back"])]
+    return job, out, (round(t0, 3), round(t1, 3), path)
+
+
+def strides(look, legs, lean, back=0.0, sway=0.0, crouch=0.0):
+    """걷는 다리만 [그림, 골반]"""
+    c = Canvas(W, H, OX, OY)
+    m = Man(c, plan(), legs, lean, 0.0, crouch)
+    m.pose = dict(tail=back, sway=sway)
+    trunk(m, look)
+    cut(c, m, True)
+    return trimmed(c), (round(m.hip[0], 1), round(m.hip[1], 1))
+
+
+class Atlas:
+    def __init__(self, w=4096):
+        self.w, self.items, self.seen = w, [], {}
+
+    def add(self, im):
+        if im is None:
+            return -1
+        key = (im.size, im.tobytes())
+        if key not in self.seen:
+            self.seen[key] = len(self.items)
+            self.items.append(im)
+        return self.seen[key]
+
+    def pack(self, path):
+        x = y = 1  # 칸 사이를 띄워야 늘려 그릴 때 옆 칸이 비치지 않는다
+        tall = 0
+        self.at = {}
+        for i in sorted(range(len(self.items)), key=lambda k: -self.items[k].height):
+            im = self.items[i]
+            if x + im.width + 1 > self.w:
+                x, y, tall = 1, y + tall + 2, 0
+            self.at[i] = (x, y, im.width, im.height)
+            x += im.width + 2
+            tall = max(tall, im.height)
+        out = Image.new("RGBA", (self.w, y + tall + 1))
+        for i, r in self.at.items():
+            out.paste(self.items[i], r[:2])
+        out.save(Path(__file__).resolve().parent.parent / "art" / path, compress_level=4)
+        return out.size
+
+
+def main():
+    aims = {"hero": AIMS, "cop": [AIMS[1], AIMS[2], AIMS[3]]}
+    jobs = []
+    for who, names in (("hero", list(MOVES)), ("cop", COP_MOVES)):
+        for n in names:
+            for i, a in enumerate(aims[who]):
+                if "only" not in MOVES[n] or a == 0:
+                    jobs.append((who, n, i, a))
+    with Pool() as pool:
+        done = pool.map(bake, jobs, chunksize=1)
+    text = ["class_name Moves", "extends RefCounted", "## tools/fight.py 가 만든 파일. 손으로 고치지 않는다.",
+            "## 근접 공격 그림의 칸. 한 칸은 그림 셋(뒤, 다리, 앞)의 [x, y, w, h, 발끝에서 잰 x, y](도트 수)와 골반 자리 두 수로 모두 20개다", "",
+            "const AIMS := {%s}" % ", ".join('"%s": [%s]' % (k, ", ".join("%.4f" % a for a in v)) for k, v in aims.items()),
+            "## hit: 맞는 때(0~1), wind: 맞기까지 걸리는 초, rest: 맞은 뒤 돌아오는 초, t: 칸마다의 때. 뒤에는 숨 쉬는 칸들(extra)과 뛰는 칸 하나가 더 있다",
+            "const LIST := {"]
+    for n, m in MOVES.items():
+        extra = 0 if n in ("hammer2_air", "hammer2_land", "axe2_spin") or m.get("loop") else BREATHS
+        text.append('\t"%s": {"hit": %s, "wind": %s, "rest": %s, "charge": %s, "extra": %d, "t": [%s]},' % (n, m["hit"], *m["time"], m.get("charge", 0.0), extra, ", ".join(map(str, times(n)))))
+    text.append("}")
+    start, trails, data, legs = {}, {}, {}, {}
+    for who in aims:
+        atlas, flat = Atlas(), []
+        start[who] = {}
+        for (w, n, i, _), frames, path in done:
+            if w != who:
+                continue
+            start[who].setdefault(n, {})[i] = len(flat)
+            trails.setdefault(who, {}).setdefault(n, {})[i] = path
+            for layers, hip in frames:
+                flat.append(([(atlas.add(im), x, y) for im, x, y in layers], hip))
+        steps = [strides(HERO if who == "hero" else COP, q["legs"], q["lean"], q.get("back", 0.0), q.get("sway", 0.0)) for q in (hero_steps() if who == "hero" else cop_steps())]
+        steps = [(atlas.add(im), x, y, hip) for (im, x, y), hip in steps]
+        print(who, len(flat), atlas.pack("fight_%s.png" % who))
+        nums = []
+        for ls, hip in flat:
+            for k, x, y in ls:
+                nums += [*atlas.at[k], x, y] if k >= 0 else [0] * 6
+            nums += hip
+        data[who] = nums
+        legs[who] = [[*atlas.at[k], x, y, *hip] for k, x, y, hip in steps]
+    text.append("## 동작의 첫 칸: 겨눈 쪽마다\nconst START := {")
+    for who in aims:
+        text.append('\t"%s": {%s},' % (who, ", ".join('"%s": [%s]' % (n, ", ".join(str(v[i]) for i in sorted(v))) for n, v in start[who].items())))
+    text.append("}\n## 걷는 다리: hero.png 와 같은 차례\nconst LEGS := {")
+    for who in aims:
+        text.append('\t"%s": %s,' % (who, legs[who]))
+    text.append("}\n## 무기가 지나간 길: [첫 때, 끝 때, [손 x, y, 끝 x, y, 몸 너머인가] 25번]\nconst PATHS := {")
+    for who in aims:
+        text.append('\t"%s": {%s},' % (who, ", ".join('"%s": [%s]' % (n, ", ".join("[%s, %s, %s]" % v[i] for i in sorted(v))) for n, v in trails[who].items())))
+    text.append("}\nconst CELLS := {")
+    for who in aims:
+        text.append('\t"%s": %s,' % (who, data[who]))
+    text.append("}\n")
+    (Path(__file__).resolve().parent.parent / "scripts" / "moves.gd").write_text("\n".join(text))
+
+
+if __name__ == "__main__":
+    main()

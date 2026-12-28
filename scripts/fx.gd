@@ -5,11 +5,12 @@ extends Node2D
 const MAX_PARTS := 700
 const MAX_STAINS := 700
 const MAX_CORPSES := 26
-const MAX_PIECES := 24
+const MAX_PIECES := 40
 const CORPSE_TIME := 14.0
+const DROP_TIME := 9.0
 const BLOOD := [Color("7a1620"), Color("981f2a"), Color("55101a")]
 const CASINGS := {"pistol": Color("e0b050"), "smg": Color("e0b050"), "shotgun": Color("c8402f"),
-	"rifle": Color("d8a040"), "sniper": Color("f0c860"), "lmg": Color("e0b050"), "rpg": Color("6a6f58")}
+	"rifle": Color("d8a040"), "lmg": Color("e0b050")}
 
 var g: Game
 var ground := Node2D.new()
@@ -21,6 +22,7 @@ var lights: Array[Dictionary] = []
 var rings: Array[Dictionary] = []
 var nums: Array[Dictionary] = []
 var ghosts: Array[Dictionary] = []
+const CAR := preload("res://art/car.png")
 var corpses: Array[Dictionary] = []
 var arrows: Array[Dictionary] = []
 var pieces: Array[Dictionary] = []  ## 바닥에 구르는 팔과 무기
@@ -92,7 +94,7 @@ func corpse(z: Zombie, opt := {}) -> void:
 		for i in 8:
 			part(z.center(), Vector2(randf_range(-60, 60), randf_range(-70, 10)), Actors.CLOTH.bird, 2.0, randf_range(0.8, 1.6), {"grav": 60.0, "drag": 2.5})
 	elif z.type == "dog":
-		for i in range(mini(int(z.fall_t / 0.07), 7) if z.down > 0.0 else 0, 8):
+		for i in range(mini(int(z.fall_t / 0.56 * s.tumbles), s.tumbles - 1) if z.down > 0.0 else 0, s.tumbles):
 			c.seq.append([s.tumble + i, z.face])
 		c.vy = -90.0
 	elif z.crawl:
@@ -120,12 +122,12 @@ func corpse(z: Zombie, opt := {}) -> void:
 			kind = "front"
 		var turned := -z.face
 		match kind:
-			"back": c.seq = range(8).map(func(i): return [s.back + i, z.face])
-			"fold": c.seq = range(8).map(func(i): return [s.fold + i, z.face])
-			"front": c.seq = range(6).map(func(i): return [s.fall + i, z.face]) + [[s.dead, z.face]]
-			"spin": c.seq = [[s.back, z.face], [s.back + 1, z.face], [s.fold, turned], [s.fall + 1, turned], [s.fall + 2, turned], [s.fall + 4, turned], [s.fall + 5, turned], [s.dead, turned]]
+			"back": c.seq = range(s.backs).map(func(i): return [s.back + i, z.face])
+			"fold": c.seq = range(s.backs).map(func(i): return [s.fold + i, z.face])
+			"front": c.seq = range(s.falls).map(func(i): return [s.fall + i, z.face]) + [[s.dead, z.face]]
+			"spin": c.seq = range(4).map(func(i): return [s.back + i, z.face]) + range(2).map(func(i): return [s.fold + i, turned]) + range(2, s.falls).map(func(i): return [s.fall + i, turned]) + [[s.dead, turned]]
 			"still_front": c.seq = [[s.dead, z.face]]
-			"still_back": c.seq = [[s.back + 7, z.face]]
+			"still_back": c.seq = [[s.back + s.backs - 1, z.face]]
 
 
 ## 폭발 좀비가 터진다: 불꽃 없이 검붉은 피와 살점이 사방으로 튄다
@@ -150,7 +152,23 @@ func gore_player(p: Player) -> void:
 	blood(p.pivot(), Vector2.UP, 26, p.d)
 
 
+## 총에서 떨어져 바닥을 구르는 탄창이나 큰 탄피
+func drop(kind: String, at: Vector2, d: float, v: Vector2, face: int) -> void:
+	var heavy := Data.HEAVY.has(kind)
+	_piece({"drop": Hitbox.DROPS.find(kind), "x": at.x, "y": at.y - d, "d": d, "rot": randf_range(-0.5, 0.5), "face": face, "rest": 3.5 if heavy else 1.5, "heavy": heavy}, Vector2.ZERO)
+	pieces[-1].v = v
+	pieces[-1].spin = signf(v.x + 0.01) * randf_range(4.0, 8.0) * (0.5 if heavy else 1.6)
+	if kind.begins_with("cell"):  # 다 쓴 전지는 떨어지며 불꽃을 튀긴다
+		pieces[-1].live = 1.4
+
+
 func casing(at: Vector2, face: int, weapon: String, floor_y: float) -> void:
+	if Data.SHELLS.has(weapon):
+		drop(Data.SHELLS[weapon], at, floor_y - Data.GROUND, Vector2(-face * randf_range(45, 95), randf_range(-170, -110)), face)
+		return
+	weapon = weapon.trim_suffix("2")
+	if not CASINGS.has(weapon):
+		return
 	part(at, Vector2(-face * randf_range(30, 80), randf_range(-150, -90)), CASINGS[weapon],
 		3.0 if weapon in ["shotgun", "sniper"] else 2.0, 5.0, {"bounce": true, "floor": floor_y})
 
@@ -294,6 +312,8 @@ func blow(at: Vector2, r: float) -> void:
 ## 조각 하나의 움직임: 떨어지고, 튕기고, 구르다 눕는다. 밟고 지나가면 발에 차인다
 func _roll(c: Dictionary, dt: float) -> void:
 	c.t += dt
+	if c.has("live") and c.t < c.live and randf() < dt * 14.0:
+		part(Vector2(c.x, c.y + c.d), Vector2(randf_range(-70, 70), randf_range(-90, -20)), Color("9ce8ff"), 1.0, 0.18)
 	var ground_y: float = Data.GROUND - c.rest
 	if c.y < ground_y or c.v.y < 0.0:
 		c.v.y += 620.0 * dt
@@ -304,6 +324,8 @@ func _roll(c: Dictionary, dt: float) -> void:
 	if c.y >= ground_y:
 		c.y = ground_y
 		if c.v.y > 70.0:
+			if c.has("drop"):
+				Sfx.play("clank", 0.35 if c.heavy else 0.12, 0.25)
 			c.v = Vector2(c.v.x * 0.65, -c.v.y * 0.38)
 			c.spin *= 0.55
 			if c.has("wet"):
@@ -439,7 +461,7 @@ func tick(dt: float) -> void:
 	for a in arrows:
 		a.t += dt
 	arrows = arrows.filter(func(a): return a.t < 8.0)
-	pieces = pieces.filter(func(c): return c.t < CORPSE_TIME)
+	pieces = pieces.filter(func(c): return c.t < (DROP_TIME if c.has("drop") else CORPSE_TIME))
 	corpses = corpses.filter(func(c): return c.t < CORPSE_TIME)
 	parts = parts.filter(func(p): return p.life > 0.0)
 	for n in nums:
@@ -478,9 +500,9 @@ func _draw_ground() -> void:
 			Art.draw(ground, c.id, c.row, c.lie, at + Vector2(-c.dir * c.h * 0.4 * k, -5.0 * k), c.face, k * k * PI / 2.0 * c.dir, tint)
 		elif c.has("spin"):
 			var s: Dictionary = Hitbox.SETS.bird
-			Art.draw(ground, c.id, c.row, s.lie if c.y >= Data.GROUND else s.tumble + int(c.t / 0.05) % 8, at, c.face, 0.0, tint)
+			Art.draw(ground, c.id, c.row, s.lie if c.y >= Data.GROUND else s.tumble + int(c.t / 0.4 * s.tumbles) % int(s.tumbles), at, c.face, 0.0, tint)
 		else:
-			var step: Array = c.seq[mini(int(c.t / 0.06), c.seq.size() - 1)]
+			var step: Array = c.seq[mini(int(c.t / 0.034), c.seq.size() - 1)]
 			Art.draw(ground, c.id + c.lost, c.row, step[0], at, step[1], 0.0, tint)
 
 
@@ -491,7 +513,7 @@ func _draw_ground() -> void:
 
 	for a in arrows:
 		var fade := clampf(8.0 - a.t, 0.0, 1.0)
-		ground.draw_set_transform(a.p.round(), a.rot + sin(a.t * 60.0) * 0.12 * maxf(0.0, 1.0 - a.t * 5.0))
+		ground.draw_set_transform(a.p, a.rot + sin(a.t * 60.0) * 0.12 * maxf(0.0, 1.0 - a.t * 5.0))
 		ground.draw_rect(Rect2(-14, 0, 14, 1), Color(Color("b08a5a"), fade))
 		ground.draw_rect(Rect2(-15, -1, 3, 3), Color(Color("c04a40"), fade))
 	ground.draw_set_transform(Vector2.ZERO)
@@ -500,7 +522,9 @@ func _draw_ground() -> void:
 func _draw_piece(on: CanvasItem, c: Dictionary) -> void:
 	var tint := Color(0.85, 0.83, 0.86, clampf((CORPSE_TIME - c.t) / 2.0, 0.0, 1.0))
 	var at := Vector2(c.x, c.y + c.d)
-	if c.has("held"):
+	if c.has("drop"):
+		Art.draw(on, "drops", 0, c.drop, at, c.face, c.rot, Color(tint, clampf((DROP_TIME - c.t) / 1.5, 0.0, 1.0)))
+	elif c.has("held"):
 		Art.draw_held(on, c.held, at, c.rot, c.face, tint)
 	else:
 		Art.draw(on, "arms", c.row, posmod(roundi((rad_to_deg(c.rot) + 180.0) / 15.0), 24), at, 1, 0.0, tint)
@@ -517,11 +541,11 @@ func _draw() -> void:
 		var c: Color = p.c
 		if p.life < 0.3:
 			c.a *= p.life / 0.3
-		draw_rect(Rect2((p.p - Vector2(s, s) / 2.0).round(), Vector2(s, s)), c)
+		draw_rect(Rect2(p.p - Vector2(s, s) / 2.0, Vector2(s, s)), c)
 	for b in g.bullets:
 		if b.has("slash"):  # 흑도가 날린 베기
 			var side := signf(b.v.x)
-			draw_set_transform(b.p.round(), 0.0, Vector2(side, 1.0))
+			draw_set_transform(b.p, 0.0, Vector2(side, 1.0))
 			var fade := clampf(b.life * 5.0, 0.0, 1.0)
 			for i in 3:
 				draw_arc(Vector2(-20 - i * 5, 0) * b.slash, 30.0 * b.slash, -1.15, 1.15, 16, [Color(0.95, 0.93, 1.0, fade), Color(0.05, 0.04, 0.07, 0.95 * fade), Color(0.03, 0.02, 0.05, 0.7 * fade)][i], [2.0, 5.0, 6.0][i])
@@ -533,7 +557,7 @@ func _draw() -> void:
 			draw_rect(Rect2((b.p - Vector2(s, s) / 2.0).round(), Vector2(s, s)), Color((BLUE if b.has("blue") else [Color("fff0a0"), Color("ffa030"), Color("d8481c")])[clampi(int(k * 3.0), 0, 2)], 0.85 - k * 0.4))
 			continue
 		if b.has("shell"):  # 유탄
-			draw_set_transform(b.p.round(), b.v.angle())
+			draw_set_transform(b.p, b.v.angle())
 			draw_circle(Vector2(0, 0), 4.0, Color("14101c"))
 			draw_circle(Vector2(0, 0), 3.0, Color("6e7450"))
 			draw_rect(Rect2(-4, -3, 3, 6), Color("b89a50"))
@@ -545,7 +569,7 @@ func _draw() -> void:
 			draw_line(b.p - b.v.normalized() * 30.0, b.p, Color("fff8e0"), 2.5)
 			continue
 		if b.arrow:
-			draw_set_transform(b.p.round(), b.v.angle())
+			draw_set_transform(b.p, b.v.angle())
 			if b.has("burst"):
 				for i in 5:
 					var s := roundf(8.0 - i * 1.3)
@@ -556,7 +580,7 @@ func _draw() -> void:
 			draw_set_transform(Vector2.ZERO)
 			continue
 		if b.has("home") or b.has("ice"):  # 유도 미사일
-			draw_set_transform(b.p.round(), b.v.angle())
+			draw_set_transform(b.p, b.v.angle())
 			var tip := Color("a8e4ff") if b.has("ice") else Color("ff6a40")
 			draw_rect(Rect2(-9, -2, 14, 4), Color("c8ccd4"))
 			draw_rect(Rect2(-9, 1, 14, 1), Color("7a8090"))
@@ -566,7 +590,7 @@ func _draw() -> void:
 			draw_set_transform(Vector2.ZERO)
 			continue
 		if b.blast > 0.0:
-			draw_set_transform(b.p.round(), b.v.angle())
+			draw_set_transform(b.p, b.v.angle())
 			draw_rect(Rect2(-8, -2, 9, 4), Color("6a7450"))
 			draw_rect(Rect2(1, -1, 3, 2), Color("c8402f"))
 			draw_rect(Rect2(-16, -1, 8, 2), Color("ffb040"))
@@ -619,14 +643,14 @@ func _draw() -> void:
 		draw_rect(Rect2(roundf(s.p.x) - 4, roundf(Data.GROUND + s.d) - 1, 8, 2), Color(0, 0, 0, 0.4))
 		_glob(s.p + Vector2(0, s.d), s.v.normalized(), 0.75)
 	if not g.blade.is_empty():
-		Art.draw(self, "items", Hitbox.ITEMS.find("knife2"), posmod(int(g.blade.t * 26.0) * 7, 72), g.blade.p + Vector2.from_angle(deg_to_rad(posmod(int(g.blade.t * 26.0) * 7, 72) * 5.0)) * 2.0, 1)
-		draw_arc(g.blade.p.round(), 11.0, g.blade.t * 30.0, g.blade.t * 30.0 + 2.6, 10, Color(0.9, 0.94, 1.0, 0.7), 2.0)
-		draw_arc(g.blade.p.round(), 11.0, g.blade.t * 30.0 + PI, g.blade.t * 30.0 + PI + 2.2, 10, Color(0.9, 0.94, 1.0, 0.4), 1.0)
+		Art.draw(self, "items", 0, Hitbox.ITEMS.find("knife2"), g.blade.p + Vector2.from_angle(g.blade.t * 16.0) * 2.0, 1, g.blade.t * 16.0)
+		draw_arc(g.blade.p, 11.0, g.blade.t * 30.0, g.blade.t * 30.0 + 2.6, 10, Color(0.9, 0.94, 1.0, 0.7), 2.0)
+		draw_arc(g.blade.p, 11.0, g.blade.t * 30.0 + PI, g.blade.t * 30.0 + PI + 2.2, 10, Color(0.9, 0.94, 1.0, 0.4), 1.0)
 	for n in g.nades:
 		if n.has("foe") and n.foe > 0.0:
 			_mark(n.to, Data.BIRD_BLAST, 1.0 - n.t / Data.BIRD_FALL, Color("ff5040"))
 		draw_rect(Rect2(roundf(n.p.x) - 3, roundf(Data.GROUND + n.d) - 1, 6, 2), Color(0, 0, 0, 0.4))
-		draw_set_transform(Vector2(n.p.x, n.p.y + n.d).round(), n.rot)
+		draw_set_transform(Vector2(n.p.x, n.p.y + n.d), n.rot)
 		match n.get("kind", ""):
 			"fire":  # 불붙은 천이 달린 병
 				draw_rect(Rect2(-3, -2, 6, 7), Color("6a8a4a"))
@@ -663,7 +687,9 @@ func _draw() -> void:
 			draw_rect(Rect2(land.x - 60 + i * 6, land.y - 11 + i * 3, 120 - i * 12, 22 - i * 6), Color(1.0, 0.25, 0.2, 0.18 + 0.12 * sin(c.t * 40.0)))
 		var a: Vector2 = Vector2(c.from.x, c.from.y + c.d0)
 		var at: Vector2 = a.lerp(land, c.t) - Vector2(0, sin(c.t * PI) * 80.0)
-		Art.draw(self, "car", 0, 0, at, 1, c.t * 5.0)
+		draw_set_transform(at, c.t * 5.0)
+		draw_texture(CAR, Vector2(-67, -30))
+		draw_set_transform(Vector2.ZERO)
 	for f in g.flyers:
 		Art.draw(self, f.id, f.row, Hitbox.SETS[f.id].lie, Vector2(f.x, Data.GROUND + f.d - 22.0 - sin(minf(1.0, f.t / 0.42) * PI) * 16.0), 1, f.t * 17.0 * f.face, Color(1.5, 0.9, 0.7))
 	for w in g.waves:

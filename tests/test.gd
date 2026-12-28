@@ -453,20 +453,14 @@ func _v2_rules() -> void:
 	f.damage_zombie(b, 999999.0, 0.0, b.center())
 	check(b.dead, "3단계에서 죽는다")
 	f.free()
-	# 난이도 단계
-	Save.level = 0
-	Save.top_level = 0
+	# 챕터를 깨면 클리어 횟수와 골드가 남는다
+	var wins := Save.wins
+	var gold := Save.gold
 	var w := new_game()
 	w.night = 30
 	w._end(true)
-	check(Save.top_level == 1 and Save.level == 1, "깨면 다음 난이도가 열린다")
+	check(Save.wins == wins + 1 and Save.gold > gold, "챕터를 깨면 클리어 횟수와 골드가 늘어난다")
 	w.free()
-	var h := new_game()
-	var tough := h.add_zombie("walker", 500.0)
-	check(is_equal_approx(tough.max_hp, 40.0), "난이도가 오르면 좀비가 튼튼해진다")
-	h.free()
-	Save.level = 0
-	Save.top_level = 0
 
 
 func _v3_rules() -> void:
@@ -781,7 +775,7 @@ func _pets() -> void:
 	check(near.hp < near.max_hp and g.pet.swing > 0.0, "붙으면 근접으로 친다")
 	g.pet.iframe = 0.0
 	g.pet.hurt(9999.0, 900.0, g)
-	check(not g.pet.up() and g.pet.frame() == 23, "체력이 다하면 무릎 꿇는다")
+	check(not g.pet.up() and g.pet.state == "down" and g.pet.frame() >= int(Hitbox.SETS.survivor.kneel), "체력이 다하면 무릎 꿇는다")
 	g.phase = "shop"
 	g.start_night()
 	check(g.pet.up() and g.pet.hp == Data.ALLY_HP, "다음 날 다시 일어난다")
@@ -1407,7 +1401,6 @@ func _full_runs() -> void:
 			for id in Data.STAT_ORDER:
 				Save.stats[id] = 0 if mode == "맨몸" else 10
 			Save.gold = 0
-			Save.level = 0
 			var g := new_game()
 			var result := {}
 			g.run_ended.connect(func(r): result.merge(r))
