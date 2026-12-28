@@ -19,6 +19,7 @@ func new_game(resume := false) -> Game:
 		Save.run = {}
 	var g := Game.new()
 	g.bot = func(): pass
+	g.armor_grades = false
 	add_child(g)
 	g.set_process(false)
 	return g
@@ -40,7 +41,7 @@ func _ready() -> void:
 	Save.load_game()
 	# ONLY=_evo_rules,_wave_rules 처럼 고르면 그것만 돌린다. 여러 개를 나눠 한꺼번에 돌릴 때 쓴다
 	var only := OS.get_environment("ONLY")
-	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_full_runs"]:
+	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_full_runs"]:
 		if only == "" or only.split(",").has(rule):
 			call(rule)
 	for spare in ["", ".bak", ".tmp", ".broken"]:
@@ -1471,6 +1472,221 @@ func _dummy(g: Game, id := "walker", at := 700.0) -> Zombie:
 	z.opened = 0.0
 	g.time_played = maxf(g.time_played, 10.0)
 	return z
+
+
+## 방어구 등급, 고릴라, 원숭이, 거인, 혼합 좀비
+func _beast_rules() -> void:
+	var g := new_game()
+	g.armor_grades = true
+	g.phase = "shop"
+	g.night = 16
+	g.start_night()
+	_quiet(g)
+	g.spawn_t = 9999.0
+	g.zombies.clear()
+	for pair in [["runner", 1.0], ["walker", 0.9], ["armor", 0.7], ["brute", 0.7], ["fused", 0.7], ["monkey", 1.0]]:
+		var z := _dummy(g, pair[0])
+		var was := z.hp
+		g.damage_zombie(z, 100.0, 0.0, z.center())
+		_near(was - z.hp, 100.0 * pair[1], "%s 방어구" % pair[0])
+		was = z.hp
+		g.damage_zombie(z, 100.0, 0.0, z.center(), {"ap": true})
+		_near(was - z.hp, 100.0, "%s 철갑탄은 방어구를 무시한다" % pair[0])
+	g.zombies.clear()
+	var run := func(sec: float) -> void:
+		for i in int(sec * 60.0):
+			g.player.hp = 100.0
+			g.player.iframe = 0.0
+			g.tick(1.0 / 60.0)
+	# 거인: 내리찍기는 표시된 자리만, 점프하면 안 맞고, 바리케이드는 두 번에 부서진다
+	g.player.x = 400.0
+	g.player.d = 50.0
+	var b := _dummy(g, "brute", 470.0)
+	b.d = 50.0
+	var slams := 0
+	var last := ""
+	for i in 60 * 14:
+		g.player.hp = 100.0
+		g.tick(1.0 / 60.0)
+		b.x = maxf(b.x, 470.0)
+		slams += int(last == "slam" and b.state != "slam")
+		last = b.state
+	check(slams >= 2, "거인이 바닥을 내리찍는다 (%d번)" % slams)
+	b.set_state("walk", 0.0)
+	b.slam_at = Vector2(400.0, 50.0)
+	g.player.hp = 100.0
+	g.player.iframe = 0.0
+	g.player.y = Data.GROUND - 30.0
+	g.slam(b)
+	check(g.player.hp == 100.0, "뛰면 내리찍기를 피한다")
+	g.player.y = Data.GROUND
+	g.player.x = 400.0
+	g.player.d = 50.0
+	g.player.iframe = 0.0
+	g.slam(b)
+	check(g.player.hp < 100.0, "서 있으면 맞는다")
+	g.hurt_legs(b, b.max_hp * Data.KNEEL_SHARE, 1.0, true)
+	check(b.state == "kneel" and b.down <= 0.0 and not b.crawl, "다리를 많이 맞으면 무릎을 꿇는다")
+	run.call(2.8)
+	check(b.state == "kneel", "3초 동안 꿇고 있다")
+	run.call(0.4)
+	check(b.state != "kneel", "3초 뒤 일어난다 %s" % b.state)
+	var bx := b.x
+	b.shove(b.max_hp, 400.0)
+	b.fling(900.0)
+	check(b.down <= 0.0, "거인은 안 넘어진다")
+	g.zombies.clear()
+	g.player.x = 200.0
+	g.kit.barricade = 1
+	check(g.place("barricade", Vector2(500.0, 50.0)), "바리케이드를 놓는다")
+	b = _dummy(g, "brute", 545.0)
+	b.d = g.bars[0].d
+	b.lane = 0.0
+	g.player.d = 50.0
+	var hits := 0
+	var hp: float = g.bars[0].hp
+	for i in 60 * 12:
+		g.tick(1.0 / 60.0)
+		if g.bars.is_empty():
+			hits += 1
+			break
+		if g.bars[0].hp < hp:
+			hp = g.bars[0].hp
+			hits += 1
+	check(hits == 2, "거인은 바리케이드를 두 번에 부순다 (%d, %s, %.0f %.0f %s %.1f)" % [hits, g.bars, b.x, b.d, b.state, b.cooldown])
+	g.bars.clear()
+	g.zombies.clear()
+	# 혼합: 있던 놈을 던지지 새로 만들지 않는다. 떨어진 놈은 1초 누워 있다
+	g.player.x = 300.0
+	g.player.d = 50.0
+	var f := _dummy(g, "fused", 600.0)
+	var w := _dummy(g, "walker", 660.0)
+	var seen := {}
+	var landed := -1.0
+	for i in 60 * 6:
+		g.player.hp = 100.0
+		g.tick(1.0 / 60.0)
+		seen[f.state] = true
+		seen[w.state] = true
+		if landed < 0.0 and w.down > 0.0:
+			landed = w.x
+			break
+	check(seen.has("hurl") and seen.has("hurled") and g.zombies.size() == 2, "혼합 좀비가 있던 좀비를 던진다 %s" % [seen.keys()])
+	check(absf(landed - 300.0) < 45.0 and absf(w.down - 1.0) < 0.05, "주인공 가까이에 떨어져 1초 눕는다 (%.0f, %.2f)" % [landed, w.down])
+	# 날아가는 놈은 쏴 죽일 수 있고, 붙잡은 채 혼합이 죽으면 그냥 떨어진다
+	g.zombies.clear()
+	f = _dummy(g, "fused", 600.0)
+	w = _dummy(g, "walker", 660.0)
+	for i in 60 * 3:
+		g.tick(1.0 / 60.0)
+		if w.held_by != null and f.timer < 0.3:
+			break
+	check(w.held_by == f, "붙잡았다")
+	g.kill_zombie(f)
+	g.tick(1.0 / 60.0)
+	check(w.held_by == null and not w.dead and w.down > 0.0, "혼합이 죽으면 붙잡힌 놈이 떨어진다")
+	run.call(2.0)
+	check(w.state == "walk" and w.y == Data.GROUND, "다시 걸어온다 %s" % w.state)
+	# 던질 놈이 없으면 터져서 무리가 되고, 그날 나올 수에서 빠진다
+	g.zombies.clear()
+	g.to_spawn = 10
+	g.spawn_t = 9999.0
+	f = _dummy(g, "fused", 600.0)
+	for i in 60 * 12:
+		g.player.hp = 100.0
+		g.tick(1.0 / 60.0)
+		if f.dead:
+			break
+	check(f.dead and g.zombies.size() >= 3 and g.to_spawn == 10 - g.zombies.size(), "터져서 무리가 된다 (%d, %d)" % [g.zombies.size(), g.to_spawn])
+	g.zombies.clear()
+	f = _dummy(g, "fused", 600.0)
+	for i in 60 * 7:
+		g.tick(1.0 / 60.0)
+		if f.state == "tremble":
+			break
+	g.kill_zombie(f)
+	g.tick(1.0 / 60.0)
+	check(g.zombies.is_empty(), "떨 때 죽이면 무리가 안 나온다")
+	# 원숭이: 달러를 훔쳐 달아나고, 죽이면 그대로 돌려준다. 끝까지 가면 사라지고 웨이브는 끝난다
+	g.player.x = 200.0
+	g.pickups.assign([{"p": Vector2(560.0, Data.GROUND - 3.0), "d": 40.0, "v": Vector2.ZERO, "cash": 37, "pull": false, "age": 1.0}])
+	var m := _dummy(g, "monkey", 640.0)
+	for i in 60 * 5:
+		g.player.hp = 100.0
+		g.tick(1.0 / 60.0)
+		if m.loot > 0:
+			break
+	check(m.loot == 37 and g.pickups.is_empty(), "원숭이가 달러를 줍는다 (%d)" % m.loot)
+	var from := m.x
+	run.call(1.0)
+	check(m.x > from + 60.0, "주워서 달아난다")
+	g.kill_zombie(m)
+	check(g.pickups.any(func(c): return c.cash == 37), "잡으면 그대로 되찾는다")
+	g.pickups.clear()
+	g.zombies.clear()
+	m = _dummy(g, "monkey", 1500.0)
+	m.loot = 20
+	run.call(8.0)
+	check(m.dead and g.zombies.is_empty(), "끝까지 달아나면 사라진다")
+	# 바리케이드와 철조망을 뛰어넘는다
+	g.kit.barricade = 3
+	g.kit.wire = 3
+	for n in 3:
+		g.place("barricade", Vector2(500.0, (n * 2 + 1) * Data.CELL.y))
+		g.place("wire", Vector2(440.0, (n * 2 + 1) * Data.CELL.y))
+	m = _dummy(g, "monkey", 640.0)
+	hp = m.hp
+	for i in 60 * 4:
+		g.player.hp = 100.0
+		g.tick(1.0 / 60.0)
+		if m.x < 400.0:
+			break
+	check(m.x < 400.0 and g.bars.size() == 3 and hp - m.hp < 8.0, "원숭이는 바리케이드와 철조망을 뛰어넘는다 (%.0f, %.1f)" % [m.x, hp - m.hp])
+	g.bars.clear()
+	g.wires.clear()
+	g.zombies.clear()
+	# 가로등에 매달려 있다가 덮친다
+	m = _dummy(g, "monkey", 700.0)
+	m.perch(661.0)
+	g.player.x = 200.0
+	run.call(1.0)
+	check(m.state == "perch" and m.x == 661.0 and m.y == Data.PERCH_HAND + 60.0, "가로등에 매달려 기다린다")
+	g.player.x = 560.0
+	run.call(1.5)
+	check(m.state != "perch" and m.y >= Data.GROUND - 60.0, "가까이 가면 뛰어내린다")
+	g.free()
+	# 고릴라: 네 기술이 차례로 나오고, 체력이 절반 아래면 더 빨라진다
+	g = new_game()
+	g.phase = "shop"
+	g.night = 9
+	g.start_night()
+	_quiet(g)
+	g.spawn_t = 9999.0
+	g.zombies.clear()
+	g.player.x = 700.0
+	var boss := g.add_zombie("boss", 1000.0)
+	boss.entered = true
+	boss.hp = 99999.0
+	boss.max_hp = 99999.0
+	seen = {}
+	for i in 60 * 26:
+		g.player.hp = 100.0
+		g.player.x = 700.0
+		g.tick(1.0 / 60.0)
+		seen[boss.state] = true
+		boss.frame()
+		if g.cars.size():
+			seen["car"] = true
+		if g.waves.size():
+			seen["wave"] = true
+	for s in ["pre_charge", "charge", "pre_throw", "pre_stomp", "pre_call", "car", "wave"]:
+		check(seen.has(s), "고릴라가 %s 를 쓴다" % s)
+	check(g.zombies.any(func(z): return z.type == "monkey"), "울부짖으면 원숭이가 온다")
+	g.free()
+	# 모든 그림 칸이 자리표 안에 있다
+	for id in ["monkey", "brute", "fused", "boss10"]:
+		for r in Art.rows(id):
+			check(Hitbox.PARTS[id][r].size() == int(Art.info(id).cols), "%s 자리 수" % id)
 
 
 func _near(a: float, b: float, what: String) -> void:

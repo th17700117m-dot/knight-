@@ -4,6 +4,7 @@
 """
 import math
 import random
+import sys
 import multiprocessing
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ from PIL import Image
 
 import numpy as np
 
+import apes
 import armory
 import weapons
 from pixel import ART, K, TABLE, Canvas, Mat, blotch, noise, over, pack, ramp, sheet, write_table
@@ -732,6 +734,9 @@ def gait(s, g, q):
     legs = [list(l) for l in walk(q * 8, stride * (0.8 if g == 2 else 1.0), lift, knee)]
     arms = [[s.get("arm", 1.15) + 0.1 * math.sin(ph), s.get("fore", 1.5) + 0.12 * math.cos(ph)],
             [s.get("arm2", 0.75) + 0.12 * math.cos(ph), s.get("fore2", 1.25) + 0.15 * math.sin(ph)]]
+    if s.get("splay"):  # 덩치 큰 놈은 다리를 벌리고 무게를 옮기며 걷는다
+        legs[0][0] += s["splay"]
+        legs[1][0] -= s["splay"]
     head = s.get("head_lean", 0.25) + 0.05 * math.sin(ph)
     lean += 0.03 * math.sin(ph * 2)
     fast = s.get("fast", False)
@@ -1640,22 +1645,10 @@ def bird():
 # --- 보스 -------------------------------------------------------------
 
 def giant():
-    """10일: 차를 던지는 거구"""
-    def scraps(m, seed, i):
-        ribs(m, seed, i, 1.9)
-        x, y = m.hip
-        for k in range(3):
-            m.c.line((x - 9 + k * 9, y - 8), (x - 6 + k * 9, y - 2), "#39343c", 2)
-        chain = "#8a8f9c"
-        a = m.shoulder
-        for k in range(13):
-            x, y = a[0] - 11 + k * 1.9, a[1] - 2 + k * 2.3
-            m.c.limb((x - 0.8, y - 0.8), (x + 0.8, y + 0.8), 1.9, 1.9, Mat(chain if k % 2 else "#646874", spread=0.9))
-            m.c.dot(x - 0.4, y - 0.4, "#1c1c24", 0.9, 0.9)
-    zombie_rows([dict(seed=131, skin="#857a72", shirt="#6f655f", pants="#3a3944", boot="#857a72", hair=None)], "boss10.png",
-                plan=dict(thigh=19, shin=19, torso=38, uarm=23, farm=24, neck=2, head=(6.6, 7.4), rthigh=(9, 7), rshin=(6.6, 4.2), chest=17, waist=12,
-                          rarm=(8, 6), rfarm=(6.8, 4.8), foot=11, hand=6.4, beef=True),
-                size=(180, 160), origin=(90, 156), bare_arm=True, lean=0.28, stride=0.42, head_lean=0.25, on_body=scraps, arm=0.5, fore=0.8, arm2=0.1, fore2=0.5, rot=0.3, eye="#ff5a3a")
+    """10일: 동물원에서 나와 변이한 고릴라. 원숭이 세 종도 같은 뼈대를 쓴다"""
+    me = sys.modules[__name__]
+    apes.gorilla(me)
+    apes.monkeys(me)
 
 
 def brutes():
@@ -1758,14 +1751,14 @@ def brutes():
         q = (s[0] + 4, s[1] + 10)  # 배를 뚫고 나온 철근
         c.limb(q, (q[0] + 13, q[1] + 5), 1.1, 1.1, Mat("#74767e", spread=0.9))
         c.limb(q, (q[0] + 1, q[1] + 0.4), 2.6, 2.0, Mat("#6a1a20"))
-    fat = dict(thigh=21, shin=20, torso=39, uarm=23, farm=25, neck=2, head=(7.4, 7.6), rthigh=(11.5, 8.5), rshin=(8.0, 5.6), chest=17, waist=16, rarm=(8.8, 6.4), rfarm=(7.4, 5.0), foot=12, hand=6.4, beef=True)
-    lank = dict(thigh=25, shin=25, torso=37, uarm=25, farm=29, neck=4, head=(6.6, 8.0), rthigh=(7.4, 5.2), rshin=(5.2, 3.6), chest=14, waist=8.5, rarm=(5.8, 4.2), rfarm=(4.8, 3.4), foot=12, hand=5.6, beef=True)
-    mule = dict(thigh=22, shin=22, torso=38, uarm=24, farm=26, neck=3, head=(6.8, 7.6), rthigh=(9.4, 7.2), rshin=(7.0, 5.2), chest=16.5, waist=12.5, rarm=(8.4, 6.0), rfarm=(6.6, 4.8), foot=12, hand=6.2, beef=True)
+    fat = dict(thigh=21, shin=20, torso=39, uarm=23, farm=25, neck=2, head=(7.4, 7.6), rthigh=(13.5, 10.0), rshin=(9.6, 7.0), chest=17, waist=16, rarm=(8.8, 6.4), rfarm=(7.4, 5.0), foot=12, hand=6.4, beef=True)
+    lank = dict(thigh=25, shin=25, torso=37, uarm=25, farm=29, neck=4, head=(6.6, 8.0), rthigh=(9.6, 7.0), rshin=(7.2, 4.8), chest=14, waist=8.5, rarm=(5.8, 4.2), rfarm=(4.8, 3.4), foot=12, hand=5.6, beef=True)
+    mule = dict(thigh=22, shin=22, torso=38, uarm=24, farm=26, neck=3, head=(6.8, 7.6), rthigh=(12.2, 9.4), rshin=(9.0, 6.8), chest=16.5, waist=12.5, rarm=(8.4, 6.0), rfarm=(6.6, 4.8), foot=12, hand=6.2, beef=True)
     zombie_rows([
         dict(seed=301, skin="#93907c", shirt="#8fa9a6", pants="#93907c", boot="#93907c", hair=None, plan=fat, on_body=gut, on_head=jowls, lean=0.12, bare_arm=True),
         dict(seed=307, skin="#a04a4c", shirt="#8c2c34", pants="#8c3a40", boot="#a04a4c", hair=None, plan=lank, on_body=flayed, on_head=skullface, lean=0.34, face=False, rot=0.4, bare_arm=True, shirt_detail=folds(1.8, -1.2)),
         dict(seed=311, skin="#857f74", shirt="#a35f2a", pants="#3c4658", hair=None, plan=mule, before_body=rebar, on_body=workwear, on_head=helmet("#d8b030"), lean=0.2, short=True, bare_arm=True)],
-        "brute.png", size=(190, 170), origin=(90, 166), gaits=1, stride=0.36, lift=0.4, knee=0.14, head_lean=0.2, arm=0.42, fore=0.7, arm2=0.05, fore2=0.4, eye="#ff7a3a", slam=True)
+        "brute.png", size=(190, 170), origin=(90, 166), gaits=1, splay=0.17, stride=0.3, lift=0.4, knee=0.14, head_lean=0.2, arm=0.42, fore=0.7, arm2=0.05, fore2=0.4, eye="#ff7a3a", slam=True)
 
 
 # --- 혼합 좀비 ---------------------------------------------------------

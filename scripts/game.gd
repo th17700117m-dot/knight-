@@ -107,7 +107,8 @@ var curse_day := -99  ## 마지막으로 계약이 진열된 날
 var event := ""  ## 오늘 밤의 특수 규칙
 var next_event := ""
 var streak := 0  ## 안 맞고 이어 잡은 수
-var cars: Array[Dictionary] = []  ## 거구가 던진 차. to는 떨어질 바닥 위치
+var armor_grades := true  ## 방어구 등급이 피해를 줄이는가. 다른 규칙만 따로 셀 때 끈다
+var cars: Array[Dictionary] = []  ## 고릴라가 던진 차. to는 떨어질 바닥 위치
 var hover: Zombie = null  ## 조준점이 올라간 좀비
 var hover_part := ""
 
@@ -432,7 +433,14 @@ func _spawn(dt: float) -> void:
 	spawn_t = gap * (randf_range(0.2, 0.5) if pack_left > 0 else randf_range(2.6, 4.0))
 	to_spawn -= 1
 	var id := pick_zombie(night, float(wave - 1) / maxf(1.0, wave_n - 1.0))
+	for big: String in Data.BIGS:
+		if night >= Data.BIGS[big][0] and randf() < Data.BIGS[big][1] and not zombies.any(func(z): return z.type == big):
+			id = big
+			break
 	var one := add_zombie(id, _spawn_x())
+	if id == "monkey":
+		_monkeys(one)
+		return
 	# 개와 비둘기는 가끔 무리로 온다. 그날 나오는 수는 그대로다
 	if to_spawn > 0 and randf() < Data.PACK and (id == "dog" or id == "bird" and one.row() == Data.PIGEON):
 		for i in mini(to_spawn, randi_range(1, 2)):
@@ -444,6 +452,22 @@ func _spawn(dt: float) -> void:
 				pal.tint = one.tint
 				pal._fit()
 				pal.pick_alt()
+
+
+## 원숭이는 두세 마리씩 온다. 도시에서는 앞쪽 가로등에 매달려 기다리기도 한다
+func _monkeys(first: Zombie) -> void:
+	var gang: Array[Zombie] = [first]
+	for i in mini(to_spawn, randi_range(1, 2)):
+		gang.append(add_zombie("monkey", _spawn_x() + 24.0 + i * 26.0))
+		to_spawn -= 1
+	if Data.stage(night) != 0:
+		return
+	for z in gang:
+		for x: float in Backdrop.LAMPS:
+			var at := x + 21.0
+			if randf() < Data.PERCH and at > cam_x + 350.0 and not zombies.any(func(o): return o.state == "perch" and absf(o.x - at) < 60.0):
+				z.perch(at)
+				break
 
 
 ## late: 이번 웨이브가 그날 밤의 어디쯤인가(0~1). 뒤 웨이브일수록 특수 좀비가 많다
@@ -460,6 +484,49 @@ static func pick_zombie(n: int, late := 0.5) -> String:
 		if roll <= 0.0:
 			return id
 	return "walker"
+
+
+## 거인의 주먹이 바닥을 친다
+func slam(z: Zombie) -> void:
+	var at: Vector2 = z.slam_at
+	shake(8.0)
+	Sfx.play("stomp")
+	fx.dust(Vector2(at.x, Data.GROUND + at.y), 18)
+	fx.ring(Vector2(at.x, Data.GROUND + at.y), Data.SLAM_RADIUS, Color("b8a890"), true)
+	for b in bars.duplicate():
+		if floor_dist(at, b.x, b.d) < Data.SLAM_RADIUS + 12.0:
+			hurt_barricade(bar_max * 0.5 + 1.0, b)
+	if floor_dist(at, player.x, player.d) < Data.SLAM_RADIUS and player.y > Data.GROUND - 14.0:
+		hurt_player(z.dmg, z.x, z)
+	if pet != null and floor_dist(at, pet.x, pet.d) < Data.SLAM_RADIUS:
+		pet.hurt(z.dmg, z.x, self)
+
+
+## 혼합 좀비가 던질 만한 일반 좀비. 주인공에게서 멀고 손이 닿는 놈
+func throwable(by: Zombie) -> Zombie:
+	var best: Zombie = null
+	for z in zombies:
+		if z.type == "walker" and not z.dead and not z.crawl and z.down <= 0.0 and z.held_by == null and z.state == "walk" and absf(z.x - by.x) < 170.0 and absf(z.x - player.x) > 150.0:
+			if best == null or absf(z.x - by.x) < absf(best.x - by.x):
+				best = z
+	return best
+
+
+## 던질 놈이 없는 혼합 좀비가 터져 일반 좀비 무리가 된다. 그날 나올 수에서 뺀다
+func split_fused(z: Zombie) -> void:
+	z.dead = true
+	fx.burst(Vector2(z.x, z.d), 60.0)
+	Sfx.play("burst")
+	shake(6.0)
+	for i in randi_range(3, 4):
+		var one := add_zombie("walker", z.x + (i - 1.5) * 16.0)
+		one.d = clampf(z.d + randf_range(-24.0, 24.0), 0.0, Data.DEPTH)
+		one.entered = true
+		one.vy = randf_range(-170.0, -110.0)
+		one.fling_v = (i - 1.5) * 70.0
+		one.topple(1 if i % 2 == 0 else -1)
+		one.down = 1.0
+		to_spawn = maxi(0, to_spawn - 1)
 
 
 func add_zombie(id: String, px: float) -> Zombie:
@@ -481,7 +548,7 @@ func _separate(dt: float) -> void:
 			var b := zombies[j]
 			if b.x - a.x > 17.0:
 				break
-			if a.is_boss() or b.is_boss() or absf(b.d - a.d) > 8.0:
+			if a.is_boss() or b.is_boss() or a.held_by != null or b.held_by != null or a.state in ["perch", "hurled"] or b.state in ["perch", "hurled"] or absf(b.d - a.d) > 8.0:
 				continue
 			var s := 14.0 * dt
 			var side := s if b.d >= a.d else -s
@@ -1169,7 +1236,7 @@ func stim_mult() -> float:
 
 
 func giant_mult(z: Zombie) -> float:
-	return 1.0 + share("giant") if z.is_boss() or z.type == "armor" else 1.0
+	return 1.0 + share("giant") if z.is_boss() or z.heavy() else 1.0
 
 
 ## 집중 사격. 샷건의 여러 발은 한 번으로 친다
@@ -1652,7 +1719,7 @@ func _go_around(dt: float) -> void:
 	around_cd = maxf(0.0, around_cd - dt)
 	if around_cd > 0.0 or not player.warding(self):
 		return
-	var near := zombies.filter(func(z): return not z.dead and z.flank == 0 and z.type in ["walker", "runner", "armor"] and z.down <= 0.0 \
+	var near := zombies.filter(func(z): return not z.dead and z.flank == 0 and z.type in ["walker", "runner", "armor"] and z.held_by == null and z.down <= 0.0 \
 		and (z.x - player.x) * player.face > 0.0 and absf(z.x - player.x) < 170.0)
 	if near.size() <= Data.WARD_CROWD:
 		return
@@ -1986,7 +2053,7 @@ func _bullets(dt: float) -> void:
 				if h[2] == "arms" and not b.flame:  # 꿰뚫는 탄은 팔을 지나 머리에 박힌다
 					hurt_arms(z, b.dmg, a.lerp(e, h[0]), b.v, false)
 				_bullet_hit(b, z, a.lerp(e, h[0]), "head" if h[2] == "arms" else h[2])
-			if z.type == "armor" and b.has("armor_stop") and b.hit.is_empty() or z.type == "armor" and b.get("armor_stop", 1) == 0:
+			if z.heavy() and b.has("armor_stop") and b.hit.is_empty() or z.heavy() and b.get("armor_stop", 1) == 0:
 				if not synergy("sabot"):  # 저격총은 중갑에서 멈추고, 대물 저격총은 첫 대상이 중갑일 때만 약해진다
 					b.pierce = mini(b.pierce, int(b.armor_stop))
 			if b.pierce <= 0:
@@ -1995,7 +2062,7 @@ func _bullets(dt: float) -> void:
 				if b.has("burst"):
 					_burst(b, Vector2(e.x, z.d))
 				break
-			if not (z.type == "armor" and synergy("sabot")):
+			if not (z.heavy() and synergy("sabot")):
 				b.pierce -= 1
 			b.hit = b.hit + [z]
 			if synergy("train"):
@@ -2087,7 +2154,7 @@ func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2, part: String) -> void:
 	elif fire > 0.0:
 		z.ignite(Data.FIRE_TIME, fire_dps)
 	damage_zombie(z, dmg, signf(b.v.x) * b.knock * (1.0 + share("shove") if direct else 1.0), at, {"head": head, "part": part, "crit": crit,
-		"block": armored and part != "legs" and not through, "dir": b.v.normalized(), "soft": b.has("beam") or b.flame}.merged({"fling": {"n": 1, "dmg": b.dmg * 0.5}} if b.has("fling") else {}))
+		"block": armored and part != "legs" and not through, "dir": b.v.normalized(), "soft": b.has("beam") or b.flame}.merged({"fling": {"n": 1, "dmg": b.dmg * 0.5}} if b.has("fling") else {}).merged({"ap": true} if mine and perk("ap") > 0.0 else {}))
 	if mine:
 		hud.mark_hit(head, z.dead)
 	if head and not b.turret:
@@ -2158,6 +2225,10 @@ func hurt_legs(z: Zombie, dmg: float, dir: float, shot := false) -> void:
 	if z.is_boss() or z.type == "bird" or z.down > 0.0 or z.crawl:
 		return
 	z.leg_dmg += dmg
+	if z.big():
+		if z.type == "brute" and z.leg_dmg >= z.max_hp * Data.KNEEL_SHARE and z.state != "kneel":
+			z.kneel(self)
+		return
 	if z.leg_dmg >= z.max_hp * Data.LEG_SHARE:
 		if shot and z.can_crawl():
 			fx.drop(z)
@@ -2173,6 +2244,8 @@ func damage_zombie(z: Zombie, dmg: float, knock: float, at: Vector2, opt := {}) 
 		return
 	if z == marked:
 		dmg *= Data.MARK_MULT
+	if armor_grades and not opt.has("ap"):  # 철갑탄은 방어구를 무시한다
+		dmg *= 1.0 - z.grade_cut()
 	if z.poison_t > 0.0:
 		dmg *= 1.0 + share("poison")
 	if z.ice_t > 0.0:
@@ -2232,6 +2305,8 @@ func kill_zombie(z: Zombie, opt := {}) -> void:
 		_drop_cash(z, cash, 8 if z.is_boss() else 1)
 		if perk("leech") > 0:
 			kill_heal(4.0 if synergy("vampire") and opt.get("crit", false) else perk("leech"))
+	if z.loot > 0:  # 훔쳐 간 달러를 그대로 떨군다
+		_drop_cash(z, z.loot, 1)
 	if z.bomb:  # 쥐고 있던 수류탄이 떨어져 아래의 좀비들이 맞는다
 		drop_grenade(z, Vector2(z.x, z.d), false)
 	fx.drop(z)

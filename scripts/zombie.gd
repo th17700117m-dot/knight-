@@ -88,6 +88,12 @@ var leap_from := Vector2.ZERO
 var leap_to := Vector2.ZERO
 var strike_len := 0.22
 var strike := 0.0  ## 때리는 그림을 보여 줄 시간
+var held_by: Zombie = null  ## 나를 붙잡은 혼합 좀비
+var prey_z: Zombie = null  ## 혼합 좀비가 붙잡은 놈
+var slam_at := Vector2.ZERO  ## 거인이 내리찍을 바닥
+var loot := 0  ## 원숭이가 훔친 달러
+var bored := 0.0  ## 던질 놈이 없던 시간
+var hurl_from := Vector2.ZERO
 var tall := 0.0  ## 서 있을 때의 키와 폭
 var wide := 0.0
 var kind := 0  ## 보스가 나온 날. 기술이 다르다
@@ -176,6 +182,12 @@ func frame() -> int:
 		return _dog_frame(s, step)
 	if type == "bird":
 		return _bird_frame(s)
+	if type == "monkey":
+		return _monkey_frame(s, step)
+	if sheet() == "boss10":
+		return _gorilla_frame(s)
+	if big() and state in ["slam", "kneel", "tremble", "hurl"] or big() and strike > 0.0 and att == 9:
+		return _big_frame(s)
 	if type == "final" and stage == 1:
 		return s.roll + posmod(int(anim / TAU * s.rolls), s.rolls) if state == "roll" else step if state == "walk" else int(s.stand)
 	if crawl and down > 0.0:
@@ -201,6 +213,54 @@ func frame() -> int:
 	if s.has("idle") and still_t > 0.12:
 		return s.idle + int(idle_t * 7.0 / 8.0 * s.idles) % int(s.idles)
 	return gait * s.walk + step
+
+
+func _along(n: int, k: float) -> int:
+	return clampi(int(k * n), 0, n - 1)
+
+
+func _gorilla_frame(s: Dictionary) -> int:
+	var k := 1.0 - timer / maxf(state_len, 0.01)
+	if strike > 0.0:
+		var t := 1.0 - strike / strike_len
+		return s.toss + _along(s.tosses, t) if att == 0 else s.smash + _along(s.smashes, t)
+	match state:
+		"pre_charge": return s.beat + _along(s.beats, k)
+		"pre_throw": return s.lift + _along(s.lifts, k)
+		"pre_stomp": return s.raise + _along(s.raises, k)
+		"pre_call": return s.roar + _along(s.roars, k)
+		"charge": return s.run + posmod(int(anim / TAU * s.step), s.step)
+	return posmod(int(anim / TAU * s.step), s.step)
+
+
+func _big_frame(s: Dictionary) -> int:
+	var k := 1.0 - timer / maxf(state_len, 0.01)
+	match state:
+		"slam": return s.slam + _along(s.raise, k * 1.15)
+		"kneel": return s.kneel + _along(s.kneels, minf((state_len - timer) / 0.35, timer / 0.3))
+		"tremble": return s.swell_at + _along(s.swell, k)
+		"hurl": return s.attack + _along(s.wind, k)
+	return s.slam + s.raise + _along(s.smash, 1.0 - strike / strike_len)
+
+
+func _monkey_frame(s: Dictionary, step: int) -> int:
+	var k := 1.0 - timer / maxf(state_len, 0.01)
+	if down > 0.0:
+		return s.tumble + mini(int(minf(fall_t / 0.56, down / 0.4) * s.tumbles), s.tumbles - 2)
+	match state:
+		"perch": return s.hang + posmod(int(idle_t * 10.0), s.hangs)
+		"crouch": return s.crouch + _along(s.crouches, k)
+		"leap", "drop": return s.leap + clampi(int(remap(vy, -LEAP_SHOW, LEAP_SHOW, 0.0, s.leaps)), 0, s.leaps - 1)
+		"skid": return s.land + _along(s.lands, k)
+		"grab": return s.grab + _along(s.grabs, k)
+		"windup": return s.bite + _along(s.wind, k)
+	if y < Data.GROUND - 2.0:
+		return s.leap + clampi(int(remap(vy, -LEAP_SHOW, LEAP_SHOW, 0.0, s.leaps)), 0, s.leaps - 1)
+	if strike > 0.0:
+		return s.bite + s.wind + _along(s.hit, 1.0 - strike / strike_len)
+	if hurt_t > 0.0:
+		return s.hurt + _along(s.hurts, 1.0 - hurt_t / HURT_TIME)
+	return s.run + step
 
 
 func _dog_frame(s: Dictionary, step: int) -> int:
@@ -263,7 +323,17 @@ func enraged() -> bool:
 	return type == "final" and stage == 3
 
 
-## 중갑의 앞이 막혀 있는가. 넘어지거나 기면 등이 드러나 제대로 다친다
+## 방어구 등급이 중갑인가
+func heavy() -> bool:
+	return Data.GRADE.get(type, 0) == 2
+
+
+## 방어구가 막아 주는 피해의 비율
+func grade_cut() -> float:
+	return Data.BOSS_CUT.get(sheet(), 0.0) if is_boss() else Data.GRADE_CUT[Data.GRADE[type]]
+
+
+## 무장 좀비의 앞이 막혀 있는가. 넘어지거나 기면 등이 드러나 제대로 다친다
 func armored() -> bool:
 	return type == "armor" and down <= 0.0 and not crawl
 
@@ -434,7 +504,7 @@ func _flung(dt: float) -> void:
 
 ## 넘어뜨릴 수 있는가
 func can_fall() -> bool:
-	return not is_boss() and type != "bird" and down <= 0.0
+	return not is_boss() and not big() and type != "bird" and down <= 0.0 and held_by == null
 
 
 ## 기절. 보스에게는 안 통한다
@@ -460,7 +530,7 @@ func set_state(s: String, sec: float) -> void:
 	timer = sec
 	state_len = sec
 	if s == "windup" or s.begins_with("pre_"):
-		att = {"pre_charge": 2, "pre_throw": 0, "pre_stomp": 1, "pre_dark": 1, "pre_call": 0}.get(s, 0 if arm != "" else 2 if arms == 0 else randi() % 3)
+		att = {"pre_charge": 2, "pre_throw": 0, "pre_stomp": 1, "pre_dark": 1, "pre_call": 1}.get(s, 0 if arm != "" else 2 if arms == 0 else randi() % 3)
 
 
 func hitting(sec: float) -> void:
@@ -534,7 +604,7 @@ func tick(dt: float, g: Game) -> void:
 	var slow := 1.0 - chill if chill_t > 0.0 else 1.0
 	if guarding():
 		slow *= Data.GUARD_SLOW
-	if y >= Data.GROUND - 2.0:
+	if y >= Data.GROUND - 2.0 and state != "perch":
 		for c in g.wires:
 			if absf(x - c.x) < Data.CELL.x and absf(d - c.d) < Data.CELL.y:
 				slow = Data.WIRE_SLOW
@@ -542,6 +612,9 @@ func tick(dt: float, g: Game) -> void:
 				if dead:
 					return
 				break
+	if held_by != null or state == "hurled":
+		_carried(dt, g)
+		return
 	if down > 0.0:
 		down -= dt
 		if down <= 0.0:
@@ -558,13 +631,13 @@ func tick(dt: float, g: Game) -> void:
 	var reach := wide / 2.0 + 24.0 + (float(Data.FOE_ARMS[arm].far) if arm != "" else -12.0 if arms == 0 else 0.0)  # 팔이 없으면 바짝 붙어 문다
 	var gap := 40.0 if crawl else wide / 2.0 + 12.0  # 바리케이드에 붙어 서는 거리
 	var side := 1 if dx >= 0.0 else -1
-	var wall := g.wall_ahead(self, side, p.x) if type != "bird" and g.bars.size() > 0 else {}
+	var wall := g.wall_ahead(self, side, p.x) if type != "bird" and type != "monkey" and g.bars.size() > 0 else {}
 	var blocked := wall.size() > 0
 	var close: bool = blocked and (wall.x - x) * side < gap + 6.0
 	var way_round := g.wall_gap(wall, d) if blocked else -1.0
 	stuck_t = stuck_t + dt if close else 0.0
 	# 빈틈이 있으면 돌아가고, 다 막혔거나 한참 못 지나가면 부순다. 큰 놈들은 돌아가지 않는다
-	var breaking := close and not is_boss() and (way_round < 0.0 or stuck_t > Data.WALL_PATIENCE or big()) and state in ["walk", "windup"]
+	var breaking := close and not is_boss() and (way_round < 0.0 or stuck_t > Data.WALL_PATIENCE or big()) and type != "brute" and state in ["walk", "windup"]
 	# 주인공보다 앞에 생존자가 있으면 생존자부터 친다
 	var prey: Pet = null
 	if lured:
@@ -596,7 +669,7 @@ func tick(dt: float, g: Game) -> void:
 			d = move_toward(d, want, maxf(speed, 26.0) * Data.DEPTH_SPEED * slow * dt)
 	var goal := _flank_goal(dt, slow, g) if flank != 0 and state == "walk" and down <= 0.0 and stun_t <= 0.0 else INF
 	d = clampf(d, 0.0, Data.DEPTH)
-	if type != "bird" and not blocked:
+	if type != "bird" and type != "monkey" and not blocked:
 		for b in g.bars:  # 빈틈을 지나는 동안 옆 조각 속으로 파고들지 않는다
 			var ahead: float = (b.x - x) * side
 			if (absf(ahead) < gap - 1.0 or ahead > 0.0 and ahead < 100.0 and (p.x - b.x) * side > 0.0) and absf(b.d - d) < Data.CELL.y + 4.0 and absf(b.d - was_d) >= Data.CELL.y + 4.0:
@@ -621,6 +694,12 @@ func tick(dt: float, g: Game) -> void:
 			move = _bird(dist, dt, g)
 		"dog":
 			move = _dog(dist, reach, dt, g)
+		"monkey":
+			move = _monkey(dist, dt, g)
+		"brute":
+			move = _brute(dist, reach, wall if close else {}, g)
+		"fused":
+			move = _fused(dist, reach, dt, g)
 		"final":
 			dodge_cd = maxf(0.0, dodge_cd - dt)
 			match "morph" if state == "morph" else str(stage):
@@ -652,7 +731,7 @@ func tick(dt: float, g: Game) -> void:
 			x = wall.x - side * gap
 			if state == "leap":
 				set_state("walk", 0.0)
-	if type != "bird" and state != "air" and (y < Data.GROUND or vy < 0.0):
+	if type != "bird" and state != "air" and state != "perch" and (y < Data.GROUND or vy < 0.0):
 		vy += 700.0 * dt
 		y = minf(Data.GROUND, y + vy * dt)
 		if y >= Data.GROUND:
@@ -827,6 +906,248 @@ func _dog(dist: float, reach: float, _dt: float, g: Game) -> float:
 				set_state("walk", 0.0)
 			return -face * speed * 0.9
 	return 0.0
+
+
+## 가로등에 매달려 기다린다
+func perch(at: float) -> void:
+	x = at
+	d = 0.0
+	y = Data.PERCH_HAND + 60.0
+	face = -1
+	entered = true
+	set_state("perch", randf_range(5.0, 9.0))
+
+
+## 원숭이: 장애물을 뛰어넘고, 덮치기 직전에 잠깐 멈춘다. 바닥의 달러를 보면 주워서 달아난다
+func _monkey(dist: float, dt: float, g: Game) -> float:
+	match state:
+		"perch":
+			d = 0.0
+			if dist < 135.0 or timer <= 0.0 or hurt_t > 0.0:
+				way = face
+				vy = -40.0
+				set_state("drop", 1.2)
+			return 0.0
+		"drop":
+			d = move_toward(d, g.player.d, 70.0 * dt)
+			if _pounce(dist, g) or y >= Data.GROUND and vy >= 0.0:
+				set_state("skid", 0.25)
+				cooldown = 0.8
+			return way * minf(190.0, 40.0 + dist * 1.3)
+		"crouch":
+			if timer <= 0.0:
+				vy = -215.0
+				way = face
+				set_state("leap", 0.6)
+			return 0.0
+		"leap":
+			if _pounce(dist, g) or timer <= 0.0 and y >= Data.GROUND:
+				cooldown = 1.1
+				set_state("skid", 0.25)
+			return way * speed * 1.7
+		"skid":
+			if timer <= 0.0:
+				set_state("walk", 0.0)
+			return way * speed * 0.6 * timer / 0.25
+		"grab":
+			if timer <= 0.0:
+				var c := _coin(g, 26.0)
+				if not c.is_empty():
+					loot += int(c.cash)
+					c.cash = 0
+					Sfx.play("coin", 0.5)
+				set_state("walk", 0.0)
+			return 0.0
+		"windup":
+			if timer <= 0.0:
+				if dist < wide / 2.0 + 24.0 and same_lane and g.player.y > Data.GROUND - 24.0:
+					g.hurt_player(dmg, x, self)
+				hitting(0.2)
+				cooldown = 0.7
+				set_state("walk", 0.0)
+			return 0.0
+	# 앞을 막은 것은 뛰어넘는다
+	var go := 1 if loot > 0 else face
+	if y >= Data.GROUND:
+		for o in g.bars + g.wires:
+			var ahead: float = (o.x - x) * go
+			if ahead > 0.0 and ahead < 46.0 and absf(o.d - d) < Data.CELL.y + 6.0:
+				vy = -265.0
+				Sfx.play("dash", 0.25)
+				break
+	if loot > 0:  # 달아난다. 끝까지 가면 그대로 사라진다
+		face = 1
+		if x > Data.WORLD_W - 45.0:
+			dead = true
+		return speed * 1.1
+	var c := _coin(g, Data.STEAL_RANGE)
+	if not c.is_empty() and dist > 40.0:
+		face = 1 if c.p.x >= x else -1
+		d = move_toward(d, c.d, 80.0 * dt)
+		if absf(c.p.x - x) < 14.0 and absf(c.d - d) < 8.0 and y >= Data.GROUND:
+			set_state("grab", 0.4)
+			return 0.0
+		return face * speed * 0.9 if absf(c.p.x - x) > 8.0 else 0.0
+	if cooldown <= 0.0 and same_lane and y >= Data.GROUND:
+		if dist < wide / 2.0 + 18.0:
+			set_state("windup", 0.25)
+			return 0.0
+		if dist > 55.0 and dist < 120.0:
+			set_state("crouch", 0.38)
+			return 0.0
+	return face * speed * (0.4 if dist < 90.0 and cooldown > 0.0 else 1.0) if dist > 26.0 else 0.0
+
+
+func _pounce(dist: float, g: Game) -> bool:
+	if dist < 24.0 and same_lane and y > g.player.y - 52.0 and y < g.player.y + 24.0:
+		g.hurt_player(dmg, x, self)
+		return true
+	return false
+
+
+## 바닥에 놓인 가장 가까운 달러
+func _coin(g: Game, far: float) -> Dictionary:
+	var best := {}
+	for c in g.pickups:
+		if c.cash > 0 and not c.pull and c.age > 0.6 and c.age < Data.CASH_LIFE and c.p.x < g.cam_x + 330.0:
+			var gap := absf(c.p.x - x) + absf(c.d - d)
+			if gap < far:
+				far = gap
+				best = c
+	return best
+
+
+## 거인: 느리게 걸어와 표시한 바닥을 내리찍는다
+func _brute(dist: float, reach: float, wall: Dictionary, g: Game) -> float:
+	match state:
+		"slam":
+			if timer <= 0.0:
+				g.slam(self)
+				att = 9
+				cooldown = 2.4
+				hitting(0.5)
+				set_state("walk", 0.0)
+			return 0.0
+		"kneel":
+			if timer <= 0.0:
+				leg_dmg = 0.0
+				cooldown = 0.5
+				set_state("walk", 0.0)
+			return 0.0
+		"windup":
+			return _melee(dist, reach, g)
+	if strike > 0.0:
+		return 0.0
+	if cooldown <= 0.0 and entered:
+		if not wall.is_empty():
+			slam_at = Vector2(wall.x, wall.d)
+			set_state("slam", Data.SLAM_WAIT)
+			return 0.0
+		if dist < 105.0 and absf(g.player.d - d) < 42.0:
+			if dist < reach and same_lane and randf() < 0.35:
+				return _melee(dist, reach, g)
+			slam_at = Vector2(x + face * clampf(dist, 30.0, 66.0), clampf(g.player.d, d - 22.0, d + 22.0))
+			set_state("slam", Data.SLAM_WAIT)
+			return 0.0
+	return face * speed if dist > reach * 0.6 else 0.0
+
+
+## 다리를 많이 맞은 거인이 무릎을 꿇는다
+func kneel(g: Game) -> void:
+	leg_dmg = 0.0
+	strike = 0.0
+	set_state("kneel", Data.KNEEL_TIME)
+	g.shake(5.0)
+	g.fx.dust(Vector2(x, Data.GROUND + d), 12)
+	Sfx.play("stomp", 0.7)
+
+
+## 혼합: 멀리서 일반 좀비를 붙잡아 던진다. 던질 놈이 한참 없으면 떨다가 터져 무리가 된다
+func _fused(dist: float, reach: float, dt: float, g: Game) -> float:
+	match state:
+		"hurl":
+			if prey_z == null or prey_z.dead or prey_z.held_by != self:
+				prey_z = null
+				cooldown = 1.5
+				set_state("walk", 0.0)
+			elif timer <= 0.0:
+				prey_z.hurl(g)
+				prey_z = null
+				att = 0
+				cooldown = randf_range(4.0, 5.5)
+				hitting(0.4)
+				Sfx.play("dash", 0.8)
+				set_state("walk", 0.0)
+			return 0.0
+		"tremble":
+			if timer <= 0.0:
+				g.split_fused(self)
+			return 0.0
+		"windup":
+			return _melee(dist, reach, g)
+	if strike > 0.0:
+		return 0.0
+	if dist < reach and same_lane and cooldown <= 0.0:
+		return _melee(dist, reach, g)
+	if entered and dist < 440.0 and dist > 80.0:
+		var one := g.throwable(self)
+		bored = 0.0 if one != null else bored + dt
+		if one != null and cooldown <= 0.0:
+			prey_z = one
+			one.held_by = self
+			one.hurl_from = Vector2(one.x, one.y + one.d)
+			one.set_state("walk", 0.0)
+			set_state("hurl", Data.HURL_WAIT)
+			return 0.0
+		if bored > 6.0:
+			set_state("tremble", Data.TREMBLE)
+			Sfx.play("roar", 0.5)
+			return 0.0
+	return face * speed if dist > reach * 0.6 else 0.0
+
+
+## 손에서 놓였다. 주인공이 있던 자리 가까이로 날아간다
+func hurl(g: Game) -> void:
+	held_by = null
+	hurl_from = Vector2(x, y)
+	slam_at = Vector2(clampf(g.player.x + randf_range(-26.0, 26.0), Data.WALL_X + 20.0, Data.WORLD_W - 60.0), clampf(g.player.d + randf_range(-10.0, 10.0), 0.0, Data.DEPTH))
+	face = 1 if slam_at.x > x else -1
+	way = roundi(d)
+	entered = true
+	set_state("hurled", Data.HURL_TIME)
+
+
+func _carried(dt: float, g: Game) -> void:
+	anim += dt * 14.0  # 허공에서 버둥거린다
+	if held_by != null:
+		if held_by.dead or held_by.prey_z != self:
+			held_by = null
+			vy = 0.0
+			topple(face)
+			return
+		var k := 1.0 - held_by.timer / Data.HURL_WAIT
+		var hand: Vector3 = Hitbox.HANDS.fused[held_by.row()][held_by.frame()]
+		var to := Vector2(held_by.x + hand.x * held_by.face, held_by.y + held_by.d + hand.y + 30.0)
+		var at := hurl_from.lerp(to, smoothstep(0.25, 0.6, k))
+		d = lerpf(d, held_by.d + 0.5, minf(1.0, dt * 8.0))
+		x = at.x
+		y = minf(Data.GROUND, at.y - d)
+		return
+	var k := 1.0 - timer / Data.HURL_TIME
+	x = lerpf(hurl_from.x, slam_at.x, k)
+	d = lerpf(float(way), slam_at.y, k)
+	y = lerpf(hurl_from.y, Data.GROUND, k) - sin(k * PI) * 70.0
+	if timer > 0.0:
+		return
+	y = Data.GROUND
+	vy = 0.0
+	g.shake(3.0)
+	Sfx.play("stomp", 0.5)
+	g.fx.dust(Vector2(x, Data.GROUND + d), 8)
+	if Game.floor_dist(slam_at, g.player.x, g.player.d) < Data.HURL_RADIUS and g.player.y > Data.GROUND - 24.0:
+		g.hurt_player(dmg, x, self)
+	topple(face)
+	down = 1.0
 
 
 func _back_off() -> void:
@@ -1075,12 +1396,21 @@ func _half(dist: float, dt: float, g: Game) -> float:
 
 
 func _boss(dist: float, dt: float, g: Game) -> float:
-	var rest := 0.55 if enraged() else 1.0
+	var ape := sheet() == "boss10"
+	var mad := ape and hp < max_hp * 0.5
+	var rest := 0.55 if enraged() else 0.6 if mad else 1.0
 	match state:
 		"walk":
 			if cooldown <= 0.0 and entered:
 				attack_no += 1
 				Sfx.play("roar", 0.8)
+				if ape:
+					match attack_no % 4:
+						1: set_state("pre_charge", 0.95 if not mad else 0.75)
+						2: set_state("pre_throw", 1.0 if not mad else 0.8)
+						3: set_state("pre_stomp", 0.75 if not mad else 0.6)
+						0: set_state("pre_call", 0.9)
+					return 0.0
 				match attack_no % 3:
 					1: set_state("pre_charge", 0.75)
 					2: set_state({10: "pre_throw", 20: "pre_dark"}.get(kind, "pre_stomp"), 0.8)
@@ -1088,7 +1418,9 @@ func _boss(dist: float, dt: float, g: Game) -> float:
 				return 0.0
 			if dist < w / 2.0 + 20.0 and same_lane and g.player.y > Data.GROUND - 40.0:
 				g.hurt_player(dmg * 0.6, x, self)
-			return face * speed * (1.7 if g.dark_t > 0.0 else 1.0)
+			if ape and strike > 0.0:
+				return 0.0
+			return face * speed * (1.7 if g.dark_t > 0.0 else 1.35 if mad else 1.0)
 		"pre_charge":
 			if timer <= 0.0:
 				set_state("charge", 1.0)
@@ -1110,13 +1442,15 @@ func _boss(dist: float, dt: float, g: Game) -> float:
 				for d in [-1, 1]:
 					g.waves.append({"x": x + d * 16.0, "d": d, "life": 1.3, "dmg": dmg * 0.8, "hit": false})
 				cooldown = 2.0 * rest
-				hitting(0.35)
+				att = 1
+				hitting(0.4)
 				set_state("walk", 0.0)
 		"pre_throw":
 			if timer <= 0.0:
-				g.cars.append({"from": Vector2(x, y - h), "to": Vector2(g.player.x, g.player.d), "d0": d, "t": 0.0, "dmg": dmg})
+				g.cars.append({"from": Vector2(x, y - (158.0 if ape else h)), "to": Vector2(g.player.x, g.player.d), "d0": d, "t": 0.0, "dmg": dmg})
 				Sfx.play("dash")
-				cooldown = 2.0
+				cooldown = 2.0 * rest
+				att = 0
 				hitting(0.35)
 				set_state("walk", 0.0)
 		"pre_dark":
@@ -1129,7 +1463,7 @@ func _boss(dist: float, dt: float, g: Game) -> float:
 			if timer <= 0.0:
 				for i in 4:
 					var side := Data.WORLD_W + 40.0
-					g.add_zombie("armor" if enraged() and i == 0 else "runner", side + randf_range(-20, 20))
+					g.add_zombie("armor" if enraged() and i == 0 else "monkey" if ape and i < 3 else "runner", side + randf_range(-20, 20))
 				cooldown = 2.4 * rest
 				set_state("walk", 0.0)
 	return 0.0

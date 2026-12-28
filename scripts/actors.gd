@@ -4,9 +4,9 @@ extends Node2D
 
 ## 부서질 때 튀는 살과 옷 조각의 색
 const SKIN := {"walker": Color("75896a"), "runner": Color("9c9478"), "bomber": Color("a06a50"),
-	"spitter": Color("6d9488"), "armor": Color("7c8674"), "dog": Color("6a4a40"), "bird": Color("4a4658"), "boss": Color("857a72"), "final": Color("84585c")}
+	"spitter": Color("6d9488"), "armor": Color("7c8674"), "dog": Color("6a4a40"), "monkey": Color("8a5a50"), "brute": Color("8a8474"), "fused": Color("8a6460"), "bird": Color("4a4658"), "boss": Color("7c6c62"), "final": Color("84585c")}
 const CLOTH := {"walker": Color("41465c"), "runner": Color("6e3a3a"), "bomber": Color("6a4a38"),
-	"spitter": Color("3c3a4c"), "armor": Color("6d7686"), "dog": Color("5c2a2a"), "bird": Color("2c2936"), "boss": Color("5a2a2c"), "final": Color("a35227")}
+	"spitter": Color("3c3a4c"), "armor": Color("6d7686"), "dog": Color("5c2a2a"), "monkey": Color("5a4e40"), "brute": Color("5a5048"), "fused": Color("5c2a34"), "bird": Color("2c2936"), "boss": Color("403e4a"), "final": Color("a35227")}
 
 var g: Game
 
@@ -45,6 +45,11 @@ func _draw() -> void:
 			draw_circle(Vector2.ZERO, Data.BURST_RADIUS * k, Color(0.8, 0.08, 0.1, 0.12))
 			draw_arc(Vector2.ZERO, Data.BURST_RADIUS, 0.0, TAU, 48, Color(0.9, 0.16, 0.16, 0.35 + 0.35 * k), 1.5, true)
 			draw_set_transform(Vector2.ZERO)
+	for z in g.zombies:
+		if z.state == "slam":
+			_danger(z.slam_at, Data.SLAM_RADIUS, 1.0 - z.timer / Data.SLAM_WAIT)
+		elif z.state == "hurled":
+			_danger(z.slam_at, Data.HURL_RADIUS, 1.0 - z.timer / Data.HURL_TIME)
 	for c in g.decoys:
 		_decoy(c)
 	for s in g.sentries:
@@ -78,6 +83,25 @@ func _draw() -> void:
 		else:
 			_pointer()
 		_gauge(g.player)
+
+
+## 곧 맞을 바닥. 안쪽이 차오르면 떨어진다
+func _danger(at: Vector2, r: float, k: float) -> void:
+	draw_set_transform(Vector2(at.x, Data.GROUND + at.y), 0.0, Vector2(1.0, 1.0 / 1.5))
+	draw_circle(Vector2.ZERO, r, Color(0.8, 0.1, 0.06, 0.12))
+	draw_circle(Vector2.ZERO, r * k, Color(0.9, 0.14, 0.06, 0.2))
+	draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, Color(1.0, 0.24, 0.14, 0.45 + 0.4 * k), 1.6, true)
+	draw_set_transform(Vector2.ZERO)
+
+
+## 고릴라가 앞에 있던 차를 집어 머리 위로 든다
+func _car_in_hands(z: Zombie) -> void:
+	var k := clampf((1.0 - z.timer / z.state_len - 0.3) / 0.5, 0.0, 1.0)
+	k = k * k * (3.0 - 2.0 * k)
+	var at := Vector2(z.x + z.face * lerpf(58.0, 0.0, k), z.y + z.d - lerpf(26.0, 172.0, k) - sin(k * PI) * 10.0)
+	draw_set_transform(at, -z.face * sin(k * PI) * 0.5)
+	draw_texture(Fx.CAR, Vector2(-67, -30), Color(1, 1, 1, clampf((1.0 - z.timer / z.state_len) * 8.0, 0.0, 1.0)))
+	draw_set_transform(Vector2.ZERO)
 
 
 ## 사라질 때가 가까운 달러는 깜빡인다. 처음엔 천천히, 나중엔 빠르게
@@ -455,7 +479,7 @@ func _zombie(z: Zombie) -> void:
 		if sin(k * k * 46.0) > 0.0:
 			tint = Color(2.1, 0.75, 0.7).lerp(Color(2.6, 1.7, 1.6), k)
 	elif windup and fmod(z.timer, 0.16) > 0.08:
-		tint = Color(1.7, 0.65, 0.6)
+		tint = Color(1.35, 0.8, 0.76) if z.big() or z.is_boss() else Color(1.7, 0.65, 0.6)
 	var feet := Vector2(z.x, z.y + z.d)
 	if z.down > 0.0 and not z.crawl:
 		# 넘어지는 쪽에 맞춰 쓰러졌다가, 일어날 땐 되짚어 선다
@@ -483,6 +507,13 @@ func _zombie(z: Zombie) -> void:
 		var hand := z.hand()
 		Art.draw_held(self, z.arm, Vector2(hand.x, hand.y), hand.z, z.face, tint, white)
 	Art.draw(self, skin, row, z.frame(), feet, z.face, 0.0, tint, white, size)
+	if id == "boss10" and z.state == "pre_throw":
+		_car_in_hands(z)
+	if z.loot > 0:  # 훔친 돈다발을 꼭 쥐고 뛴다
+		var hand := z.hand()
+		_box(hand.x - 4, hand.y - 3, 9, 6, Color("1c4a2a"))
+		_box(hand.x - 3, hand.y - 2, 7, 4, Color("5fae6c"))
+		_box(hand.x, hand.y - 2, 2, 4, Color("a8e0a8"))
 	if id == "final1" and z.state != "roll" and z.state != "morph":
 		if z.state == "aim":  # 곧 쏠 줄. 내 빨간 점과 헷갈리지 않게 주황색이다
 			draw_line(z.gun_at(), z.gun_at() + Vector2.from_angle(z.aim) * 460.0, Color(1.0, 0.65, 0.15, 0.6), 1.0, true)

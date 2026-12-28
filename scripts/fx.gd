@@ -87,13 +87,22 @@ func corpse(z: Zombie, opt := {}) -> void:
 		c.h = z.tall
 		c.lie = s.lie
 		c.vx = 0.0
+		if z.sheet() == "boss10":  # 앞으로 고꾸라진다
+			c.erase("dir")
+			c.seq = [[s.lie, z.face]]
 	elif z.type == "bird":  # 빙글 돌며 떨어진다
 		c.vy = -70.0
 		c.vx = dir * randf_range(20.0, 70.0)
 		c.spin = true
 		for i in 8:
 			part(z.center(), Vector2(randf_range(-60, 60), randf_range(-70, 10)), Actors.CLOTH.bird, 2.0, randf_range(0.8, 1.6), {"grav": 60.0, "drag": 2.5})
-	elif z.type == "dog":
+	elif z.big():
+		c.vx = 0.0
+		if z.type == "brute":
+			c.seq = range(s.kneels).map(func(i): return [s.kneel + i, z.face]) + [[s.lie, z.face]]
+		else:
+			c.seq = [[s.lie, z.face]]
+	elif z.type == "dog" or z.type == "monkey":
 		for i in range(mini(int(z.fall_t / 0.56 * s.tumbles), s.tumbles - 1) if z.down > 0.0 else 0, s.tumbles):
 			c.seq.append([s.tumble + i, z.face])
 		c.vy = -90.0

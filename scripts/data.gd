@@ -16,7 +16,7 @@ const HURRY_DIST := 480.0  ## 이보다 먼 좀비는 걸음이 빠르다. 화�
 const HURRY := 2.8
 const LANE := 12.0  ## 위아래로 이만큼 가까워야 손이 닿는다
 const LAST_NIGHT := 30
-const BOSS_NAMES := {10: "거구", 20: "어둠", 30: "의사"}
+const BOSS_NAMES := {10: "변이 고릴라", 20: "어둠", 30: "의사"}
 
 const PLAYER := {
 	"hp": 100.0, "speed": 115.0, "jump": 270.0, "gravity": 640.0,
@@ -237,7 +237,7 @@ const BOAR_PACK := 6
 const BOAR_CD := 9.0
 const BOAR_DMG := 14.0
 const MARK_MULT := 1.15
-const THREAT := {"walker": 1.0, "runner": 2.0, "dog": 2.2, "bird": 2.5, "spitter": 3.5, "armor": 4.0, "bomber": 5.0, "boss": 20.0, "final": 20.0}
+const THREAT := {"walker": 1.0, "runner": 2.0, "dog": 2.2, "bird": 2.5, "spitter": 3.5, "armor": 4.0, "bomber": 5.0, "monkey": 2.4, "brute": 8.0, "fused": 9.0, "boss": 20.0, "final": 20.0}
 ## 생존자: 체력, 공격력 비율, 총을 쏘는 거리
 const ALLY_HP := 120.0
 const ALLY_POWER := 0.5
@@ -464,16 +464,38 @@ const STATS := {
 }
 
 const ZOMBIES := {
-	"walker": {"hp": 32.0, "speed": 38.0, "dmg": 9.0, "cash": 8, "mass": 1.0, "from": 1, "weight": 10.0},
+	"walker": {"hp": 29.0, "speed": 38.0, "dmg": 9.0, "cash": 8, "mass": 1.0, "from": 1, "weight": 10.0},
 	"runner": {"hp": 22.0, "speed": 100.0, "dmg": 7.0, "cash": 10, "mass": 0.8, "from": 3, "weight": 5.0},
-	"bomber": {"hp": 40.0, "speed": 58.0, "dmg": 26.0, "cash": 13, "mass": 1.2, "from": 6, "weight": 2.5},
+	"bomber": {"hp": 37.0, "speed": 58.0, "dmg": 26.0, "cash": 13, "mass": 1.2, "from": 6, "weight": 2.5},
 	"spitter": {"hp": 38.0, "speed": 43.0, "dmg": 10.0, "cash": 14, "mass": 1.0, "from": 9, "weight": 3.0},
-	"armor": {"hp": 85.0, "speed": 32.0, "dmg": 15.0, "cash": 24, "mass": 2.5, "from": 7, "weight": 2.0},
-	"dog": {"hp": 20.0, "speed": 114.0, "dmg": 10.0, "cash": 12, "mass": 0.7, "from": 5, "weight": 3.0},
+	"armor": {"hp": 72.0, "speed": 32.0, "dmg": 15.0, "cash": 24, "mass": 2.5, "from": 7, "weight": 2.0},
+	"dog": {"hp": 18.5, "speed": 114.0, "dmg": 10.0, "cash": 12, "mass": 0.7, "from": 5, "weight": 3.0},
 	"bird": {"hp": 13.0, "speed": 80.0, "dmg": 8.0, "cash": 13, "mass": 0.4, "from": 11, "weight": 2.5},
+	"monkey": {"hp": 15.0, "speed": 116.0, "dmg": 7.0, "cash": 11, "mass": 0.5, "from": 4, "weight": 2.2},
+	"brute": {"hp": 380.0, "speed": 21.0, "dmg": 24.0, "cash": 60, "mass": 14.0, "from": 99, "weight": 0.0},
+	"fused": {"hp": 250.0, "speed": 13.0, "dmg": 18.0, "cash": 55, "mass": 11.0, "from": 99, "weight": 0.0},
 	"boss": {"hp": 1100.0, "speed": 46.0, "dmg": 26.0, "cash": 260, "mass": 30.0, "from": 99, "weight": 0.0},
 	"final": {"hp": 2600.0, "speed": 54.0, "dmg": 28.0, "cash": 0, "mass": 60.0, "from": 99, "weight": 0.0},
 }
+## 방어구 등급마다 덜 받는 피해. 경갑, 평갑, 중갑
+const GRADES := ["경갑", "평갑", "중갑"]
+const GRADE_CUT := [0.0, 0.1, 0.3]
+const GRADE := {"runner": 0, "spitter": 0, "bird": 0, "monkey": 0, "walker": 1, "dog": 1, "bomber": 1, "armor": 2, "brute": 2, "fused": 2}
+const BOSS_CUT := {"boss10": 0.3, "boss20": 0.0, "final1": 0.1, "final2": 0.2, "final3": 0.3}
+## 한 번에 한 마리만 나오는 큰 놈들: 처음 나오는 날과 나올 확률
+const BIGS := {"brute": [13, 0.05], "fused": [17, 0.05]}
+const SLAM_RADIUS := 46.0  ## 거인이 내리찍는 넓이
+const SLAM_WAIT := 0.95
+const KNEEL_TIME := 3.0
+const KNEEL_SHARE := 0.2  ## 다리에 최대 체력의 이만큼 맞으면 무릎을 꿇는다
+const HURL_WAIT := 1.15  ## 혼합 좀비가 하나를 붙잡아 던지기까지
+const HURL_TIME := 0.85  ## 날아가는 시간
+const HURL_RADIUS := 20.0
+const TREMBLE := 1.8  ## 던질 놈이 없으면 떨다가 터진다
+const PERCH_HAND := 85.0  ## 가로등 아래쪽의 높이
+const PERCH := 0.35  ## 원숭이가 가로등에 매달려 기다릴 확률
+const STEAL_RANGE := 130.0
+
 ## 적이 들고 나오는 근접 무기. far: 공격 거리에 더하는 값(단검의 38보다는 짧게), dmg: 피해 배수, wait: 휘두르기까지
 const FOE_ARMS := {
 	"pan": {"far": 1.0, "dmg": 1.15, "wait": 0.36},
