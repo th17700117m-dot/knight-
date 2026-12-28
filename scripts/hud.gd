@@ -102,6 +102,8 @@ func _paint() -> void:
 	view.draw_rect(Rect2(12, 12, 130.0 * p.hp / g.max_hp(), 10), Color("d8384a"))
 	view.draw_rect(Rect2(12, 12, 130.0 * p.hp / g.max_hp(), 3), Color("f06a70"))
 	_text(Vector2(150, 22), "%d" % ceili(p.hp), Ui.RED if low else Ui.TEXT, Ui.BOLD)
+	for i in g.guard:  # 보호막이 남은 수
+		view.draw_rect(Rect2(12 + i * 9, 25, 7, 3), Color("7fc8ff"))
 	_text(Vector2(10, 40), "%d$" % g.dollars, Ui.CASH, Ui.BOLD)
 	_text(Vector2(20 + Ui.BOLD.get_string_size("%d$" % g.dollars, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, 40), "%dG" % Save.gold, Ui.GOLD, Ui.BOLD)
 
@@ -149,7 +151,11 @@ func _paint() -> void:
 		var key := "Q" if i == 0 else "E"
 		if i < g.actives.size():
 			var a := g.actives[i]
-			_slot(r, "%s %s" % [key, Data.ACTIVES[a.id].name], g.active_on(a.id), Ui.TEXT if a.cd <= 0.0 else Ui.DIM, 1.0 - a.cd / g.active_cd(a.id))
+			var name: String = Data.ACTIVES[a.id].name
+			if a.id == "aid":
+				name += " %d" % g.aid_left(a)
+			var spent: bool = a.id == "aid" and g.aid_left(a) <= 0
+			_slot(r, "%s %s" % [key, name], g.active_on(a.id), Ui.TEXT if a.cd <= 0.0 and not spent else Ui.DIM, 0.0 if spent else 1.0 - a.cd / g.active_cd(a.id))
 		else:
 			_slot(r, key + " 비었음", false, Color("55527a"))
 	if g.gear.has("roll"):

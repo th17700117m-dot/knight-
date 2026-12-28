@@ -39,6 +39,10 @@ func _draw() -> void:
 			var h := minf(b[3], 2.0 - b[1] - sink)
 			if h > 0.0:
 				_box(c.p.x + b[0], y + b[1] + sink, b[2], h, b[4])
+	for c in g.decoys:
+		_decoy(c)
+	for s in g.sentries:
+		_sentry(s)
 	# 안쪽에 있는 것부터 그려야 앞뒤가 맞는다
 	var order := g.zombies.duplicate()
 	order.sort_custom(func(a, b): return a.d < b.d)
@@ -142,6 +146,10 @@ func _player(p: Player) -> void:
 	Art.draw(self, "hero", 0, p.frame(), feet, p.face, 0.0, Color.WHITE, white)
 	if p.dash_t > 0.0:
 		return
+	if g.stance_t > 0.0 or g.guard > 0:
+		var c := Color("9fd8ff") if g.stance_t > 0.0 else Color("6fa8ff", 0.5)
+		draw_arc(feet - Vector2(0, 30), 38.0, -PI / 2.0 - 1.1, -PI / 2.0 + 1.1, 20, Color(c, c.a * 0.55), 1.5, true)
+		draw_arc(feet - Vector2(0, 30), 38.0, 0.6, PI - 0.6, 20, Color(c, c.a * 0.3), 1.0, true)
 	if p.melee_out:
 		_melee_arms(g.melee(), g.melee_id, p.pivot(), p.face, p.swing, white, p.stab())
 		return
@@ -171,7 +179,7 @@ func _melee_arms(m: Dictionary, id: String, at: Vector2, face: int, swing: float
 			if swing > 0.0:
 				a = lerpf(-1.5, 1.1, k)
 				draw_set_transform(at.round(), 0.0, Vector2(face, 1))
-				draw_arc(Vector2.ZERO, float(m.reach) - 10.0, -1.5, a, 14, Color(1, 1, 1, 0.3), 5.0)
+				draw_arc(Vector2.ZERO, float(m.reach) * (1.0 + g.share("wide") if who == "" else 1.0) - 10.0, -1.5, a, 14, Color(1, 1, 1, 0.3), 5.0)
 				draw_set_transform(Vector2.ZERO)
 		"thrust":
 			a = 0.1
@@ -188,8 +196,16 @@ func _zombie(z: Zombie) -> void:
 	var row := z.row()
 	var white := z.flash > 0.0
 	var tint := Color.WHITE
-	if z.burn > 0.0:
+	if z.ice_t > 0.0:
+		tint = Color(0.75, 1.25, 1.75)
+	elif z.burn > 0.0:
 		tint = Color(1.5, 0.85, 0.55)
+	elif z.chill_t > 0.0:
+		tint = Color(0.8, 1.0, 1.4)
+	elif z.poison_t > 0.0:
+		tint = Color(1.15, 0.85, 1.35)
+	if z.stun_t > 0.0 and z.ice_t <= 0.0:
+		_stars(z)
 	var windup := z.state == "windup" or z.state.begins_with("pre_") or z.state == "aim"
 	if windup and fmod(z.timer, 0.16) > 0.08:
 		tint = Color(1.7, 0.65, 0.6)
@@ -233,6 +249,59 @@ func _wire() -> void:
 			for side in [-1, 1]:
 				_box(wx + side * Data.WIRE_HALF - 2, y - 17, 4, 18, Color("5a4028"))
 				_box(wx + side * Data.WIRE_HALF - 2, y - 17, 1, 18, Color("8a6844"))
+
+
+## 기절한 적의 머리 위를 도는 별
+func _stars(z: Zombie) -> void:
+	var top := z.part_rect("head")
+	var at := Vector2(top.get_center().x, top.position.y - 5.0)
+	for i in 3:
+		var a := g.time_played * 7.0 + i * TAU / 3.0
+		var p := at + Vector2(cos(a) * 9.0, sin(a) * 3.0)
+		_box(p.x - 1, p.y, 3, 1, Color("ffe060"))
+		_box(p.x, p.y - 1, 1, 3, Color("ffe060"))
+
+
+## 빨간 불이 깜빡이며 소리를 내는 장치. 퍼지는 원이 끌어당기는 거리다
+func _decoy(c: Dictionary) -> void:
+	var at := Vector2(c.x, Data.GROUND + c.d)
+	var beat := fmod(c.t, 0.8) / 0.8
+	draw_set_transform(at.round(), 0.0, Vector2(1.0, 0.35))
+	draw_arc(Vector2.ZERO, c.r * (1.0 - beat), 0, TAU, 48, Color(1.0, 0.45, 0.3, 0.35 * beat), 3.0)
+	draw_set_transform(Vector2.ZERO)
+	_box(at.x - 9, at.y - 1, 18, 3, Color(0, 0, 0, 0.4))
+	_box(at.x - 7, at.y - 11, 14, 11, Color("1e2430"))
+	_box(at.x - 6, at.y - 10, 12, 9, Color("5a6272"))
+	_box(at.x - 6, at.y - 10, 12, 2, Color("8a92a4"))
+	_box(at.x - 4, at.y - 7, 8, 5, Color("2a2e3a"))
+	for i in 3:
+		_box(at.x - 3 + i * 3, at.y - 6, 1, 3, Color("6a7284"))
+	_box(at.x + 4, at.y - 18, 1, 8, Color("8a92a4"))
+	_box(at.x - 3, at.y - 14, 5, 3, Color("ff5040") if beat > 0.5 else Color("6a2420"))
+
+
+## 바닥에 세운 포탑: 삼각대 위에서 총이 돈다
+func _sentry(s: Dictionary) -> void:
+	var at := Vector2(s.x, Data.GROUND + s.d)
+	if s.t < 1.5 and fmod(s.t, 0.2) < 0.08:
+		return  # 곧 꺼진다
+	_box(at.x - 13, at.y - 1, 26, 3, Color(0, 0, 0, 0.4))
+	for leg in [[-11, -9], [0, 0], [11, 9]]:
+		draw_line(at + Vector2(0, -18), at + Vector2(leg[0], 0), Color("23262f"), 4.0)
+		draw_line(at + Vector2(0, -18), at + Vector2(leg[0], -1), Color("5c6374"), 2.0)
+	_box(at.x - 4, at.y - 22, 8, 6, Color("3a3f4c"))
+	var side := 1.0 if absf(wrapf(s.aim, -PI, PI)) < PI / 2.0 else -1.0
+	draw_set_transform((at + Vector2(0, -26)).round(), s.aim, Vector2(1.0, side))
+	_box(-9, -6, 17, 11, Color("1e2430"))
+	_box(-8, -5, 15, 9, Color("6b7450"))
+	_box(-8, -5, 15, 2, Color("98a274"))
+	_box(-6, 4, 7, 5, Color("3c4230"))
+	_box(8, -3, 14, 4, Color("1e2430"))
+	_box(8, -2, 13, 2, Color("8a90a4"))
+	_box(-2, -2, 2, 2, Color("ff5040"))
+	if s.flash > 0.0:
+		_box(21, -4, 7, 6, Color("fff2b0"))
+	draw_set_transform(Vector2.ZERO)
 
 
 ## 프로펠러 두 개로 떠 있는 작은 포탑

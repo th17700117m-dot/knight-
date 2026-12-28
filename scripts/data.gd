@@ -114,10 +114,28 @@ const MELEE := {
 }
 ## 액티브 스킬: Q, E 두 칸. 일반부터 시작해 살 때마다 한 등급씩 오른다. 수치는 등급 차례(일반~신화)다
 const ACTIVES := {
-	"grenade": {"name": "수류탄 투척", "desc": "앞쪽 넓은 범위에 수류탄 %s개, 피해 %s%%", "count": [3, 3, 4, 4, 5, 6], "power": [100, 130, 150, 190, 230, 300], "cd": [10.0, 9.5, 9.0, 8.5, 8.0, 7.0]},
-	"flare": {"name": "조명탄", "desc": "%s초 동안 모든 좀비가 %s%% 느려진다", "count": [5, 5, 6, 6, 7, 8], "power": [45, 52, 58, 64, 70, 80], "cd": [20.0, 19.0, 18.0, 17.0, 16.0, 14.0]},
-	"stim": {"name": "전투 자극제", "desc": "%s초 동안 공격 속도, 이동 속도 +%s%%", "count": [5, 5, 6, 6, 7, 8], "power": [20, 28, 36, 44, 55, 70], "cd": [25.0, 24.0, 23.0, 22.0, 21.0, 19.0]},
+	"grenade": {"name": "수류탄 투척", "desc": "앞쪽 넓은 범위에 수류탄 {c}개, 피해 {p}%", "count": [3, 3, 4, 4, 5, 6], "power": [100, 130, 150, 190, 230, 300], "cd": [10.0, 9.5, 9.0, 8.5, 8.0, 7.0]},
+	"flare": {"name": "조명탄", "desc": "{c}초 동안 모든 좀비가 {p}% 느려진다", "count": [5, 5, 6, 6, 7, 8], "power": [45, 52, 58, 64, 70, 80], "cd": [20.0, 19.0, 18.0, 17.0, 16.0, 14.0]},
+	"stim": {"name": "전투 자극제", "desc": "{c}초 동안 공격 속도, 이동 속도 +{p}%", "count": [5, 5, 6, 6, 7, 8], "power": [20, 28, 36, 44, 55, 70], "cd": [25.0, 24.0, 23.0, 22.0, 21.0, 19.0]},
+	"molotov": {"name": "화염병", "desc": "조준한 바닥이 {c}초 동안 불탄다. 피해 {p}%", "count": [4, 4, 5, 5, 6, 7], "power": [100, 130, 160, 200, 250, 330], "cd": [15.0, 14.5, 14.0, 13.0, 12.0, 11.0]},
+	"decoy": {"name": "유인 장치", "desc": "{c}초 동안 거리 {p} 안의 좀비를 끌어모은다", "count": [5, 5, 5, 6, 6, 7], "power": [180, 200, 220, 245, 270, 320], "cd": [26.0, 25.0, 24.0, 23.0, 22.0, 20.0]},
+	"strike": {"name": "공습 요청", "desc": "앞쪽 넓은 범위에 폭탄 {c}개, 피해 {p}%", "count": [5, 5, 6, 7, 8, 10], "power": [100, 120, 140, 165, 195, 250], "cd": [32.0, 31.0, 30.0, 28.0, 26.0, 23.0]},
+	"sentry": {"name": "고정 포탑", "desc": "{c}초 동안 자동으로 쏘는 포탑. 공격력 {p}%", "count": [10, 10, 11, 12, 13, 15], "power": [100, 125, 150, 185, 225, 300], "cd": [28.0, 27.0, 26.0, 25.0, 24.0, 22.0]},
+	"flash": {"name": "섬광탄", "desc": "조준한 곳의 거리 {p} 안의 적이 {c}초 기절한다", "count": [2, 2, 3, 3, 3, 4], "power": [85, 95, 105, 115, 130, 150], "cd": [18.0, 17.5, 17.0, 16.0, 15.0, 13.0]},
+	"nitro": {"name": "액체 질소", "desc": "앞쪽의 적을 {c}초 얼리고, 받는 피해 +{p}%", "count": [2, 2, 3, 3, 3, 4], "power": [20, 26, 32, 40, 48, 60], "cd": [20.0, 19.0, 18.0, 17.0, 16.0, 14.0]},
+	"stance": {"name": "방어 태세", "desc": "{c}초 동안 받는 피해 -{p}%", "count": [4, 4, 4, 5, 5, 6], "power": [60, 65, 70, 75, 80, 85], "cd": [30.0, 29.0, 28.0, 27.0, 26.0, 24.0]},
+	"aid": {"name": "응급 처치", "desc": "밤마다 {c}번, 체력을 {p}% 회복한다", "count": [1, 1, 1, 2, 2, 3], "power": [20, 24, 28, 31, 35, 40], "cd": [20.0, 19.0, 18.0, 17.0, 16.0, 15.0]},
+	"pulse": {"name": "전기 충격", "desc": "주변 적을 밀치고 {c}초 기절시킨다. 피해 {p}%", "count": [1, 1, 1, 2, 2, 3], "power": [100, 130, 165, 205, 255, 340], "cd": [16.0, 15.5, 15.0, 14.0, 13.0, 11.0]},
 }
+const FLAME_POOL := 27.0  ## 화염병: 1초 피해와 반경
+const FLAME_RADIUS := 62.0
+const BOMB_DMG := 120.0  ## 공습: 폭탄 하나의 피해, 떨어지기까지 걸리는 시간
+const BOMB_WAIT := 0.9
+const SENTRY := {"dmg": 11.0, "rate": 6.0, "range": 420.0}
+const NITRO_RANGE := 260.0
+const PULSE_DMG := 45.0
+const PULSE_RADIUS := 120.0
+const THROW_FAR := 280.0  ## 조준해서 던질 수 있는 거리
 const GRENADE_DMG := 110.0
 const GRENADE_RADIUS := 78.0
 const WIRE_DPS := 14.0
@@ -176,10 +194,13 @@ const PERKS := {
 	"hp": {"name": "튼튼한 몸", "desc": "최대 체력 +%d", "unit": 12.0, "show": 12.0},
 	"speed": {"name": "경량화", "desc": "이동 속도 +%d%%", "unit": 0.05, "show": 5.0, "max": 8.0},
 	"greed": {"name": "현상금", "desc": "달러 +%d%%", "unit": 0.08, "show": 8.0, "max": 12.0, "off": true},  # 이제 안 나온다. 하던 판에서 산 것만 남아 있다
+	"critdmg": {"name": "치명상", "desc": "치명타 피해 +%d%%", "unit": 0.15, "show": 15.0, "max": 12.0},
+	"armor": {"name": "보호구", "desc": "받는 피해 -%d%%", "unit": 0.03, "show": 3.0, "max": 10.0},
+	"might": {"name": "완력", "desc": "근접 공격력 +%d%%", "unit": 0.12, "show": 12.0, "needs": "melee"},
 	"legs": {"name": "무릎 부수기", "desc": "다리 피해 +{n}%", "n": [50, 100, 150], "tier": 1, "max": 3.0},
 	"last": {"name": "마지막 탄환", "desc": "탄창의 마지막 총알은 피해 {n}배", "n": [3, 4, 5], "tier": 1, "max": 3.0},
 	"first": {"name": "선제 사격", "desc": "체력이 가득 찬 적에게 피해 +{n}%", "n": [30, 60, 90], "tier": 1, "max": 3.0},
-	"stomp": {"name": "짓밟기", "desc": "넘어진 적에게 근접 무기 피해 {n}배", "n": [3, 5], "tier": 1, "max": 2.0},
+	"stomp": {"name": "짓밟기", "desc": "넘어진 적에게 근접 무기 피해 {n}배", "n": [3, 5], "tier": 1, "max": 2.0, "needs": "melee"},
 	"exec": {"name": "처형인", "desc": "체력이 {n}% 아래인 적을 즉시 처치한다. 보스 제외", "n": [3, 5], "tier": 2, "max": 2.0},
 	"demo": {"name": "폭발 반격", "desc": "공격당하면 앞으로 수류탄 {n}개를 던진다", "n": [1, 2, 3], "tier": 3, "max": 3.0},
 	"fire": {"name": "소이탄", "desc": "맞은 적이 불타며 지속 피해를 받는다", "tier": 2, "max": 3.0},
@@ -191,7 +212,51 @@ const PERKS := {
 	"rage": {"name": "최후의 저항", "desc": "체력이 절반 아래면 피해 +{n}%", "n": [60, 120], "tier": 4, "max": 2.0},
 	"double": {"name": "이중 사격", "desc": "{n}% 확률로 한 발을 더 쏜다", "n": [20, 40], "tier": 4, "max": 2.0},
 	"revive": {"name": "기사회생", "desc": "쓰러지면 체력 50%로 한 번 되살아난다", "tier": 5, "max": 1.0},
+	"shove": {"name": "충격탄", "desc": "총알이 적을 밀쳐 내는 힘 +{n}%", "n": [100, 200, 300], "tier": 0, "max": 3.0},
+	"swap": {"name": "빠른 교체", "desc": "무기를 바꾸면 3초 동안 공격 속도 +{n}%", "n": [30, 45, 60], "tier": 0, "max": 3.0},
+	"near": {"name": "근거리 사격", "desc": "가까운 적에게 총 피해 +{n}%", "n": [30, 45, 60], "tier": 0, "max": 3.0},
+	"far": {"name": "원거리 사격", "desc": "멀리 있는 적에게 총 피해 +{n}%", "n": [30, 45, 60], "tier": 0, "max": 3.0},
+	"wide": {"name": "넓게 베기", "desc": "근접 공격 범위 +{n}%", "n": [30, 50], "tier": 0, "max": 2.0, "needs": "melee"},
+	"cold": {"name": "냉각탄", "desc": "맞은 적이 2초 동안 {n}% 느려진다", "n": [25, 35, 45], "tier": 1, "max": 3.0},
+	"aimed": {"name": "정밀 사격", "desc": "헤드샷 피해 +{n}%", "n": [25, 50, 75], "tier": 1, "max": 3.0},
+	"opening": {"name": "첫 탄환", "desc": "장전한 뒤 첫 5발의 피해 +{n}%", "n": [40, 60, 80], "tier": 1, "max": 3.0},
+	"rollshot": {"name": "회피 사격", "desc": "구른 뒤 2초 동안 피해 +{n}%", "n": [40, 60, 80], "tier": 1, "max": 3.0, "needs": "roll"},
+	"ap": {"name": "철갑탄", "desc": "중갑의 몸통에도 피해가 {n}% 들어간다", "n": [30, 50, 70], "tier": 2, "max": 3.0},
+	"focus": {"name": "집중 사격", "desc": "같은 적을 계속 맞힐수록 피해 증가. 최대 +{n}%", "n": [30, 50, 70], "tier": 2, "max": 3.0},
+	"bleed": {"name": "출혈탄", "desc": "총 피해의 {n}%만큼 3초 동안 출혈 피해", "n": [20, 35, 50], "tier": 2, "max": 3.0},
+	"poison": {"name": "맹독탄", "desc": "맞은 적이 5초 동안 받는 피해 +{n}%", "n": [15, 22, 30], "tier": 2, "max": 3.0},
+	"giant": {"name": "거물 사냥꾼", "desc": "보스와 중갑에게 피해 +{n}%", "n": [25, 40, 55], "tier": 2, "max": 3.0},
+	"blade": {"name": "피의 칼날", "desc": "근접 무기로 처치하면 체력 +{n}", "n": [3, 5, 7], "tier": 2, "max": 3.0, "needs": "melee"},
+	"rampage": {"name": "무쌍", "desc": "근접 처치 후 5초 동안 근접 공격 속도 +{n}%", "n": [30, 50], "tier": 2, "max": 2.0, "needs": "melee"},
+	"thorns": {"name": "가시 갑옷", "desc": "때린 적에게 받은 피해의 {n}%를 돌려준다", "n": [300, 500, 800], "tier": 2, "max": 3.0},
+	"drill": {"name": "동료 훈련", "desc": "동료와 전투 드론의 공격력 +{n}%", "n": [40, 70, 100], "tier": 2, "max": 3.0, "needs": "ally"},
+	"shock": {"name": "전격탄", "desc": "{n}% 확률로 주변 적에게 전기가 옮겨붙는다", "n": [15, 25, 35], "tier": 3, "max": 3.0},
+	"guard": {"name": "보호막", "desc": "매일 밤 처음 받는 공격 {n}번을 막는다", "n": [2, 3, 4], "tier": 3, "max": 3.0},
+	"regen": {"name": "재생", "desc": "5초 동안 안 맞으면 체력이 1초에 {n} 회복. 60%까지", "n": [1, 2, 3], "tier": 3, "max": 3.0},
+	"hunt": {"name": "사냥의 열기", "desc": "처치하면 3초 동안 공격 속도 +3%. 최대 +{n}%", "n": [15, 24, 33], "tier": 3, "max": 3.0},
+	"dodge": {"name": "회피", "desc": "{n}% 확률로 공격을 무시한다", "n": [10, 15, 20], "tier": 4, "max": 3.0},
 }
+const CRIT_MULT := 2.5
+const NEAR_DIST := 120.0
+const FAR_DIST := 260.0
+const SWAP_TIME := 3.0
+const CHILL_TIME := 2.0
+const OPENING_SHOTS := 5
+const ROLLSHOT_TIME := 2.0
+const FOCUS_STEP := 0.05  ## 집중 사격: 한 번 맞힐 때마다 오르는 피해, 잊기까지의 시간
+const FOCUS_TIME := 1.5
+const BLEED_TIME := 3.0
+const POISON_TIME := 5.0
+const RAMPAGE_TIME := 5.0
+const HUNT_STEP := 0.03
+const HUNT_TIME := 3.0
+const REGEN_WAIT := 5.0
+const REGEN_LINE := 0.6
+## 겹쳤을 때의 한도: 공격 속도 배수, 받는 피해의 최소 비율, 처치 회복(1초에 차는 양과 모아 두는 양)
+const RATE_MAX := 4.0
+const TAKEN_MIN := 0.1
+const KILL_HEAL := 5.0
+const KILL_HEAL_ROOM := 15.0
 const HOLSTER_TIME := 4.0
 const FIRST_HIT := 0.3
 const EXEC_BELOW := [0.0, 0.03, 0.05]  ## 단계마다 즉시 처치하는 체력 비율
@@ -211,6 +276,18 @@ const SYNERGIES := {
 	"train": {"need": ["pierce", "dmg"], "name": "관통 가속", "desc": "관통할 때마다 피해 +30%"},
 	"carpet": {"need": ["grenade", "demo"], "name": "융단폭격", "desc": "수류탄 개수 두 배"},
 	"reaper": {"need": ["last", "reload"], "name": "사신의 손", "desc": "마지막 총알로 처치하면 바로 장전"},
+	"bait": {"need": ["decoy", "grenade"], "name": "미끼 폭격", "desc": "끌려온 적은 폭발 피해 두 배"},
+	"sabot": {"need": ["ap", "pierce"], "name": "완전 관통", "desc": "중갑도 피해를 다 받고 뚫린다"},
+	"zero": {"need": ["focus", "rate"], "name": "영점 조절", "desc": "집중 사격이 두 배 빨리 쌓인다"},
+	"sepsis": {"need": ["bleed", "poison"], "name": "패혈증", "desc": "지속 피해가 두 배 빨리 들어간다"},
+	"ice": {"need": ["cold", "shove"], "name": "빙판", "desc": "느려진 적은 밀쳐지면 넘어진다"},
+	"conduct": {"need": ["shock", "cold"], "name": "전도체", "desc": "느려진 적에게서 무조건 전기가 튄다"},
+	"blaze": {"need": ["molotov", "fire"], "name": "불바다", "desc": "불타는 적이 받는 피해 +30%"},
+	"keen": {"need": ["aimed", "crit"], "name": "급소 저격", "desc": "헤드샷의 치명타 확률 두 배"},
+	"slaughter": {"need": ["blade", "rampage"], "name": "연속 베기", "desc": "근접 처치 후 다음 공격 피해 +50%"},
+	"retort": {"need": ["thorns", "demo"], "name": "반격 충격", "desc": "공격당하면 주변 적이 넘어진다"},
+	"ambush": {"need": ["rollshot", "near"], "name": "기습 사격", "desc": "구른 뒤 첫 발은 무조건 치명타"},
+	"battery": {"need": ["sentry", "drill"], "name": "이중 포탑", "desc": "포탑을 2개 설치한다"},
 }
 
 ## 맞은 부위마다 곱하는 피해. 부위의 자리는 그림에서 뽑은 hitbox.gd 에 있다
@@ -261,6 +338,8 @@ const CURSES := {
 	"flesh": {"name": "허기", "good": "처치할 때 체력 +2", "bad": "치료를 못 산다"},
 	"bone": {"name": "족쇄", "good": "치명타 확률 +25%", "bad": "이동 속도 -20%"},
 	"frenzy": {"name": "광기", "good": "공격 속도 +40%", "bad": "받는 피해 +40%"},
+	"jam": {"name": "폭주", "good": "장전 속도 +60%", "bad": "탄창 용량 절반"},
+	"over": {"name": "과부하", "good": "액티브 대기 시간 절반", "bad": "최대 체력 -30%"},
 }
 const CURSE_FROM := 3
 const CURSE_CHANCE := 0.12
@@ -362,7 +441,7 @@ static func falloff(w: Dictionary, dist: float) -> float:
 ## 카드에 적는 설명. have는 이미 가진 등급(-1이면 없음). 있으면 "지금 → 다음"으로 보여 준다
 static func active_desc(id: String, tier: int, have := -1) -> String:
 	var a: Dictionary = ACTIVES[id]
-	return a.desc % [_step(a.count, tier, have), _step(a.power, tier, have)]
+	return a.desc.replace("{c}", _step(a.count, tier, have)).replace("{p}", _step(a.power, tier, have))
 
 
 ## have는 이미 산 단계
@@ -371,6 +450,11 @@ static func perk_desc(id: String, tier: int, have: int) -> String:
 	if not it.has("tier"):
 		return it.desc % roundi(it.show * TIER_POWER[tier])
 	return it.desc.replace("{n}", _step(it.n, mini(have, it.n.size() - 1), have - 1)) if it.has("n") else it.desc
+
+
+## 스킬의 지금 단계 수치. 안 샀으면 0
+static func perk_n(id: String, have: float) -> float:
+	return float(PERKS[id].n[mini(int(have), PERKS[id].n.size()) - 1]) if have >= 1.0 else 0.0
 
 
 static func _step(list: Array, at: int, have: int) -> String:

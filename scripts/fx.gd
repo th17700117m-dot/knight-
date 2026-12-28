@@ -154,6 +154,39 @@ func drop(z: Zombie) -> void:
 	z.arm = ""
 
 
+func ring(at: Vector2, r: float, col: Color, flat := false) -> void:
+	rings.append({"p": at, "r": r, "life": 0.3, "max": 0.3, "c": col})
+	if flat:
+		rings[-1].flat = true
+
+
+## 숫자 대신 짧은 말을 띄운다
+func word(at: Vector2, text: String, col: Color) -> void:
+	nums.append({"p": at, "v": Vector2(0, -32), "t": text, "c": col, "life": 0.7, "big": false})
+
+
+## 화염병이 태우는 바닥. 불꽃이 바닥 전체에서 고르게 올라온다
+func burning(at: Vector2, dt: float) -> void:
+	var n := dt * 95.0
+	for i in int(n) + int(randf() < fmod(n, 1.0)):
+		var a := randf() * TAU
+		var far := sqrt(randf()) * Data.FLAME_RADIUS
+		var p := Vector2(at.x + cos(a) * far, Data.GROUND + clampf(at.y + sin(a) * far * 0.5, 0.0, Data.DEPTH))
+		part(p, Vector2(randf_range(-8, 8), randf_range(-75, -30)), [Color("ff9a30"), Color("ffd060"), Color("e04a20"), Color("ffb040")].pick_random(), randf_range(2, 5), randf_range(0.25, 0.55), {"grav": -50.0})
+	if randf() < dt * 14.0:
+		light(Vector2(at.x + randf_range(-30, 30), Data.GROUND + at.y - 10.0), 85.0, Color(1.0, 0.5, 0.15, 0.4), 0.2)
+
+
+## 액체 질소: 앞으로 하얀 냉기가 깔린다
+func frost(p: Player) -> void:
+	light(Vector2(p.x + p.face * 120.0, Data.GROUND + p.d - 20.0), 260.0, Color(0.5, 0.8, 1.0, 0.6), 0.5)
+	for i in 110:
+		var at := Vector2(p.x + p.face * randf_range(8, 40), Data.GROUND + randf() * Data.DEPTH - randf_range(0, 34))
+		part(at, Vector2(p.face * randf_range(120, 620), randf_range(-24, 12)), [Color("eaf8ff"), Color("a8dcff"), Color("d0ecff", 0.7)].pick_random(), randf_range(2, 6), randf_range(0.35, 0.8), {"grav": 0.0, "drag": 1.6})
+	for i in 12:
+		_stain(Vector2(p.x + p.face * randf_range(20, Data.NITRO_RANGE), Data.GROUND + randf() * Data.DEPTH), Color(0.75, 0.9, 1.0, 0.25), Vector2(randf_range(14, 34), randf_range(2, 4)))
+
+
 func explosion(at: Vector2, r: float, d: float) -> void:
 	light(at, r * 2.4, Color(1.0, 0.6, 0.25, 1.0), 0.28)
 	rings.append({"p": at, "r": r, "life": 0.22, "max": 0.22})
@@ -311,9 +344,29 @@ func _draw() -> void:
 			_mark(n.to, Data.BIRD_BLAST, 1.0 - n.t / Data.BIRD_FALL, Color("ff5040"))
 		draw_rect(Rect2(roundf(n.p.x) - 3, roundf(Data.GROUND + n.d) - 1, 6, 2), Color(0, 0, 0, 0.4))
 		draw_set_transform(Vector2(n.p.x, n.p.y + n.d).round(), n.rot)
-		draw_rect(Rect2(-3, -3, 6, 6), Color("4f7a3e"))
-		draw_rect(Rect2(-1, -5, 3, 2), Color("d8d0c0"))
+		match n.get("kind", ""):
+			"fire":  # 불붙은 천이 달린 병
+				draw_rect(Rect2(-3, -2, 6, 7), Color("6a8a4a"))
+				draw_rect(Rect2(-1, -6, 2, 4), Color("8aa860"))
+				draw_rect(Rect2(-2, -9, 4, 4), Color("ffb040"))
+				draw_rect(Rect2(-1, -8, 2, 2), Color("fff0a0"))
+			"flash":
+				draw_rect(Rect2(-2, -5, 4, 10), Color("8a90a4"))
+				draw_rect(Rect2(-2, -2, 4, 2), Color("d8dce8"))
+			_:
+				draw_rect(Rect2(-3, -3, 6, 6), Color("4f7a3e"))
+				draw_rect(Rect2(-1, -5, 3, 2), Color("d8d0c0"))
 		draw_set_transform(Vector2.ZERO)
+	for b in g.bombs:
+		if b.t < Data.BOMB_WAIT:
+			_mark(b.to, 40.0, 1.0 - b.t / Data.BOMB_WAIT, Color("ffc040"))
+			var up: float = b.t / Data.BOMB_WAIT * 420.0
+			draw_set_transform(Vector2(b.to.x - up * 0.25, Data.GROUND + b.to.y - up).round(), 0.25)
+			draw_rect(Rect2(-4, -9, 8, 15), Color("4a5244"))
+			draw_rect(Rect2(-4, -9, 3, 15), Color("6e7a64"))
+			draw_rect(Rect2(-2, 6, 4, 3), Color("c8402f"))
+			draw_rect(Rect2(-6, -14, 12, 5), Color("3a4036"))
+			draw_set_transform(Vector2.ZERO)
 	for c in g.cars:
 		var land := Vector2(c.to.x, Data.GROUND + c.to.y)
 		for i in 2:

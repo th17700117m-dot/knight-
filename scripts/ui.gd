@@ -141,20 +141,31 @@ static func _setting(parent: Node, at: Vector2, all: Array[Callable], text: Call
 		more.disabled = not ok)
 
 
+const CODEX_PAGE := 6
+
+
 ## 조합 도감. 만들어 본 조합만 보이고 나머지는 물음표다. 메뉴와 상점에서 같이 쓴다
-static func codex(parent: Node, back: Callable) -> void:
+static func codex(parent: Node, back: Callable, page := 0) -> void:
+	var pages := ceili(Data.SYNERGIES.size() / float(CODEX_PAGE))
 	panel(parent, FULL, Color("12111e"), Color("12111e"))
 	label(parent, Rect2(40, 24, 300, 24), "조합 도감  %d / %d" % [Save.codex.size(), Data.SYNERGIES.size()], TEXT, BOLD)
 	var y := 58
-	for id in Data.SYNERGIES:
+	for id in Data.SYNERGIES.keys().slice(page * CODEX_PAGE, (page + 1) * CODEX_PAGE):
 		var it: Dictionary = Data.SYNERGIES[id]
 		var known: bool = Save.codex.has(id)
 		panel(parent, Rect2(40, y, 560, 36), PANEL, GOLD if known else LINE)
 		var parts: Array = it.need.map(func(p): return (Data.PERKS[p] if Data.PERKS.has(p) else Data.ACTIVES[p]).name)
-		label(parent, Rect2(52, y, 110, 36), it.name if known else "???", GOLD if known else DIM, BOLD)
-		label(parent, Rect2(166, y, 190, 36), " + ".join(parts) if known else "??? + ???", TEXT if known else DIM)
-		label(parent, Rect2(360, y, 230, 36), it.desc if known else "", DIM, FONT, 12, HORIZONTAL_ALIGNMENT_RIGHT)
+		label(parent, Rect2(52, y, 90, 36), it.name if known else "???", GOLD if known else DIM, BOLD)
+		label(parent, Rect2(142, y, 190, 36), " + ".join(parts) if known else "??? + ???", TEXT if known else DIM)
+		label(parent, Rect2(330, y, 260, 36), it.desc if known else "", DIM, FONT, 12, HORIZONTAL_ALIGNMENT_RIGHT)
 		y += 42
+	var turn := func(step: int):
+		Sfx.play("click")
+		clear(parent)
+		codex(parent, back, posmod(page + step, pages))
+	button(parent, Rect2(488, 24, 24, 22), "<", turn.bind(-1))
+	label(parent, Rect2(512, 24, 64, 22), "%d / %d" % [page + 1, pages], TEXT, BOLD, 12, HORIZONTAL_ALIGNMENT_CENTER)
+	button(parent, Rect2(576, 24, 24, 22), ">", turn.bind(1))
 	button(parent, Rect2(240, 320, 160, 26), "돌아가기", back)
 
 

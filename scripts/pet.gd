@@ -160,7 +160,7 @@ func _boar(dt: float, g: Game) -> void:
 				continue
 			struck.append(z)
 			g.shake(3.0)
-			g.damage_zombie(z, Data.BOAR_DMG * Data.hp_mult(g.night), face * 150.0, z.center(), {"dir": Vector2(face, -0.6).normalized()})
+			g.damage_zombie(z, Data.BOAR_DMG * g.ally_mult() * Data.hp_mult(g.night), face * 150.0, z.center(), {"dir": Vector2(face, -0.6).normalized()})
 			if not z.dead and not z.is_boss() and z.down <= 0.0:
 				z.topple(face)
 		if (goal - x) * face <= 0.0 or x >= Data.WORLD_W - 31.0 or x <= Data.WALL_X + 9.0:
@@ -239,7 +239,7 @@ func _survivor(dt: float, g: Game) -> void:
 		if melee_cd <= 0.0 and dist < far and absf(near.d - d) < Data.LANE + float(m.wide):
 			melee_cd = float(m.cd) * 1.3
 			swing = Data.SWING
-			g.melee_sweep(m, self, Data.ALLY_POWER)
+			g.melee_sweep(m, self, Data.ALLY_POWER * g.ally_mult())
 		return
 	if _reload(dt, g) or dist > Data.ALLY_RANGE:
 		return
@@ -252,7 +252,7 @@ func _survivor(dt: float, g: Game) -> void:
 	ammo[g.ally_gun] = int(ammo[g.ally_gun]) - 1
 	recoil = w.recoil
 	var a := aim + deg_to_rad(randf_range(-1.0, 1.0))
-	var dmg: float = w.dmg * g.damage_mult() * Data.ALLY_POWER
+	var dmg: float = w.dmg * g.damage_mult() * Data.ALLY_POWER * g.ally_mult()
 	var from := pivot() + Vector2.from_angle(aim) * minf(float(w.len), dist * 0.5)
 	if w.has("heat"):
 		g.fire_laser(pivot(), a, w, dmg, true)

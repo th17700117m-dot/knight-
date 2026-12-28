@@ -36,6 +36,9 @@ var swing := 0.0
 var holster_t := 0.0
 var heat := 0.0  ## 레이저 열기. 1이 되면 과열
 var overheated := false
+var opening := Data.OPENING_SHOTS  ## 첫 탄환: 장전한 뒤 아직 안 쏜 센 총알
+var rolled_t := 0.0  ## 구른 뒤 센 공격이 이어지는 시간
+var ambush := false  ## 기습 사격: 다음 총알은 치명타
 
 
 func pivot() -> Vector2:
@@ -86,6 +89,7 @@ func tick(dt: float, g: Game) -> void:
 	fire_cd = maxf(-dt, fire_cd - dt)
 	melee_cd = maxf(-dt, melee_cd - dt)
 	swing = maxf(0.0, swing - dt)
+	rolled_t = maxf(0.0, rolled_t - dt)
 	recoil = move_toward(recoil, 0.0, 45.0 * dt)
 	push = move_toward(push, 0.0, 500.0 * dt)
 	var inp := g.input
@@ -123,6 +127,9 @@ func tick(dt: float, g: Game) -> void:
 		Sfx.play("jump", 0.7)
 	if dash_t > 0.0:
 		dash_t -= dt
+		if dash_t <= 0.0:
+			rolled_t = Data.ROLLSHOT_TIME
+			ambush = true
 		vx = dash_dir * Data.PLAYER.dash_speed
 		vy = minf(vy, 0.0)
 		d = clampf(d + dash_dd * Data.PLAYER.dash_speed * 0.5 * dt, 0.0, Data.DEPTH)
@@ -147,7 +154,7 @@ func tick(dt: float, g: Game) -> void:
 		else:
 			_gun(dt, g, w)
 	if melee_out and inp.fire and not running and melee_cd <= 0.0:
-		melee_cd = minf(0.0, melee_cd) + float(g.melee().cd) / g.rate_mult()
+		melee_cd = minf(0.0, melee_cd) + float(g.melee().cd) / g.melee_rate()
 		swing = Data.SWING
 		g.melee_hit()
 
@@ -165,6 +172,7 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 				reload_t += late
 			else:
 				ammo[weapon] = g.mag_size(weapon)
+				opening = Data.OPENING_SHOTS
 				Sfx.play("ready")
 		return
 	if int(ammo[weapon]) <= 0 or (g.input.reload and int(ammo[weapon]) < g.mag_size(weapon)):
@@ -177,11 +185,13 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 	fire_cd = minf(0.0, fire_cd) + 1.0 / (float(w.rate) * g.rate_mult())
 	ammo[weapon] = int(ammo[weapon]) - 1
 	var last: bool = ammo[weapon] == 0 and g.perk("last") > 0.0
-	var dmg: float = w.dmg * g.damage_mult()
+	var dmg: float = w.dmg * g.damage_mult() * _shot_mult(g)
 	if last:
 		dmg *= 2.0 + g.perk("last")
 	var m := muzzle()
 	var opt := {"last": true} if last else {}
+	if _ambush(g):
+		opt.crit = true
 	if w.has("blast") and g.hover == null and g.input.aim.y > Data.GROUND:
 		opt.stop = m.distance_to(g.input.aim)  # 바닥을 찍으면 그 자리에서 터진다
 	# 총구보다 가까이 붙은 놈도 맞게, 그럴 땐 어깨에서부터 날아간다
@@ -204,16 +214,29 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 	Sfx.play(weapon)
 
 
+## 첫 탄환과 회피 사격
+func _shot_mult(g: Game) -> float:
+	var out := (1.0 + g.share("opening") if opening > 0 else 1.0) * (1.0 + g.share("rollshot") if rolled_t > 0.0 else 1.0)
+	opening -= 1
+	return out
+
+
+func _ambush(g: Game) -> bool:
+	var yes := ambush and rolled_t > 0.0 and g.synergy("ambush")
+	ambush = false
+	return yes
+
+
 ## 레이저는 탄 대신 열이 쌓인다. 끝까지 달궈지면 다 식을 때까지 못 쏜다
 func _laser(g: Game, w: Dictionary) -> void:
 	if not g.input.fire or overheated or fire_cd > 0.0:
 		return
 	fire_cd = minf(0.0, fire_cd) + 1.0 / (float(w.rate) * g.rate_mult())
-	heat += float(w.heat) / (1.0 + g.bonus("mag"))
+	heat += float(w.heat) / g.mag_mult()
 	rest = 0.0
 	recoil = w.recoil
 	g.shake(w.shake)
-	g.fire_laser(pivot(), aim, w, w.dmg * g.damage_mult() * (2.0 if randf() < Data.DOUBLE_SHOT * g.perk("double") else 1.0))
+	g.fire_laser(pivot(), aim, w, w.dmg * g.damage_mult() * _shot_mult(g) * (2.0 if randf() < Data.DOUBLE_SHOT * g.perk("double") else 1.0), false, _ambush(g))
 	Sfx.play("laser", 0.7)
 	if heat >= 1.0:
 		heat = 1.0
@@ -227,6 +250,8 @@ func _cool(dt: float, g: Game) -> void:
 	# 총을 바꿔 들면 천천히 식는다
 	var speed := 1.0 if weapon == "laser" and not melee_out else 0.4
 	heat = maxf(0.0, heat - dt * speed / (float(Data.WEAPONS.laser.reload) * g.reload_mult()))
+	if heat <= 0.0 and weapon == "laser":
+		opening = Data.OPENING_SHOTS
 	if heat <= 0.0 and overheated:
 		overheated = false
 		Sfx.play("ready")
@@ -262,6 +287,8 @@ func equip(id: String, g: Game) -> void:
 	reload_t = 0.0
 	fire_cd = maxf(0.15, float(next_shot.get(id, 0.0)) - g.time_played)
 	bloom = 0.0
+	opening = 0  # 바꿔 들기만 해서는 안 채워진다
+	g.swap_t = Data.SWAP_TIME
 	Sfx.play("click")
 
 
@@ -270,4 +297,5 @@ func draw_melee(g: Game) -> void:
 		return
 	melee_out = true
 	reload_t = 0.0
+	g.swap_t = Data.SWAP_TIME
 	Sfx.play("click")

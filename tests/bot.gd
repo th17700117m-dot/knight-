@@ -28,6 +28,12 @@ static func play(g: Game) -> void:
 		p.equip(p.weapon, g)
 	i.q = g.zombies.size() > 5
 	i.e = g.zombies.size() > 8 or p.reload_t > 0.0
+	for k in g.actives.size():
+		if g.actives[k].id == "aid":
+			i["q" if k == 0 else "e"] = p.hp < g.max_hp() * 0.5
+	for a in g.acids:
+		if Game.floor_dist(a.to, p.x, p.d) < Data.ACID_RADIUS + 8.0 and a.t > 0.5:
+			i.move = -1.0 if p.x > 120.0 else 1.0
 	if absf(d) < 150.0:
 		i.move = -signf(d)
 		if p.x < Data.WALL_X + 30.0:  # 벽에 몰리면 굴러서 빠져나간다

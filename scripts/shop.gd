@@ -202,13 +202,15 @@ func _row(y: int, kind: String, id: String) -> void:
 	var have := g.owns(kind, id)
 	Ui.panel(root, Rect2(10, y, 304, 66), Color("26263c") if have else Ui.PANEL, Color("8f8ba8") if have else Ui.LINE)
 	var stats := Input.is_key_pressed(KEY_SHIFT) and kind in ["weapon", "melee"]
-	Ui.label(root, Rect2(88, y + (1 if stats else 9), 170, 14), it.name, Ui.TEXT if have else Color("b8b4c8"), Ui.BOLD)
 	if stats:
-		_stats(Vector2(88, y + 14), g.weapon_stats(kind, id))
+		_stats(Vector2(88, y + 3), g.weapon_stats(kind, id))
 	else:
+		Ui.label(root, Rect2(88, y + 9, 170, 14), it.name, Ui.TEXT if have else Color("b8b4c8"), Ui.BOLD)
 		Ui.label(root, Rect2(88, y + 26, 172, 30), it.desc, Ui.TEXT if have else Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_LEFT, true)
 	Ui.panel(root, Rect2(14, y + 4, 68, 58), Color("3a3954"), Color("4a4866"))
 	_icon(root, id, Vector2(16, y + 5)).modulate = Color.WHITE if have else Color(0.72, 0.72, 0.8)
+	if stats:  # 글이 다섯 줄이라 이름은 그림 위에 적는다
+		Ui.label(root, Rect2(14, y + 47, 68, 14), it.name, Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
 	if have and kind == "weapon":
 		for i in 2:
 			var on: bool = g.slots[i] == id
@@ -258,8 +260,11 @@ func _stats(at: Vector2, rows: Array) -> void:
 			for it in [[b - a, Ui.GOLD], [c - b, Color("73ccff")]]:
 				if it[0] != 0.0:
 					line.append([(" + " if it[0] > 0.0 else " - ") + _num(absf(it[0]) / fine), it[1]])
+		if s.size() > 6:
+			line.append(["   " + s[6], Ui.DIM])
+			line.append([s[7], Ui.TEXT if s[7] == "x%s" % Data.CRIT_MULT else Color("73ccff")])
 		_line(root, at, line)
-		at.y += 10
+		at.y += 12
 
 
 static func _num(v: float) -> String:

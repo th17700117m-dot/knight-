@@ -25,6 +25,17 @@ var opened := -1.0  ## 처음 다친 시각
 var burn := 0.0
 var burn_dps := 0.0
 var burn_tick := 0.0
+var chill_t := 0.0  ## 냉각탄: 남은 시간과 느려지는 비율
+var chill := 0.0
+var poison_t := 0.0
+var bleed := 0.0  ## 아직 안 들어간 출혈 피해
+var bleed_t := 0.0
+var bleed_tick := 0.0
+var stun_t := 0.0
+var ice_t := 0.0  ## 얼어붙은 시간과 그동안 더 받는 피해
+var brittle := 0.0
+var slipped := -9.0
+var lured := false  ## 유인 장치에 끌려가는 중
 var state := "walk"
 var timer := 0.0
 var cooldown := 0.0
@@ -267,6 +278,29 @@ func ignite(sec: float, dps: float) -> void:
 	burn = maxf(burn, sec)
 
 
+## 넘어뜨릴 수 있는가
+func can_fall() -> bool:
+	return not is_boss() and type != "bird" and down <= 0.0
+
+
+## 기절. 보스에게는 안 통한다
+func stun(sec: float) -> void:
+	if is_boss():
+		return
+	stun_t = maxf(stun_t, sec)
+	set_state("walk", 0.0)
+
+
+## 얼어붙는다. 보스는 멈추지 않고 느려지기만 한다
+func freeze(sec: float, more: float) -> void:
+	ice_t = maxf(ice_t, sec)
+	brittle = more
+	if is_boss():
+		chill_t = maxf(chill_t, sec)
+		chill = 0.3
+	stun(sec)
+
+
 func set_state(s: String, sec: float) -> void:
 	state = s
 	timer = sec
@@ -279,16 +313,33 @@ func tick(dt: float, g: Game) -> void:
 	strike = maxf(0.0, strike - dt)
 	fall_t += dt
 	if burn > 0.0:
-		burn -= dt
-		burn_tick -= dt
+		var fast := dt * (2.0 if g.synergy("sepsis") else 1.0)
+		burn -= fast
+		burn_tick -= fast
 		if burn_tick <= 0.0:
 			burn_tick += 0.25
 			g.fx.fire(center())
 			g.damage_zombie(self, burn_dps * 0.25, 0.0, center(), {"dot": true})
 			if dead:
 				return
+	if bleed_t > 0.0:
+		var step := dt * (2.0 if g.synergy("sepsis") else 1.0)
+		bleed_tick += step
+		if bleed_tick >= 0.25 or bleed_t <= step:
+			var out := bleed * minf(1.0, bleed_tick / bleed_t)
+			bleed -= out
+			bleed_t = maxf(0.0, bleed_t - bleed_tick)
+			bleed_tick = 0.0
+			g.fx.blood(center(), Vector2.UP, 1, d)
+			g.damage_zombie(self, out, 0.0, center(), {"dot": true})
+			if dead:
+				return
 	knock = move_toward(knock, 0.0, 420.0 * dt)
-	var slow := 1.0
+	chill_t = maxf(0.0, chill_t - dt)
+	poison_t = maxf(0.0, poison_t - dt)
+	ice_t = maxf(0.0, ice_t - dt)
+	stun_t = maxf(0.0, stun_t - dt)
+	var slow := 1.0 - chill if chill_t > 0.0 else 1.0
 	if g.gear.has("wire") and y >= Data.GROUND - 2.0:
 		for wx: float in Data.WIRE_X:
 			if absf(x - wx) < Data.WIRE_HALF:
@@ -303,7 +354,9 @@ func tick(dt: float, g: Game) -> void:
 	var p := g.player
 	var dx := p.x - x
 	var dist := absf(dx)
-	if state == "walk" or state == "leap":
+	var pull := g.lure(self) if state == "walk" and down <= 0.0 else {}
+	lured = pull.size() > 0
+	if (state == "walk" or state == "leap") and stun_t <= 0.0:
 		face = 1 if dx >= 0.0 else -1
 	var move := 0.0
 	var reach := wide / 2.0 + 24.0 + (float(Data.FOE_ARMS[arm].far) if arm != "" else 0.0)
@@ -312,7 +365,9 @@ func tick(dt: float, g: Game) -> void:
 	var breaking := blocked and not is_boss() and x < Data.BAR_X + gap + 6.0 and state in ["walk", "windup"]
 	# 주인공보다 앞에 생존자가 있으면 생존자부터 친다
 	var prey: Pet = null
-	if not breaking and g.pet != null and g.pet.up() and type in ["walker", "runner", "dog", "armor"] and state in ["walk", "windup"]:
+	if lured:
+		breaking = false
+	if not breaking and not lured and stun_t <= 0.0 and g.pet != null and g.pet.up() and type in ["walker", "runner", "dog", "armor"] and state in ["walk", "windup"]:
 		var ax := g.pet.x - x
 		if absf(ax) < reach and absf(ax) < dist and absf(g.pet.d - d) < Data.LANE + 6.0:
 			prey = g.pet
@@ -325,15 +380,23 @@ func tick(dt: float, g: Game) -> void:
 		slow *= 1.0 - g.flare_power
 	if dist > Data.HURRY_DIST and state == "walk":
 		slow *= Data.HURRY
-	if state == "walk" and down <= 0.0 and not (type == "final" and stage == 1):
+	if lured:
+		d = move_toward(d, pull.d, maxf(speed, 26.0) * Data.DEPTH_SPEED * slow * dt)
+	elif state == "walk" and down <= 0.0 and stun_t <= 0.0 and not (type == "final" and stage == 1):
 		# 멀리서는 흩어져 오고, 가까워지면 같은 줄로 파고든다
 		var want := clampf(p.d + (lane if dist > 100.0 else 0.0), 0.0, Data.DEPTH)
 		d = move_toward(d, want, maxf(speed, 26.0) * Data.DEPTH_SPEED * slow * dt)
 	d = clampf(d, 0.0, Data.DEPTH)
 	same_lane = absf(dd) < Data.LANE + (8.0 if is_boss() else 0.0)
-	match "down" if down > 0.0 else "break" if breaking else type:
+	match "down" if down > 0.0 or stun_t > 0.0 else "lured" if lured else "break" if breaking else type:
 		"down":
 			pass
+		"lured":
+			var gap_x: float = pull.x - x
+			face = 1 if gap_x >= 0.0 else -1
+			move = face * speed if absf(gap_x) > 16.0 + absf(lane) * 0.6 else 0.0
+			if type == "bird":
+				anim += dt * 16.0
 		"break":
 			_break(g, prey)
 		"spitter":
@@ -415,7 +478,7 @@ func _melee(dist: float, reach: float, g: Game) -> float:
 			return face * speed if dist > reach * 0.6 else 0.0
 		"leap":
 			if dist < reach and same_lane and absf(g.player.y - y) < 32.0:
-				g.hurt_player(dmg, x)
+				g.hurt_player(dmg, x, self)
 				set_state("walk", 0.0)
 			elif timer <= 0.0:
 				set_state("walk", 0.0)
@@ -425,7 +488,7 @@ func _melee(dist: float, reach: float, g: Game) -> float:
 				var hit_reach := reach + 5.0
 				# 기는 놈은 발목을 노린다. 살짝만 뛰어도 피한다
 				if dist < hit_reach and same_lane and g.player.y > Data.GROUND - (8.0 if crawl else 24.0):
-					g.hurt_player(_power(), x)
+					g.hurt_player(_power(), x, self)
 				cooldown = 0.55
 				strike = 0.22
 				set_state("walk", 0.0)
@@ -499,7 +562,7 @@ func _bird(dist: float, dt: float, g: Game) -> float:
 		"dive":
 			y = move_toward(y, g.player.y - 38.0, 150.0 * dt)
 			if dist < 16.0 and same_lane and absf(y - g.player.y + 38.0) < 22.0:
-				g.hurt_player(dmg, x)
+				g.hurt_player(dmg, x, self)
 				timer = 0.0
 			if timer <= 0.0:
 				cooldown = 1.6
@@ -632,7 +695,7 @@ func _half(dist: float, dt: float, g: Game) -> float:
 				strike = 0.25
 				g.fx.slash(center(), face, 58.0)
 				if dist < 66.0 and same_lane and p.y > Data.GROUND - 26.0:
-					g.hurt_player(dmg * 0.8, x)
+					g.hurt_player(dmg * 0.8, x, self)
 				cooldown = 1.3
 				set_state("walk", 0.0)
 		"pre_charge":
@@ -640,7 +703,7 @@ func _half(dist: float, dt: float, g: Game) -> float:
 				set_state("charge", 0.7)
 		"charge":
 			if dist < 32.0 and same_lane and p.y > Data.GROUND - 24.0:
-				g.hurt_player(dmg, x)
+				g.hurt_player(dmg, x, self)
 			if timer <= 0.0:
 				cooldown = 1.4
 				set_state("walk", 0.0)
@@ -665,7 +728,7 @@ func _half(dist: float, dt: float, g: Game) -> float:
 				g.fx.dust(Vector2(x, y + d), 16)
 				Sfx.play("stomp")
 				if Game.floor_dist(Vector2(x, d), p.x, p.d) < 52.0 and p.on_ground():
-					g.hurt_player(dmg, x)
+					g.hurt_player(dmg, x, self)
 				cooldown = 1.5
 				set_state("walk", 0.0)
 	return 0.0
@@ -684,7 +747,7 @@ func _boss(dist: float, dt: float, g: Game) -> float:
 					0: set_state("pre_call", 0.8)
 				return 0.0
 			if dist < w / 2.0 + 20.0 and same_lane and g.player.y > Data.GROUND - 40.0:
-				g.hurt_player(dmg * 0.6, x)
+				g.hurt_player(dmg * 0.6, x, self)
 			return face * speed * (1.7 if g.dark_t > 0.0 else 1.0)
 		"pre_charge":
 			if timer <= 0.0:
@@ -694,7 +757,7 @@ func _boss(dist: float, dt: float, g: Game) -> float:
 			if randf() < dt * 30.0:
 				g.fx.dust(Vector2(x, Data.GROUND + d), 2)
 			if dist < w / 2.0 + 14.0 and same_lane and g.player.y > Data.GROUND - 40.0:
-				g.hurt_player(dmg, x)
+				g.hurt_player(dmg, x, self)
 			if timer <= 0.0:
 				cooldown = 2.2 * rest
 				set_state("walk", 0.0)

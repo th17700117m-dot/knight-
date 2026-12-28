@@ -42,6 +42,7 @@ func _ready() -> void:
 	_skill_rules()
 	_foe_rules()
 	_stat_rules()
+	_sixty_rules()
 	_full_runs()
 	for spare in ["", ".bak", ".tmp", ".broken"]:
 		DirAccess.remove_absolute(Save.path + spare)
@@ -1014,10 +1015,10 @@ func _stat_rules() -> void:
 		g._gain("melee", id)
 	for step in 3:
 		if step == 1:
-			for id in ["dmg", "rate", "crit", "reload", "mag"]:
+			for id in ["dmg", "rate", "crit", "reload", "mag", "might", "critdmg", "wide"]:
 				g._gain("perk", id, 3)
 		elif step == 2:
-			for id in ["blood", "bone", "frenzy"]:
+			for id in ["blood", "bone", "frenzy", "jam", "over"]:
 				g._gain("curse", id)
 			g.player.hp = g.max_hp()
 		for id in Data.WEAPON_ORDER:
@@ -1393,3 +1394,403 @@ func _full_runs() -> void:
 					check(result.won and result.days == Data.LAST_NIGHT, "30밤을 버티면 이긴다")
 			g.free()
 		print(mode, ": ", ", ".join(nights))
+
+
+## 총알 하나를 z에 맞히고 들어간 피해를 돌려준다
+func _hit(g: Game, z: Zombie, part := "body", more := {}) -> float:
+	var b := {"dmg": 10.0, "v": Vector2(1, 0), "knock": 10.0, "blast": 0.0, "bounced": false, "turret": false, "last": false, "arrow": false, "flame": false, "from": z.center() - Vector2(200, 0)}
+	b.merge(more, true)
+	var had := z.hp
+	g._bullet_hit(b, z, z.center(), part)
+	return had - z.hp
+
+
+func _dummy(g: Game, id := "walker", at := 700.0) -> Zombie:
+	var z := g.add_zombie(id, at)
+	z.d = 36.0
+	z.arm = ""
+	z.mutant = false
+	z.bomb = false
+	z.entered = true
+	z.hp = 50000.0
+	z.max_hp = 100000.0
+	z.opened = 0.0
+	g.time_played = maxf(g.time_played, 10.0)
+	return z
+
+
+func _near(a: float, b: float, what: String) -> void:
+	check(absf(a - b) < 0.02 * maxf(1.0, absf(b)), "%s: %.2f, 기대 %.2f" % [what, a, b])
+
+
+## 상점 60종, 계약 6개, 조합 18개
+func _sixty_rules() -> void:
+	var stats := Data.PERKS.keys().filter(func(id): return not Data.PERKS[id].has("tier") and not Data.PERKS[id].has("off"))
+	var skills := Data.PERKS.keys().filter(func(id): return Data.PERKS[id].has("tier"))
+	check(stats.size() == 10 and skills.size() == 38 and Data.ACTIVES.size() == 12 and Data.CURSES.size() == 6 and Data.SYNERGIES.size() == 18, "10 + 38 + 12, 계약 6, 조합 18")
+	for id in skills:
+		check(not Data.PERKS[id].has("n") or Data.PERKS[id].n.size() == int(Data.PERKS[id].max), id + " 단계 수")
+	for s in Data.SYNERGIES:
+		check(Data.SYNERGIES[s].need.all(func(p): return Data.PERKS.has(p) or Data.ACTIVES.has(p)), s + " 재료")
+	var names := {}
+	for it in Data.PERKS.values() + Data.ACTIVES.values() + Data.CURSES.values() + Data.SYNERGIES.values():
+		check(not names.has(it.name), "이름이 겹친다: " + it.name)
+		names[it.name] = true
+	var fresh := func() -> Game:
+		var n := new_game()
+		n.night = 1
+		n.phase = "fight"
+		n.to_spawn = 99
+		n.spawn_t = 9999.0
+		n.player.x = 500.0
+		n.player.d = 36.0
+		return n
+	var dt := 1.0 / 60.0
+
+	# 총 피해에 붙는 것들
+	for row in [["critdmg", 3, {"crit": true}, "body", 25.0, 29.5], ["aimed", 0, {}, "head", 16.0, 20.0], ["giant", 0, {}, "body", 10.0, 10.0],
+			["near", 0, {"from": Vector2(620, 240)}, "body", 10.0, 13.0], ["far", 0, {"from": Vector2(300, 240)}, "body", 10.0, 13.0], ["far", 0, {}, "body", 10.0, 10.0], ["near", 0, {}, "body", 10.0, 10.0]]:
+		var g: Game = fresh.call()
+		_near(_hit(g, _dummy(g), row[3], row[2]), row[4], row[0] + " 사기 전")
+		g._gain("perk", row[0], row[1])
+		_near(_hit(g, _dummy(g), row[3], row[2]), row[5], row[0] + " 산 뒤")
+		_near(_hit(g, _dummy(g), row[3], row[2].merged({"turret": true})), row[4] if row[0] != "critdmg" else row[5], row[0] + " 동료 총알에는 안 붙는다")
+		g.free()
+	var g: Game = fresh.call()
+	g._gain("perk", "giant")
+	g._gain("perk", "ap")
+	_near(_hit(g, _dummy(g, "armor")), 10.0 * 1.25 * 0.3, "철갑탄과 거물 사냥꾼")
+	_near(_hit(g, _dummy(g, "boss")), 12.5, "보스에게 거물 사냥꾼")
+	g._gain("perk", "pierce")
+	_near(_hit(g, _dummy(g, "armor")), 12.5, "완전 관통")
+	g.free()
+
+	g = fresh.call()
+	g._gain("perk", "focus")
+	var z := _dummy(g)
+	var got := []
+	for i in 9:
+		g.time_played += 0.1
+		got.append(_hit(g, z))
+	_near(got[0], 10.0, "집중 사격 첫 발")
+	_near(got[1], 10.5, "집중 사격 둘째 발")
+	_near(got[8], 13.0, "집중 사격 최대")
+	_near(_hit(g, _dummy(g)), 10.0, "다른 적을 쏘면 처음부터")
+	g.free()
+
+	g = fresh.call()
+	g._gain("perk", "poison")
+	g._gain("perk", "bleed", 2)
+	z = _dummy(g)
+	g.player.x = 60.0
+	z.cooldown = 99.0
+	_near(_hit(g, z), 11.5, "맹독탄")
+	var had := z.hp
+	for i in 200:
+		z.tick(dt, g)
+	check(g.synergy("sepsis"), "패혈증")
+	_near(had - z.hp, 2.0 * 1.15, "출혈은 20%가 다 들어간다")
+	_hit(g, z)
+	had = z.hp
+	for i in 96:
+		z.tick(dt, g)
+	_near(had - z.hp, 2.0 * 1.15, "패혈증은 1.5초 만에 다 들어간다")
+	g.free()
+
+	g = fresh.call()
+	g._gain("perk", "cold")
+	z = _dummy(g, "walker", 900.0)
+	_hit(g, z)
+	z.lane = 0.0
+	var from := z.x
+	z.knock = 0.0
+	z.tick(0.5, g)
+	_near((from - z.x) / (z.speed * 0.5), 0.75, "냉각탄은 25% 느리게 한다")
+	check(z.down <= 0.0, "느려지기만 한다")
+	g._gain("perk", "shove")
+	_hit(g, z)
+	check(z.down > 0.0 and not z.crawl, "빙판: 넘어진다")
+	z.down = 0.0
+	_hit(g, z)
+	check(z.down <= 0.0, "빙판은 5초에 한 번")
+	g._gain("perk", "shock")
+	var other := _dummy(g, "walker", 930.0)
+	had = other.hp
+	_hit(g, z)
+	check(other.hp < had and g.beams.size() > 0, "전도체는 무조건 옮겨붙는다")
+	g.free()
+	g = fresh.call()
+	z = _dummy(g)
+	_hit(g, z)
+	var plain := z.knock
+	g._gain("perk", "shove")
+	z.knock = 0.0
+	_hit(g, z)
+	_near(z.knock, plain * 2.0, "충격탄")
+	g._gain("perk", "shock")
+	other = _dummy(g, "walker", 730.0)
+	var arcs := 0
+	for i in 3000:
+		had = other.hp
+		_hit(g, z)
+		arcs += int(other.hp < had)
+	check(absf(arcs / 3000.0 - 0.15) < 0.03, "전격탄 15%% (%d)" % arcs)
+	g.free()
+
+	# 쏘는 쪽에 붙는 것들
+	g = fresh.call()
+	var p := g.player
+	g._gain("weapon", "rifle")
+	g._gain("melee", "bat")
+	g._gain("perk", "opening")
+	p.ammo.rifle = 30
+	p.opening = Data.OPENING_SHOTS
+	g.input.aim = Vector2(900, 200)
+	g.input.fire = true
+	var dmgs := []
+	for i in 7:
+		p.fire_cd = 0.0
+		g.bullets.clear()
+		p._gun(0.0, g, Data.WEAPONS.rifle)
+		dmgs.append(g.bullets[0].dmg)
+	check(is_equal_approx(dmgs[4], 18.0 * 1.4) and is_equal_approx(dmgs[5], 18.0), "첫 탄환은 다섯 발까지 %s" % [dmgs])
+	g.input.fire = false
+	g._gain("gear", "roll")
+	g._gain("perk", "rollshot")
+	g._gain("perk", "near")
+	g.input.dash = true
+	p.tick(dt, g)
+	g.input.dash = false
+	for i in 20:
+		p.tick(dt, g)
+	check(p.rolled_t > 0.0 and p.ambush, "구르고 나면 회피 사격")
+	g.input.fire = true
+	for want in [true, false]:
+		p.fire_cd = 0.0
+		p.reload_t = 0.0
+		p.ammo.rifle = 9
+		g.bullets.clear()
+		p._gun(0.0, g, Data.WEAPONS.rifle)
+		check(is_equal_approx(g.bullets[0].dmg, 18.0 * 1.4) and g.bullets[0].has("crit") == want, "기습 사격은 첫 발만 치명타")
+	g.input.fire = false
+	g._gain("perk", "swap")
+	g.swap_t = 0.0
+	_near(g.rate_mult(), 1.0, "바꾸기 전")
+	p.equip("pistol", g)
+	_near(g.rate_mult(), 1.3, "빠른 교체")
+	g.swap_t = 0.0
+	g._gain("perk", "hunt")
+	for i in 9:
+		g.kill_zombie(_dummy(g))
+	_near(g.rate_mult(), 1.15, "사냥의 열기 한도")
+	g._actives(3.1)
+	_near(g.rate_mult(), 1.0, "3초 뒤 식는다")
+	# 근접
+	g._gain("perk", "might", 0)
+	g._gain("perk", "wide")
+	z = _dummy(g, "walker", p.x + 70.0)
+	z.d = p.d
+	had = z.hp
+	p.face = 1
+	p.rolled_t = 0.0
+	g.melee_hit()
+	_near(had - z.hp, 28.0 * 1.12, "완력, 넓게 베기로 멀리 닿는다")
+	z.dead = true
+	g._gain("perk", "blade")
+	g._gain("perk", "rampage")
+	p.hp = 50.0
+	z = _dummy(g, "walker", p.x + 30.0)
+	z.d = p.d
+	z.hp = 1.0
+	g.hunt_n = 0
+	g.melee_hit()
+	check(z.dead and is_equal_approx(p.hp, 53.0) and g.next_cut, "피의 칼날")
+	_near(g.melee_rate(), 1.03 * 1.3, "무쌍")
+	z = _dummy(g, "walker", p.x + 30.0)
+	z.d = p.d
+	had = z.hp
+	g.melee_hit()
+	_near(had - z.hp, 28.0 * 1.12 * 1.5, "연속 베기")
+	check(not g.next_cut, "연속 베기는 한 번만")
+	for i in 40:
+		g.kill_heal(5.0)
+	check(p.hp <= 53.0 + 15.1, "처치 회복은 한꺼번에 15까지")
+	g.free()
+
+	# 지키는 것들
+	g = fresh.call()
+	p = g.player
+	g._gain("perk", "guard")
+	g.start_night()
+	g.zombies.clear()
+	check(g.guard == 2, "보호막 2번")
+	for i in 3:
+		p.iframe = 0.0
+		g.hurt_player(10.0, 600.0)
+	check(is_equal_approx(p.hp, 90.0), "세 번째부터 다친다")
+	g._gain("perk", "armor", 1)
+	p.iframe = 0.0
+	g.hurt_player(10.0, 600.0)
+	check(is_equal_approx(p.hp, 90.0 - 10.0 * (1.0 - 0.045)), "보호구")
+	g._gain("gear", "vest")
+	g._gain("active", "stance", 0)
+	g.perks.armor = 10.0
+	g.ranks.stance = 5
+	g._use("stance")
+	check(is_equal_approx(g.taken_mult(), 0.1), "겹쳐도 10%는 받는다")
+	g.stance_t = 0.0
+	g.perks.erase("armor")
+	g.gear.erase("vest")
+	g._gain("perk", "thorns")
+	z = _dummy(g, "walker", p.x + 20.0)
+	had = z.hp
+	p.iframe = 0.0
+	g.hurt_player(10.0, z.x, z)
+	_near(had - z.hp, 30.0, "가시 갑옷")
+	g._gain("perk", "demo")
+	p.iframe = 0.0
+	g.hurt_player(10.0, z.x, z)
+	check(z.down > 0.0, "반격 충격")
+	z.dead = true
+	g._gain("perk", "regen")
+	p.hp = 40.0
+	g.safe_t = 0.0
+	g._actives(4.0)
+	check(p.hp == 40.0, "아직 회복 안 한다")
+	for i in 4000:
+		g._actives(dt)
+	check(is_equal_approx(p.hp, 60.0), "재생은 60%까지")
+	g._gain("perk", "dodge")
+	var missed := 0
+	for i in 4000:
+		p.hp = 100.0
+		p.iframe = 0.0
+		g.hurt_player(1.0, 600.0)
+		missed += int(p.hp == 100.0)
+	check(absf(missed / 4000.0 - 0.1) < 0.02, "회피 10%% (%d)" % missed)
+	g.free()
+
+	# 동료 훈련
+	g = fresh.call()
+	check(not g.useful("drill") and not g.useful("rollshot") and not g.useful("wide") and not g.useful("blade"), "쓸 데 없는 스킬은 안 뜬다")
+	g._gain("gear", "turret")
+	g._gain("gear", "roll")
+	g._gain("melee", "knife")
+	check(g.useful("drill") and g.useful("rollshot") and g.useful("wide") and g.useful("blade"), "쓸 데가 생기면 뜬다")
+	_dummy(g)
+	g._turret(0.01)
+	var one: float = g.bullets[-1].dmg
+	g._gain("perk", "drill")
+	g.turret_cd = 0.0
+	g._turret(0.01)
+	_near(g.bullets[-1].dmg, one * 1.4, "동료 훈련")
+	g.free()
+
+	# 액티브
+	for id in Data.ACTIVES:
+		g = fresh.call()
+		p = g.player
+		p.hp = 50.0
+		g._gain("active", id, 0)
+		z = _dummy(g, "walker", 580.0)
+		var far := _dummy(g, "walker", 1500.0)
+		g.input.aim = Vector2(580.0, Data.GROUND + 36.0)
+		g.input.q = true
+		had = z.hp
+		g._actives(dt)
+		g.input.q = false
+		for i in 200:
+			p.iframe = 1.0
+			g.tick(dt)
+			if i == 60:
+				match id:
+					"molotov": check(g.pools.size() == 1 and z.burn > 0.0 and far.burn <= 0.0, "화염병")
+					"decoy": check(z.lured and not far.lured and absf(z.x - 580.0) < 40.0, "유인 장치 %f" % z.x)
+					"strike": check(g.bombs.size() > 0, "공습은 조금 뒤에 떨어진다")
+					"sentry": check(g.sentries.size() == 1 and had > z.hp, "고정 포탑")
+					"flash": check(z.stun_t > 0.0 and far.stun_t <= 0.0, "섬광탄")
+					"nitro": check(z.ice_t > 0.0 and far.ice_t <= 0.0 and is_equal_approx(_hit(g, z), 12.0), "액체 질소")
+					"stance": check(g.stance_t > 0.0 and is_equal_approx(g.taken_mult(), 0.4), "방어 태세")
+					"aid": check(is_equal_approx(p.hp, 70.0) and g.aid_left(g.actives[0]) == 0 and not g.can_use(g.actives[0]), "응급 처치는 한 번")
+					"pulse": check(had - z.hp > 40.0 and z.x > 580.0, "전기 충격")
+		if id == "strike":
+			check(g.bombs.is_empty() and z.hp < had, "공습 피해")
+		check(g.actives[0].cd > 0.0, id + " 대기 시간")
+		g.free()
+	g = fresh.call()
+	g._gain("active", "sentry")
+	g._gain("active", "decoy")
+	g._gain("curse", "over")
+	_near(g.active_cd("sentry"), 14.0, "과부하")
+	_near(g.max_hp(), 70.0, "과부하 체력")
+	g._gain("perk", "drill")
+	g._use("sentry")
+	check(g.sentries.size() == 2, "이중 포탑")
+	z = _dummy(g, "boss")
+	z.stun(3)
+	z.freeze(3, 0.2)
+	check(z.stun_t <= 0.0 and g.lure(z).is_empty(), "보스는 기절도 유인도 안 된다")
+	g.free()
+	g = fresh.call()
+	g._gain("active", "decoy")
+	g._gain("active", "grenade")
+	z = _dummy(g, "walker", 700.0)
+	z.x = 700.0
+	had = z.hp
+	g.explode(Vector2(z.x, z.d), 60.0, 10.0)
+	one = had - z.hp
+	z.lured = true
+	z.down = 0.0
+	had = z.hp
+	g.explode(Vector2(z.x, z.d), 60.0, 10.0)
+	_near(had - z.hp, one * 2.0, "미끼 폭격")
+	g.free()
+	g = fresh.call()
+	g._gain("active", "molotov")
+	g._gain("perk", "fire")
+	z = _dummy(g)
+	z.ignite(3.0, 1.0)
+	_near(_hit(g, z), 13.0, "불바다")
+	g._gain("perk", "aimed")
+	g._gain("perk", "crit", 3)
+	var crits := 0
+	for i in 3000:
+		z.burn = 0.0
+		z.hp = 50000.0
+		crits += int(_hit(g, z, "head") > 30.0)
+	check(absf(crits / 3000.0 - 0.3) < 0.04, "급소 저격 (%d)" % crits)
+	g._gain("curse", "jam")
+	check(g.mag_size("pistol") == 6 and is_equal_approx(g.reload_mult(), 1.0 / 1.6) and g.mag_size("rpg") == 1, "폭주")
+	# 겹쳤을 때의 한도
+	for id in ["rate", "hunt", "swap"]:
+		g.perks[id] = 10.0 if id == "rate" else 3.0
+	g._gain("curse", "frenzy")
+	g.hunt_n = 99
+	g.swap_t = 1.0
+	g.stim_t = 1.0
+	g.stim_power = 0.7
+	check(g.rate_mult() == Data.RATE_MAX, "공격 속도 한도")
+	g.free()
+
+	# 이어지는 카드
+	g = fresh.call()
+	g.night = 8
+	check(g._linked_offer().is_empty(), "가진 게 없으면 이어지는 카드도 없다")
+	g._gain("active", "grenade", 0)
+	g._gain("perk", "fire", 2)
+	for i in 400:
+		g.curse_day = 8
+		g.roll_offers()
+		check(g.offers.size() == 4, "카드는 4장")
+		check(g.offers.any(func(o): return o.id in ["grenade", "fire", "demo", "boom", "molotov", "decoy"]), "한 장은 이어지는 카드")
+		var ids := g.offers.map(func(o): return o.id)
+		check(ids.all(func(id): return ids.count(id) == 1), "같은 카드는 두 장 안 뜬다")
+	g._gain("active", "aid", 0)
+	g.night = 25
+	for i in 600:
+		g.roll_offers(false)
+		for o in g.offers:
+			if o.kind == "active":
+				check(o.id in ["grenade", "aid"], "칸이 차면 다른 액티브는 안 뜬다")
+	g.free()
+	Save.run = {}
