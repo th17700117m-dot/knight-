@@ -10,15 +10,13 @@ const SCENES := [
 	[null, preload("res://art/subway_far.png"), preload("res://art/subway_mid.png"), preload("res://art/subway_near.png")],
 	[null, preload("res://art/hospital_far.png"), null, preload("res://art/hospital_near.png")],
 ]
-const FRONTS := [preload("res://art/city_front.png"), null, null]
 const FOLLOW := [0.9, 0.75, 0.45, 0.0]  ## 그림마다 화면을 따라가는 정도
 const FIRE := Vector2(742, 188)  ## 불타는 차 (tools/scene_city.py 의 FIRE_X)
-const SIGNS := [Rect2(166, 130, 165, 19), Rect2(598, 130, 131, 19), Rect2(1046, 130, 138, 19), Rect2(1472, 130, 159, 19)]  ## 불이 들어온 간판
+const SIGNS := [Rect2(159, 130, 166, 19), Rect2(783, 130, 143, 19), Rect2(932, 130, 121, 19), Rect2(1341, 130, 136, 19), Rect2(1761, 130, 160, 19)]  ## 불이 들어온 간판
 const WIRES := [Vector2(455, 47), Vector2(968, 46), Vector2(1480, 48)]  ## 끊어져 늘어진 전선
 
 var stage := 0
 var rain := Rain.new()
-var front := Sprite2D.new()  ## 화면 바로 앞을 스치는 흐릿한 물건
 var live := Node2D.new()
 var glow := Node2D.new()
 var flame := ColorRect.new()
@@ -51,9 +49,6 @@ func _ready() -> void:
 	glow.material = add
 	glow.draw.connect(_paint_glow)
 	add_child(glow)
-	front.centered = false
-	front.position.y = 226.0
-	front.modulate.a = 0.85
 
 
 func set_stage(n: int) -> void:
@@ -63,7 +58,6 @@ func set_stage(n: int) -> void:
 	for i in 4:
 		layers[i].texture = SCENES[n][i]
 		layers[i].modulate = Color.WHITE
-	front.texture = FRONTS[n]
 	puffs.clear()
 	queue_redraw()
 
@@ -74,7 +68,6 @@ func _process(dt: float) -> void:
 	if cam:
 		for i in 3:
 			layers[i].position.x = roundf((cam.position.x - 320.0) * FOLLOW[i]) - 70.0
-		front.position.x = roundf((cam.position.x - 320.0) * -0.35)
 	if stage == 0:
 		next_bolt -= dt
 		if next_bolt <= 0.0:

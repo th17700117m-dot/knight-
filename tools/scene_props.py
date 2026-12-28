@@ -99,7 +99,7 @@ def wire():
         items = []
         for k, cx in enumerate((-27, 1, 28)):
             ph = r.uniform(0, 9)
-            for d in np.arange(2 + k * 2, DEPTH + 2, 6.0):
+            for d in np.arange(2 + k * 2, DEPTH + 2, 8.5):
                 items.append((d, "coil", cx + 3.5 * math.sin(d * 0.07 + ph) + r.uniform(-1.2, 1.2), k))
         items += [(d, "post", x, 0) for x, d in posts]
         for d, kind, x, k in sorted(items, key=lambda q: q[0]):
@@ -118,10 +118,10 @@ def wire():
                 p = (x + px + py * tilt, y - 9 + py + px * tilt * 0.4)
                 if last:
                     front = math.sin(a) > 0
-                    s.line(*last, *p, "#8f95a4" if front else "#4a4e5c")
+                    s.line(*last, *p, "#666b7a" if front else "#383b47")
                 last = p
                 if t % 5 == 2:
-                    s.line(p[0] - 1, p[1] - 1, p[0] + 1, p[1] + 1, "#d4d8e4")
+                    s.line(p[0] - 1, p[1] - 1, p[0] + 1, p[1] + 1, "#9096a4")
         for _ in range(3):  # 걸린 천 조각과 피
             x, y = v * w + w / 2 + r.randint(-34, 30), TOP + r.randint(6, DEPTH - 8)
             c = r.choice(["#6a3a38", "#4c5668", "#7a7260"])

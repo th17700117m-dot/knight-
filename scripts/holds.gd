@@ -13,6 +13,7 @@ const SWINGS := {
 	"bat": {"rest": -1.25, "at": Vector2(7, 6), "from": -2.3, "to": 1.0, "out": 11.0},
 	"axe": {"rest": -0.95, "at": Vector2(2, 11), "from": -2.2, "to": 0.95, "out": 6.5},
 	"hammer": {"rest": -1.15, "at": Vector2(2, 11), "from": -2.35, "to": 0.85, "out": 7.0},
+	"halberd": {"rest": -0.4, "at": Vector2(9, 9), "from": -2.0, "to": 1.0, "out": 8.0},
 	"katana": {"rest": -0.6, "at": Vector2(8, 7), "from": -2.0, "to": 1.1, "out": 11.0},
 }
 ## 잔상: c 안쪽과 바깥 색, w 두께(무기 길이의 몫), a 진하기, line 가장자리의 가는 선
@@ -26,7 +27,7 @@ const TRAILS := {
 	"axe": {"c": [Color("c04c10"), Color("ff9838")], "w": 0.44, "a": 0.5},
 	"axe2": {"c": [Color("b02410"), Color("ff6428")], "w": 0.46, "a": 0.55, "line": Color("ffd0a0")},
 	"shield": {"c": [Color("b8c0d0"), Color("ffffff")], "w": 0.1, "a": 0.4},
-	"shield2": {"c": [Color("c8a890"), Color("ffffff")], "w": 0.14, "a": 0.5, "barbs": true},
+	"shield2": {"c": [Color("5ac8f0"), Color("c8f4ff")], "w": 0.14, "a": 0.5},
 	"katana": {"c": [Color("8fb8e8"), Color("f4faff")], "w": 0.3, "a": 0.5, "line": Color("ffffff")},
 	"katana2": {"c": [Color("08060c"), Color("16121e")], "w": 0.42, "a": 0.85, "line": Color("f4f0ff")},
 	"hammer": {"c": [Color("6a5c4c"), Color("b8a68c")], "w": 0.5, "a": 0.32, "dust": true},
@@ -48,8 +49,8 @@ static func local(angle: float, face: int) -> float:
 
 ## 근접 무기의 자세. a: 겨누는 각도, t: 휘두르기 시작한 뒤 지난 시간, charge: 힘을 모은 정도
 ## [무기의 원점, 무기의 각도, 뒤쪽 손, 앞쪽 손]
-static func melee_pose(id: String, a: float, t: float, charge := 0.0) -> Array:
-	var kind := id.trim_suffix("2")
+static func melee_pose(id: String, a: float, t: float, charge := 0.0, sweep := false) -> Array:
+	var kind := "halberd" if sweep and t < Data.SWING + RECOVER else id.trim_suffix("2")
 	var g: Array = Hitbox.GRIPS[id]
 	var g0: Vector2 = g[0]
 	var g1: Vector2 = g[1]
@@ -140,12 +141,13 @@ static func gun_pose(id: String, a: float, tilt := 0.0, q := 0.0, rack := 0.0, f
 
 
 ## 자세대로 그린다. at: 어깨의 화면 자리
-static func draw(c: CanvasItem, id: String, pose: Array, at: Vector2, face: int, white := false, who := 0) -> void:
+static func draw(c: CanvasItem, id: String, pose: Array, at: Vector2, face: int, white := false, who := 0, empty := false) -> void:
 	_arm(c, Vector2(1.5, 0), pose[2], at, face, white, who)
 	if pose.size() > 4 and pose[4] != "":
 		_held(c, pose[4], pose[2], at, face)
 	var mid := Vector2(20.5 if id.begins_with("spear") else 27.0, 0.0).rotated(pose[1])
-	Art.draw(c, "items", Hitbox.ITEMS.find(id), _step(pose[1]), at + _flip(pose[0] + mid, face), face, 0.0, Color.WHITE, white)
+	if not empty:
+		Art.draw(c, "items", Hitbox.ITEMS.find(id), _step(pose[1]), at + _flip(pose[0] + mid, face), face, 0.0, Color.WHITE, white)
 	_arm(c, Vector2(-0.5, 0), pose[3], at, face, white, who)
 
 
@@ -168,6 +170,29 @@ static func _arm(c: CanvasItem, from: Vector2, to: Vector2, at: Vector2, face: i
 	for pass_ in 2:
 		for part in [[0, upper, from], [1, fore, elbow]]:
 			Art.draw(c, "limbs", who * 4 + pass_ * 2 + part[0], _step(part[1]), at + _flip(part[2], face), face, 0.0, Color.WHITE, white)
+
+
+## 플라즈마 방패의 막. 육각 무늬가 비치고, 막은 순간(hit) 물결이 퍼진다
+static func plasma(c: CanvasItem, pose: Array, at: Vector2, face: int, hit: float, now: float) -> void:
+	c.draw_set_transform_matrix(Transform2D(Vector2(face, 0), Vector2(0, 1), at) * Transform2D(pose[1], pose[0]))
+	var edge := PackedVector2Array()
+	for i in 13:
+		var a := lerpf(-1.0, 1.0, i / 12.0)
+		edge.append(Vector2(4.0 + 27.0 * cos(a), 31.0 * sin(a) / sin(1.0) + 1.0))
+	var body := edge.duplicate()
+	for i in 13:
+		body.append(edge[12 - i] - Vector2(6.0, 0))
+	c.draw_colored_polygon(body, Color(0.25, 0.7, 1.0, 0.3 + 0.35 * hit + 0.04 * sin(now * 9.0)))
+	for i in 12:
+		c.draw_line(edge[i], edge[i + 1], Color(0.75, 0.96, 1.0, 0.85), 1.5)
+		if i % 2 == 0:  # 육각 무늬
+			var m := edge[i].lerp(edge[i + 1], 0.5) - Vector2(3, 0)
+			c.draw_line(m - Vector2(2, 2), m + Vector2(1, 0), Color(0.7, 0.95, 1.0, 0.5), 1.0)
+			c.draw_line(m + Vector2(1, 0), m + Vector2(-2, 2), Color(0.7, 0.95, 1.0, 0.5), 1.0)
+	if hit > 0.0:
+		for i in 12:
+			c.draw_line(edge[i] + Vector2(12.0 * (1.0 - hit), 0), edge[i + 1] + Vector2(12.0 * (1.0 - hit), 0), Color(0.7, 0.95, 1.0, hit), 2.0)
+	c.draw_set_transform(Vector2.ZERO)
 
 
 ## 장전하는 손에 든 것
@@ -195,9 +220,9 @@ static func _held(c: CanvasItem, kind: String, hand: Vector2, at: Vector2, face:
 
 
 ## 휘두른 자리에 짧게 남는 잔상. 무기마다 색과 모양이 다르다
-static func trail(c: CanvasItem, id: String, a: float, t: float, at: Vector2, face: int, reach: float) -> void:
+static func trail(c: CanvasItem, id: String, a: float, t: float, at: Vector2, face: int, reach: float, sweep := false) -> void:
 	var look: Dictionary = TRAILS[id]
-	var kind := id.trim_suffix("2")
+	var kind := "halberd" if sweep else id.trim_suffix("2")
 	if t > Data.SWING + 0.06:
 		return
 	var fade := 1.0 - clampf((t - 0.12) / 0.14, 0.0, 1.0)
@@ -212,7 +237,7 @@ static func trail(c: CanvasItem, id: String, a: float, t: float, at: Vector2, fa
 			for i in 25:
 				var q := i / 24.0
 				var old := maxf(0.008, t - (1.0 - q) * 0.13)
-				var p := melee_pose(id, a, old)
+				var p := melee_pose(id, a, old, 0.0, sweep)
 				var dir: Vector2 = (p[0] + Vector2.from_angle(p[1]) * 40.0).normalized()
 				outer.append(dir * far)
 				inner.append(dir * far * (1.0 - float(look.w) * (0.15 + 0.85 * q)))
@@ -251,8 +276,6 @@ static func trail(c: CanvasItem, id: String, a: float, t: float, at: Vector2, fa
 				var side := n * (j - 2) * 10.0
 				var u := reach * (0.62 + 0.3 * k)
 				c.draw_line(from + dir * u + side, from + dir * (u + 7.0 + 5.0 * absf(2 - j)) + side * 1.15, Color(look.c[1], look.a * fade), 1.5)
-				if look.has("barbs"):
-					c.draw_colored_polygon(PackedVector2Array([from + dir * (u + 8) + side * 1.2, from + dir * (u + 14) + side * 1.3 + n * 1.5, from + dir * (u + 8) + side * 1.2 + n * 3.0]), Color(look.c[0], look.a * fade))
 		else:
 			var end := from + dir * reach * k
 			var start := from + dir * reach * maxf(0.25, k - 0.55)

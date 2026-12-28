@@ -1904,11 +1904,14 @@ def g_saw2(h):
 
 
 def g_shield2(h):
-    h.q(18.5, -25, 23.5, 29, GUN)
-    h.q(22, -23, 25, 27, STEEL)
-    h.q(20, -18, 25.4, -10, Mat("#c05a30", spread=0.8))
-    for v in range(-20, 28, 8):
-        h.c.poly([h.at(24, v - 2.6), h.at(32, v), h.at(24, v + 2.6)], LIGHT_STEEL, 0.6)
+    """플라즈마 방패의 틀. 푸른 막은 게임에서 빛으로 그린다"""
+    h.q(19, -7, 23, 9, GUN)
+    h.q(18, -3, 21, 5, BLACK)
+    for s in (-1, 1):
+        h.c.poly([h.at(20, s * 6), h.at(23.5, s * 6), h.at(24.5, s * 25), h.at(21, s * 27)], STEEL, 0.6)
+        h.q(20.5, min(s * 22, s * 28), 26, max(s * 22, s * 28), GUN)
+        h.c.dot(*h.at(25, s * 25), "#9cf0ff", 2, 2)
+    h.c.dot(*h.at(23, 1), "#9cf0ff", 2, 2)
 
 
 def g_axe2(h):
@@ -2014,17 +2017,23 @@ def i_boots(c):
             c.line((x + 7, y - 12 + k * 4), (x + 12, y - 12 + k * 4), "#c8b89a")
 
 
-def i_shield(c, spikes=False):
-    if spikes:  # 가장자리와 앞면에 못이 박힌 방패
-        for y in (-18, -6, 6, 18):
-            for s in (-1, 1):
-                c.poly([(s * 14, y - 3), (s * 23, y), (s * 14, y + 3)], LIGHT_STEEL, 0.6)
+def i_shield(c, plasma=False):
+    if plasma:  # 틀 사이에 켜진 푸른 육각 막
+        glow = Mat("#3aa0d8", spread=0.9)
+        c.poly([(-12, -21), (12, -21), (17, 0), (12, 21), (-12, 21), (-17, 0)], glow, 0.6)
+        for y in range(-14, 18, 7):
+            for x in range(-12, 13, 8):
+                o = 4 if y // 7 % 2 else 0
+                if abs(x + o) < 13:
+                    c.dot(x + o, y, "#c8f6ff", 2, 1)
+                    c.dot(x + o - 2, y + 2, "#7cd4f4", 1, 2)
+        for s in (-1, 1):
+            c.poly([(-14, s * 20), (14, s * 20), (12, s * 26), (-12, s * 26)], GUN, 0.5)
+            c.dot(s * 9, 23 * s, "#9cf0ff", 2, 1)
+        return
     c.poly([(-14, -24), (14, -24), (16, -20), (16, 20), (12, 25), (-12, 25), (-16, 20), (-16, -20)], STEEL, 0.5)
     c.poly([(-11, -18), (11, -18), (11, -8), (-11, -8)], Mat("#5a8aa8", spread=0.8), 0.6)
-    c.poly([(-12, 0), (12, 0), (12, 5), (-12, 5)], WHITE if not spikes else RED, 0.5)
-    if spikes:
-        for x, y in ((-8, 13), (0, 17), (8, 13), (-8, -3), (8, -3)):
-            c.limb((x, y), (x, y), 2.4, 2.4, BRASS)
+    c.poly([(-12, 0), (12, 0), (12, 5), (-12, 5)], WHITE, 0.5)
 
 
 def pet_icon(path, i, size):

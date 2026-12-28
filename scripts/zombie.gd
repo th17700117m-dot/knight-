@@ -36,9 +36,8 @@ var ice_t := 0.0  ## 얼어붙은 시간과 그동안 더 받는 피해
 var brittle := 0.0
 var slipped := -9.0
 var push_room := Data.KNOCK_ROOM  ## 앞으로 밀릴 수 있는 거리. 조금씩 다시 찬다
+var flank := 0  ## 방패를 피해 위(-1)나 아래(1)로 돌아가는 중
 var fling_v := 0.0  ## 배트에 맞아 날아가는 속도
-var fling_dmg := 0.0
-var bumped: Array = []
 var prowl := false  ## 개가 몸을 낮추고 노려보며 도는 중
 var lured := false  ## 유인 장치에 끌려가는 중
 var state := "walk"
@@ -371,29 +370,21 @@ func shove(hurt: float, force: float) -> void:
 	knock = side * minf(Data.KNOCK_MAX, sqrt(total * total + 2.0 * Data.KNOCK_STOP * far))
 
 
-## 배트에 맞아 날아간다. 부딪힌 적도 다치고 넘어진다
-func fling(v: float, hurt: float) -> void:
+## 배트에 맞아 날아간다
+func fling(v: float) -> void:
 	fling_v = v / sqrt(float(info.mass))
-	fling_dmg = hurt
-	bumped = [self]
 	if type != "bird":
 		vy = -170.0
 		if can_fall():
 			topple(1 if v > 0.0 else -1)
 
 
-func _flung(dt: float, g: Game) -> void:
+func _flung(dt: float) -> void:
 	x += fling_v * dt
 	fling_v = move_toward(fling_v, 0.0, 780.0 * dt)
 	if absf(fling_v) < 90.0:
 		fling_v = 0.0
 		return
-	for z: Zombie in g.zombies.duplicate():
-		if not z.dead and not bumped.has(z) and absf(z.x - x) < 8.0 + (z.w + wide) / 2.0 and absf(z.d - d) < 20.0:
-			bumped.append(z)
-			g.damage_zombie(z, fling_dmg * 0.6, signf(fling_v) * 160.0, z.center(), {"dir": Vector2(signf(fling_v), -0.5)})
-			if not z.dead and z.can_fall():
-				z.topple(1 if fling_v > 0.0 else -1)
 
 
 ## 넘어뜨릴 수 있는가
@@ -489,7 +480,7 @@ func tick(dt: float, g: Game) -> void:
 	knock = move_toward(knock, 0.0, Data.KNOCK_STOP * dt)
 	push_room = minf(Data.KNOCK_ROOM, push_room + Data.KNOCK_FILL * dt)
 	if fling_v != 0.0:
-		_flung(dt, g)
+		_flung(dt)
 	chill_t = maxf(0.0, chill_t - dt)
 	poison_t = maxf(0.0, poison_t - dt)
 	ice_t = maxf(0.0, ice_t - dt)
@@ -544,6 +535,7 @@ func tick(dt: float, g: Game) -> void:
 		if type == "dog" and dist > 90.0:  # 위아래로 방향을 틀며 달려온다
 			want = clampf(want + sin(wave) * 30.0, 0.0, Data.DEPTH)
 		d = move_toward(d, want, maxf(speed, 26.0) * Data.DEPTH_SPEED * slow * dt)
+	var goal := _flank_goal(dt, slow, g) if flank != 0 and state == "walk" and down <= 0.0 and stun_t <= 0.0 else INF
 	d = clampf(d, 0.0, Data.DEPTH)
 	same_lane = absf(dd) < Data.LANE + (8.0 if is_boss() else 0.0)
 	match "down" if down > 0.0 or stun_t > 0.0 else "fuse" if fuse > 0.0 else "lured" if lured else "break" if breaking else type:
@@ -576,6 +568,12 @@ func tick(dt: float, g: Game) -> void:
 			move = _boss(dist, dt, g)
 		_:
 			move = _melee(dist, reach, g)
+	if goal != INF and state == "walk":
+		var ahead := goal - x
+		move = 0.0
+		if absf(ahead) > 5.0:
+			face = 1 if ahead > 0.0 else -1
+			move = face * maxf(speed, 34.0) * 1.15
 	if type != "dog":
 		prowl = false
 	if gait == 1 and state == "walk":  # 다리를 끄는 놈은 울컥울컥 나아간다
@@ -629,6 +627,24 @@ func _wait() -> float:
 
 func _power() -> float:
 	return dmg * float(Data.FOE_ARMS[arm].dmg) if arm != "" else dmg
+
+
+## 방패 뒤로 돌아가는 길. 옆으로 비켜 지나간 다음 등 뒤로 붙는다. 갈 곳의 x를 돌려준다
+func _flank_goal(dt: float, slow: float, g: Game) -> float:
+	var p := g.player
+	if not p.warding(g):
+		flank = 0
+		return INF
+	var at_wall := p.x - Data.WALL_X < 60.0 and p.face > 0 or Data.WORLD_W - p.x < 80.0 and p.face < 0
+	var goal := p.x if at_wall else p.x - p.face * 26.0
+	var passed := (goal - x) * p.face > -8.0
+	var aside := p.d + flank * (11.0 if at_wall else 30.0)
+	# 등을 벽에 붙이면 뒤로 못 가니 방패가 못 막는 옆구리를 친다
+	var want := clampf(aside if at_wall or not passed else p.d, 0.0, Data.DEPTH)
+	d = move_toward(d, want, maxf(speed, 34.0) * Data.DEPTH_SPEED * 1.6 * slow * dt)
+	if passed and not at_wall and absf(p.d - d) < 6.0:
+		flank = 0
+	return goal
 
 
 func _melee(dist: float, reach: float, g: Game) -> float:

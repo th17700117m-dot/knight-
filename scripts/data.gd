@@ -107,21 +107,24 @@ const GUNS_2 := {
 		"dmg": 34.0, "len": 43, "heat": 0.02, "beam": 11.0, "knock": 75.0},
 }
 const BLADES_2 := {
-	"knife": {"name": "카람빗", "desc": "꾹 눌렀다 놓으면 적 사이를 빠져나가며 등을 벤다", "evo": 100, "evo_gold": 8, "dmg": 46.0, "reach": 42.0, "hits": 2, "charge": {"kind": "slice", "time": 0.35, "wait": 3.0}},
-	"bat": {"name": "철조망 배트", "desc": "꾹 눌렀다 놓으면 적을 날려 버린다", "evo": 150, "dmg": 78.0, "reach": 53.0, "hits": 4, "charge": {"kind": "launch", "time": 0.8, "sweet": true}},
-	"spear": {"name": "할버드", "desc": "공격력, 공격 범위, 공격 속도가 크게 증가한다", "evo": 200, "dmg": 120.0, "reach": 96.0, "cd": 0.5, "hits": 4, "knock": 170.0},
+	"knife": {"name": "카람빗", "desc": "꾹 눌렀다 놓으면 던진다. 되돌아오며 한 번 더 벤다", "evo": 100, "evo_gold": 8, "dmg": 46.0, "reach": 42.0, "hits": 2, "charge": {"kind": "throw", "time": 0.7}},
+	"bat": {"name": "철조망 배트", "desc": "꾹 눌렀다 놓으면 적을 3명까지 날려 버린다", "evo": 150, "dmg": 78.0, "reach": 53.0, "hits": 4, "charge": {"kind": "launch", "time": 0.8, "sweet": true}},
+	"spear": {"name": "할버드", "desc": "찌르기와 휘두르기를 번갈아 한다", "evo": 200, "dmg": 120.0, "reach": 96.0, "cd": 0.5, "hits": 4, "knock": 170.0, "combo": {"style": "swing", "reach": 80.0, "hits": 99, "wide": 16.0, "knock": 260.0}},
 	"axe": {"name": "대형 도끼", "desc": "중갑도 쪼갠다. 꾹 눌렀다 놓으면 돌면서 사방을 벤다", "evo": 300, "dmg": 230.0, "reach": 58.0, "hits": 3, "charge": {"kind": "spin", "time": 0.8, "sweet": true}},
-	"shield": {"name": "가시 방패", "desc": "막은 피해를 돌려준다. 꾹 누르면 막고, 놓으면 충격파가 나간다", "evo": 350, "dmg": 45.0, "block": 0.85, "spikes": 6.0, "charge": {"kind": "guard", "time": 0.2}},
+	"shield": {"name": "플라즈마 방패", "desc": "방패로 막은 피해를 모두 무효로 한다. 공격할 수 없다", "evo": 350, "dmg": 0.0, "block": 1.0, "ward": true},
 	"katana": {"name": "흑도", "desc": "관통하는 검기를 날린다. 꾹 누르면 검기가 커진다", "evo": 500, "dmg": 115.0, "reach": 68.0, "wave": 0.7, "charge": {"kind": "wave", "time": 0.9}},
-	"hammer": {"name": "지진 망치", "desc": "주변의 적을 넘어뜨린다. 충격이 퍼져 가까운 적 2명이 더 넘어진다", "evo": 550, "dmg": 185.0, "reach": 58.0, "cd": 1.0, "quake": 2},
+	"hammer": {"name": "지진 망치", "desc": "점프 중에 공격하면 내리꽂아 범위 안의 적을 모두 넘어뜨린다", "evo": 550, "dmg": 185.0, "reach": 58.0, "cd": 1.0, "quake": 2, "slam": 115.0},
 	"saw": {"name": "대형 전기톱", "desc": "누르는 동안 계속 공격한다. 이동 속도가 느려지지 않는다", "evo": 700, "dmg": 36.0, "reach": 54.0, "hits": 4, "slow": 1.0},
 }
 const TAP := 0.25  ## 이보다 오래 누르면 모으기 시작한다
 const CHARGE_SLOW := 0.7
 const CHARGE_POWER := [0.6, 0.8, 1.0]  ## 게이지 색마다의 위력: 빨강, 주황, 초록
 const SWEET_HOLD := 0.4  ## 타이밍 무기가 초록에 머무는 시간
-const SLICE_TIME := 0.2
-const SLICE_SPEED := 800.0
+const LAUNCH_MAX := 3  ## 철조망 배트로 한 번에 날리는 수
+const WARD_ANGLE := 1.05  ## 플라즈마 방패가 겨눈 쪽에서 위아래로 막는 각도
+const WARD_SLOW := 0.7
+const WARD_CROWD := 4  ## 방패 앞이 이만큼 막히면 그다음 좀비는 뒤로 돌아간다
+const SLAM_LAG := 0.4  ## 내리꽂은 뒤의 빈틈
 const SPIN_TIME := 1.5
 const SPIN_BEAT := 0.16
 const ICE_TIME := 3.0

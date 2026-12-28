@@ -44,6 +44,7 @@ func _ready() -> void:
 	_foe_rules()
 	_stat_rules()
 	_sixty_rules()
+	_melee_evo_rules()
 	_evo_rules()
 	_full_runs()
 	for spare in ["", ".bak", ".tmp", ".broken"]:
@@ -386,7 +387,7 @@ func _v2_rules() -> void:
 	g.input.fire = false
 	# 연속 처치
 	g.streak = 23
-	check(is_equal_approx(g.streak_bonus(), 0.12), "5마리마다 3%씩 오른다")
+	check(is_equal_approx(g.streak_bonus(), 0.08), "5마리마다 2%씩 오른다")
 	p.iframe = 0.0
 	g.hurt_player(5.0, 900.0)
 	check(g.streak == 0, "맞으면 연속 처치가 끊긴다")
@@ -1538,9 +1539,13 @@ func _sixty_rules() -> void:
 	z.lane = 0.0
 	var from := z.x
 	z.knock = 0.0
-	z.tick(0.5, g)
-	_near((from - z.x) / (z.speed * 0.5), 0.75, "냉각탄은 25% 느리게 한다")
+	z.chill_t = 99.0
+	z.gait = 0
+	for i in 600:  # 걸음마다 빨라졌다 느려졌다 하니 오래 걸려 본다
+		z.tick(1.0 / 120.0, g)
+	_near((from - z.x) / (z.speed * 5.0), 0.75, "냉각탄은 25% 느리게 한다")
 	check(z.down <= 0.0, "느려지기만 한다")
+	z.x = 900.0
 	g._gain("perk", "shove")
 	_hit(g, z)
 	check(z.down > 0.0 and not z.crawl, "빙판: 넘어진다")
@@ -1849,6 +1854,153 @@ func _sixty_rules() -> void:
 
 
 ## 무기 진화
+## 근접 무기 진화의 새 능력
+func _melee_evo_rules() -> void:
+	var fresh := func(id: String) -> Game:
+		Save.run = {}
+		var g := new_game()
+		g.night = 3
+		g.phase = "fight"
+		g.to_spawn = 99
+		g.spawn_t = 9999.0
+		g.player.x = 500.0
+		g.player.d = 40.0
+		g._gain("melee", id)
+		g._evolve("melee", id)
+		g.player.draw_melee(g)
+		g.input.aim = Vector2(700, 200)
+		return g
+	var run := func(g: Game, n: int) -> void:
+		for i in n:
+			g.tick(1.0 / 60.0)
+	# 플라즈마 방패: 겨눈 쪽만 막고, 막으면 피해도 연속 처치도 그대로다
+	var g: Game = fresh.call("shield")
+	g.streak = 20
+	run.call(g, 2)
+	g.hurt_player(30.0, 560.0)
+	check(g.player.hp == g.max_hp() and g.streak == 20, "플라즈마 방패는 앞에서 온 피해를 없앤다")
+	g.explode(Vector2(540.0, 40.0), 80.0, 0.0, 25.0)
+	check(g.player.hp == g.max_hp(), "폭발도 막는다")
+	g.hurt_player(30.0, 440.0)
+	check(g.player.hp < g.max_hp(), "등 뒤는 못 막는다")
+	for up in [true, false]:
+		g.player.hp = g.max_hp()
+		g.player.iframe = 0.0
+		g.input.aim = Vector2(g.player.x + 4.0, 20.0) if up else Vector2(700, 230)
+		g.acids.assign([{"from": Vector2(700, 180), "to": Vector2(g.player.x, g.player.d), "t": 0.0, "dmg": 20.0}])
+		run.call(g, int(Data.ACID_TIME * 60.0) + 5)
+		check((g.player.hp == g.max_hp()) == up, "산성 침은 하늘로 든 방패에만 막힌다")
+	g.input.fire = true
+	var z := _dummy(g, "walker", 525.0)
+	z.speed = 0.0
+	z.cooldown = 99.0
+	var hp := z.hp
+	run.call(g, 90)
+	check(z.hp == hp, "플라즈마 방패로는 공격할 수 없다")
+	g.free()
+	# 앞에 쌓이면 뒤로 돌아온다. 벽에 등을 붙여도 옆구리를 맞는다
+	for at in [500.0, Data.WALL_X + 10.0]:
+		g = fresh.call("shield")
+		g.player.x = at
+		g.input.aim = Vector2(at + 300.0, 200)
+		for i in 9:
+			var one := _dummy(g, "walker", at + 60.0 + i * 16.0)
+			one.d = 40.0
+		var behind := false
+		for i in 900:
+			g.tick(1.0 / 60.0)
+			behind = behind or g.player.hp < g.max_hp()
+		check(behind, "방패 앞이 막히면 돌아와서 때린다 (x %.0f)" % at)
+		g.free()
+	# 할버드: 찌르기, 휘두르기를 번갈아 한다
+	g = fresh.call("spear")
+	var order := []
+	g.input.fire = true
+	for i in 100:
+		var before := g.player.swung
+		g.tick(1.0 / 60.0)
+		if g.player.swung < before:
+			order.append(g.player.swept)
+	check(order.slice(0, 3) == [false, true, false], "할버드는 찌르기와 휘두르기를 번갈아 한다 %s" % [order])
+	g.free()
+	# 카람빗: 날아가며 한 번, 돌아오며 한 번
+	g = fresh.call("knife")
+	z = _dummy(g, "walker", 620.0)
+	z.speed = 0.0
+	z.cooldown = 99.0
+	z.hp = 9000.0
+	g.input.aim = z.center()
+	g.input.fire = true
+	run.call(g, 70)
+	g.input.fire = false
+	run.call(g, 2)
+	check(not g.blade.is_empty(), "모았다 놓으면 카람빗이 날아간다")
+	var cuts := 0
+	for i in 120:
+		var last := z.hp
+		z.x = 620.0
+		g.tick(1.0 / 60.0)
+		cuts += int(z.hp < last)
+	check(cuts == 2 and g.blade.is_empty(), "갈 때와 올 때 한 번씩 베고 손으로 돌아온다 (%d번)" % cuts)
+	g.free()
+	# 철조망 배트: 직접 맞은 적만 날아간다
+	g = fresh.call("bat")
+	z = _dummy(g, "walker", 530.0)
+	var far := _dummy(g, "walker", 640.0)
+	for q in [z, far]:
+		q.speed = 0.0
+		q.cooldown = 99.0
+		q.hp = 9000.0
+		q.max_hp = 9000.0
+	run.call(g, 1)
+	g.melee_release("launch", 1.0, 1.0)
+	run.call(g, 60)
+	check(z.x > 640.0 and far.hp == 9000.0 and far.down <= 0.0, "날아간 적은 뒤의 적을 건드리지 않는다 (%.0f)" % z.x)
+	g.free()
+	# 지진 망치: 점프 공격
+	g = fresh.call("hammer")
+	var crowd: Array[Zombie] = []
+	for i in 5:
+		crowd.append(_dummy(g, "walker", 470.0 + i * 35.0))
+		crowd[i].speed = 0.0
+		crowd[i].cooldown = 99.0
+		crowd[i].hp = 9000.0
+		crowd[i].max_hp = 9000.0
+	g.input.aim = Vector2(520, 230)
+	g.input.jump = true
+	run.call(g, 1)
+	g.input.jump = false
+	run.call(g, 12)
+	g.input.fire = true
+	run.call(g, 1)
+	check(g.player.slam != Vector2.ZERO, "점프 중에 공격하면 내리꽂는다")
+	g.input.fire = false
+	run.call(g, 20)
+	check(g.player.on_ground() and g.player.slam == Vector2.ZERO and crowd.all(func(q): return q.down > 0.0), "범위 안의 적이 모두 넘어진다")
+	g.free()
+	# 저격총과 대물 저격총
+	for step in 2:
+		for armor_first in [true, false]:
+			g = fresh.call("bat")
+			g.night = 1
+			g._gain("weapon", "sniper")
+			if step == 1:
+				g._evolve("weapon", "sniper")
+			g.player.equip(g.current("weapon", "sniper"), g)
+			var row: Array[Zombie] = []
+			for i in 9:
+				row.append(_dummy(g, "armor" if i == (0 if armor_first else 1) else "walker", 600.0 + i * 25.0))
+				row[i].hp = 90000.0
+			g.add_bullet(Vector2(560, row[0].center().y), 0.0, Data.WEAPONS[g.player.weapon], 10.0)
+			for i in 30:
+				g._bullets(1.0 / 60.0)
+			var struck := row.filter(func(q): return q.hp < 90000.0).size()
+			var want: int = [[1, 2], [3, 9]][step][0 if armor_first else 1]
+			check(struck == want, "%s: 중갑이 %d번째일 때 %d명 관통 (기대 %d)" % [["저격총", "대물 저격총"][step], 1 if armor_first else 2, struck, want])
+			g.free()
+	Save.run = {}
+
+
 func _evo_rules() -> void:
 	Save.gold = 0
 	var g := new_game()
@@ -1858,7 +2010,7 @@ func _evo_rules() -> void:
 			var one := g.item(kind, id)
 			var two := g.item(kind, id + "2")
 			check(one.base == id and two.base == id and two.evolved and one.name != two.name and one.desc != two.desc, id + " 진화")
-			check(two.dmg * (two.rate * (1.0 + float(two.get("ramp", 0.0))) / one.rate if kind == "weapon" else 1.0) > one.dmg, id + " 진화하면 더 세다")
+			check(two.dmg * (two.rate * (1.0 + float(two.get("ramp", 0.0))) / one.rate if kind == "weapon" else 1.0) > one.dmg or two.has("ward"), id + " 진화하면 더 세다")
 			check(Hitbox.ITEMS.has(id + "2") and (kind == "weapon" or Holds.TRAILS.has(id + "2")) and Hitbox.ICONS.has(id + "2"), id + " 그림")
 	# 달러: 전부 모은 뒤 앞에서부터
 	g.dollars = 99999
@@ -1936,6 +2088,9 @@ func _evo_rules() -> void:
 					p.iframe = 1.0
 					g.input.aim = list[0].center()
 					g.input.fire = not g.item(kind, g.current(kind, id)).has("charge") or i % 84 < 80
+					for j in 4:
+						list[j].x = 535.0 + j * 24.0 if kind == "melee" else 640.0 + j * 24.0
+						list[j].fling_v = 0.0
 					for z in list:
 						z.knock = 0.0
 						z.state = "walk"
@@ -1943,7 +2098,7 @@ func _evo_rules() -> void:
 					g.tick(1.0 / 60.0)
 				dealt[step] = list.reduce(func(sum, z): return sum + 90000.0 - z.hp, 0.0)
 				g.free()
-			check(dealt[1] > dealt[0] * 1.5, "%s 진화: 7초 피해 %d -> %d" % [id, dealt[0], dealt[1]])
+			check(dealt[1] > dealt[0] * 1.5 if id != "shield" else dealt[1] == 0.0, "%s 진화: 7초 피해 %d -> %d" % [id, dealt[0], dealt[1]])
 			print("  %s 7초 피해 %d -> %d" % [id, dealt[0], dealt[1]])
 	Save.run = {}
 	Save.gold = 0

@@ -189,13 +189,11 @@ func _aim_arc(id: String) -> void:
 		draw_circle(at, 1.4, Color(AIM, 0.55 + 0.45 * i / steps), true, -1.0, true)
 
 
-## 꾹 누르기 게이지. 머리 위에 빨강, 주황, 초록 세 칸이 뜬다. 가시 방패는 막아 낸 피해만큼 찬다
+## 꾹 누르기 게이지. 머리 위에 빨강, 주황, 초록 세 칸이 뜬다.
 func _gauge(p: Player) -> void:
 	if p.charge <= 0.0:
 		return
-	var c: Dictionary = (g.melee() if p.melee_out else Data.WEAPONS[p.weapon]).charge
-	var guard: bool = c.kind == "guard"
-	var k := clampf(p.stored / 60.0, 0.0, 1.0) if guard else p.charge
+	var k := p.charge
 	var cols := [Color("e0402c"), Color("ff9a2c"), Color("4cd860")]
 	var step := 2 if k >= 1.0 else 1 if k >= 0.5 else 0
 	var at := Vector2(p.x - 21, p.y + p.d - 78).round()
@@ -241,8 +239,8 @@ func _player(p: Player) -> void:
 		draw_arc(feet - Vector2(0, 30), 38.0, -PI / 2.0 - 1.1, -PI / 2.0 + 1.1, 20, Color(c, c.a * 0.55), 1.5, true)
 		draw_arc(feet - Vector2(0, 30), 38.0, 0.6, PI - 0.6, 20, Color(c, c.a * 0.3), 1.0, true)
 	if p.melee_out:
-		var pull := p.charge
-		if pull >= 1.0:
+		var pull := 1.0 if p.slam != Vector2.ZERO else p.charge
+		if pull >= 1.0 and p.slam == Vector2.ZERO:
 			feet.x += sin(Time.get_ticks_msec() * 0.06)
 		_melee_arms(g.melee_id, p.pivot(), p.face, p.swung, p.stab(), g.melee_reach(g.melee()), pull, white)
 		return
@@ -273,9 +271,14 @@ func _spin(p: Player, feet: Vector2) -> void:
 
 func _melee_arms(id: String, at: Vector2, face: int, swung: float, stab: float, reach: float, charge: float, white: bool, who := 0) -> void:
 	var a := Holds.local(stab, face)
-	if swung < 0.3:
-		Holds.trail(self, id, a, swung, at, face, reach)
-	Holds.draw(self, id, Holds.melee_pose(id, a, swung, charge), at, face, white, who)
+	var mine := who == 0
+	var sweep := mine and g.player.swept
+	if swung < 0.3 and id != "shield2":
+		Holds.trail(self, id, a, swung, at, face, g.melee_reach(g.melee().merged(g.melee().combo, true)) if sweep else reach, sweep)
+	var pose := Holds.melee_pose(id, a, swung, charge, sweep)
+	Holds.draw(self, id, pose, at, face, white, who, mine and not g.blade.is_empty() and id == "knife2")
+	if id == "shield2" and (not mine or g.player.warding(g)):
+		Holds.plasma(self, pose, at, face, g.ward_t / 0.3 if mine else 0.0, g.time_played)
 
 
 func _zombie(z: Zombie) -> void:

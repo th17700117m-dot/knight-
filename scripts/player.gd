@@ -50,10 +50,10 @@ var volley := 0  ## 다연장 로켓: 이어서 나갈 로켓 수
 var held := 0.0  ## 왼쪽 단추를 누르고 있은 시간
 var charge := 0.0  ## 모은 정도: 0에서 1까지
 var full := false  ## 다 모은 소리를 한 번만 내려고
-var stored := 0.0  ## 가시 방패가 막아서 모아 둔 피해
-var slice_t := 0.0  ## 카람빗으로 파고드는 중
-var slice_cd := 0.0
-var sliced: Array = []
+var combo := false  ## 할버드의 다음 공격이 휘두르기인가
+var swept := false  ## 지금 나가는 공격이 휘두르기인가
+var slam := Vector2.ZERO  ## 지진 망치로 내리꽂는 속도. 0이면 아니다
+var lag := 0.0  ## 내리꽂은 뒤 움직이지 못하는 시간
 var spin_t := 0.0  ## 휠윈드
 var spin_beat := 0.0
 var spin_best := 1.0  ## 놓을 때의 게이지 위력
@@ -137,10 +137,15 @@ func tick(dt: float, g: Game) -> void:
 		speed *= float(g.melee().get("slow", 1.0))
 	if charge > 0.0:
 		speed *= Data.CHARGE_SLOW
+	if warding(g):
+		speed *= Data.WARD_SLOW
+	lag = maxf(0.0, lag - dt)
+	if lag > 0.0:
+		speed = 0.0
 	vx = move_toward(vx, dir * speed, 900.0 * dt)
 	if dash_t <= 0.0:
 		d = clampf(d + inp.move_y * speed * Data.DEPTH_SPEED * dt, 0.0, Data.DEPTH)
-	if inp.dash and g.gear.has("roll") and dash_cd <= 0.0 and slice_t <= 0.0:
+	if inp.dash and g.gear.has("roll") and dash_cd <= 0.0 and slam == Vector2.ZERO and lag <= 0.0:
 		dash_cd = Data.PLAYER.dash_cd
 		dash_t = Data.PLAYER.dash_time
 		dash_dir = int(signf(dir)) if dir != 0.0 else (0 if inp.move_y != 0.0 else face)
@@ -148,12 +153,19 @@ func tick(dt: float, g: Game) -> void:
 		iframe = maxf(iframe, dash_t + 0.08)
 		Sfx.play("dash", 0.8)
 		g.fx.dust(Vector2(x, y + d), 6)
-	if inp.jump and on_ground():
+	if inp.jump and on_ground() and lag <= 0.0:
 		vy = -Data.PLAYER.jump
 		Sfx.play("jump", 0.7)
-	slice_cd = maxf(0.0, slice_cd - dt)
-	if slice_t > 0.0:
-		_slicing(dt, g)
+	if melee_out and g.melee().has("slam") and inp.fire and y < Data.GROUND - 16.0 and slam == Vector2.ZERO and dash_t <= 0.0:
+		var to := clampf(inp.aim.x - x, -170.0, 170.0)
+		slam = Vector2(to * 3.2, 640.0)
+		vy = maxf(vy, 0.0)
+		Sfx.play("dash", 0.9)
+	if slam != Vector2.ZERO:
+		iframe = maxf(iframe, 0.12)
+		vx = slam.x
+		vy = slam.y
+		g.fx.ghost(self)
 	elif dash_t > 0.0:
 		dash_t -= dt
 		if dash_t <= 0.0:
@@ -171,6 +183,14 @@ func tick(dt: float, g: Game) -> void:
 			y = Data.GROUND
 			vy = 0.0
 			g.fx.dust(Vector2(x, y + d), 3)
+			if slam != Vector2.ZERO:
+				slam = Vector2.ZERO
+				vx = 0.0
+				lag = Data.SLAM_LAG
+				swing = Data.SWING
+				swung = 0.04
+				melee_cd = Data.SLAM_LAG
+				g.melee_slam()
 	moving = absf(vx) > 8.0 or inp.move_y != 0.0
 	anim += maxf(absf(vx), absf(inp.move_y) * speed * 0.7) * dt * TAU / (80.0 if running else 52.0)
 
@@ -198,8 +218,10 @@ func tick(dt: float, g: Game) -> void:
 			_laser(g, w)
 		else:
 			_gun(dt, g, w)
-	if melee_out and inp.fire and not running and melee_cd <= 0.0 and spin_t <= 0.0 and (held <= Data.TAP or not g.melee().has("charge")):
+	if melee_out and inp.fire and not running and melee_cd <= 0.0 and spin_t <= 0.0 and slam == Vector2.ZERO and not g.melee().has("ward") and g.blade.is_empty() and (held <= Data.TAP or not g.melee().has("charge")):
 		melee_cd = minf(0.0, melee_cd) + float(g.melee().cd) / g.melee_rate()
+		swept = g.melee().has("combo") and combo
+		combo = not swept
 		swing = Data.SWING
 		swung = 0.0
 		g.melee_hit()
@@ -221,10 +243,9 @@ func rack() -> float:
 ## 꾹 누르기. 짧게 누르면 보통 공격이고, 더 누르고 있으면 모았다가 놓을 때 나간다
 func _charge(dt: float, g: Game) -> void:
 	var c: Dictionary = (g.melee() if melee_out else Data.WEAPONS[weapon]).get("charge", {})
-	if c.is_empty() or running or dash_t > 0.0 or slice_t > 0.0 or spin_t > 0.0 or (not melee_out and (reload_t > 0.0 or int(ammo[weapon]) <= 0)):
+	if c.is_empty() or running or dash_t > 0.0 or spin_t > 0.0 or melee_out and not g.blade.is_empty() or (not melee_out and (reload_t > 0.0 or int(ammo[weapon]) <= 0)):
 		held = 0.0
 		charge = 0.0
-		stored = 0.0
 		return
 	if not g.input.fire:
 		if charge > 0.0 or held > 0.0 and c.kind == "draw":
@@ -235,7 +256,7 @@ func _charge(dt: float, g: Game) -> void:
 		return
 	held += dt
 	var wait := 0.0 if c.kind == "draw" else Data.TAP
-	if held <= wait or c.kind == "slice" and slice_cd > 0.0:
+	if held <= wait:
 		return
 	var k := (held - wait) / float(c.time)
 	if c.has("sweet"):
@@ -262,13 +283,6 @@ func _release(g: Game, c: Dictionary) -> void:
 	swung = 0.0
 	melee_cd = maxf(melee_cd, 0.3)
 	match c.kind:
-		"slice":
-			spin_best = best
-			slice_t = Data.SLICE_TIME
-			slice_cd = c.wait
-			sliced.clear()
-			iframe = maxf(iframe, Data.SLICE_TIME + 0.15)
-			Sfx.play("dash")
 		"spin":
 			spin_best = best
 			spin_t = Data.SPIN_TIME * best
@@ -278,22 +292,9 @@ func _release(g: Game, c: Dictionary) -> void:
 			g.melee_release(c.kind, charge, best)
 
 
-## 카람빗: 보는 쪽으로 파고들어 지나친 적의 등을 벤다. 보스 앞에서는 멈춘다
-func _slicing(dt: float, g: Game) -> void:
-	slice_t -= dt
-	vx = face * Data.SLICE_SPEED
-	g.fx.ghost(self)
-	for z: Zombie in g.zombies.duplicate():
-		var ahead := (z.x - x) * face
-		if z.dead or absf(z.d - d) > Data.LANE + 12.0:
-			continue
-		if z.is_boss() and ahead > 0.0 and ahead < z.w / 2.0 + 22.0:
-			slice_t = 0.0
-		if ahead < 14.0 and ahead > -40.0 and not sliced.has(z) and z.y > Data.GROUND - 60.0:
-			sliced.append(z)
-			g.slice(z, spin_best)
-	if slice_t <= 0.0:
-		vx = 0.0
+## 플라즈마 방패를 들고 있는가. 달리는 동안에는 내린다
+func warding(g: Game) -> bool:
+	return melee_out and g.melee().has("ward") and not running and dash_t <= 0.0
 
 
 func _gun(dt: float, g: Game, w: Dictionary) -> void:

@@ -199,6 +199,27 @@ func acid(at: Vector2) -> void:
 		_stain(p + Vector2(randf_range(-24, 24), randf_range(-9, 9)), Color(0.42, 0.14, 0.62, 0.55), Vector2(randf_range(8, 20), randf_range(2, 4)))
 
 
+## 플라즈마 방패에 맞아 공중에서 흩어지는 산성 침
+func splash(at: Vector2) -> void:
+	for i in 22:
+		part(at, Vector2.from_angle(-PI / 2.0 + randf_range(-1.5, 1.5)) * randf_range(40, 170), ACID.pick_random() if i % 3 else Color("a8ecff"), randf_range(1, 3), 0.35, {"grav": 320.0})
+
+
+## 바닥이 사방으로 갈라진 자국
+func crack(at: Vector2, r: float) -> void:
+	for i in 9:
+		var a := i / 9.0 * TAU + randf_range(-0.2, 0.2)
+		var p := at
+		for k in 7:
+			a += randf_range(-0.35, 0.35)
+			var to := p + Vector2(cos(a), sin(a) * 0.36) * r / 7.0
+			if to.y < Data.GROUND + 4.0 or to.y > Data.GROUND + Data.DEPTH:
+				break
+			for q in 5:
+				_stain(p.lerp(to, q / 5.0), Color(0.04, 0.03, 0.05, 0.8), Vector2(3.5 - k * 0.35, 1.5))
+			p = to
+
+
 ## 불이 안 통하는 적: 불꽃이 튕기고 "면역"이 뜬다
 func no_burn(z: Zombie, at: Vector2) -> void:
 	part(at, Vector2(randf_range(-40, 40), randf_range(-80, -20)), Color("9a9490"), 2.0, 0.3, {"grav": -30.0})
@@ -481,13 +502,13 @@ func _draw() -> void:
 	for a in g.acids:
 		_mark(a.to, Data.ACID_RADIUS, a.t / Data.ACID_TIME, Color("c060ff"))
 		# 하늘로 솟았다가 표시된 자리로 내리꽂힌다
-		var land := Vector2(a.to.x, Data.GROUND + a.to.y)
-		var up: float = a.t / 0.4
-		var fall: float = (a.t - Data.ACID_TIME + 0.32) / 0.32
-		if up < 1.0:
-			_glob(a.from.lerp(Vector2(lerpf(a.from.x, a.to.x, 0.25), a.from.y - 330.0), up), Vector2.UP)
-		elif fall > 0.0:
-			_glob((land - Vector2(0, 330)).lerp(land, fall), Vector2.DOWN)
+		var p := g.acid_at(a)
+		if p.y > -400.0:
+			_glob(p, Vector2.UP if a.t < 0.4 else Vector2.DOWN)
+	if not g.blade.is_empty():
+		Art.draw(self, "items", Hitbox.ITEMS.find("knife2"), posmod(int(g.blade.t * 26.0) * 7, 72), g.blade.p + Vector2.from_angle(deg_to_rad(posmod(int(g.blade.t * 26.0) * 7, 72) * 5.0)) * 2.0, 1)
+		draw_arc(g.blade.p.round(), 11.0, g.blade.t * 30.0, g.blade.t * 30.0 + 2.6, 10, Color(0.9, 0.94, 1.0, 0.7), 2.0)
+		draw_arc(g.blade.p.round(), 11.0, g.blade.t * 30.0 + PI, g.blade.t * 30.0 + PI + 2.2, 10, Color(0.9, 0.94, 1.0, 0.4), 1.0)
 	for n in g.nades:
 		if n.has("foe") and n.foe > 0.0:
 			_mark(n.to, Data.BIRD_BLAST, 1.0 - n.t / Data.BIRD_FALL, Color("ff5040"))
