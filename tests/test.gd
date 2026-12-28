@@ -37,6 +37,7 @@ func _ready() -> void:
 	_daily_rules()
 	_cash_rules()
 	_spear_rules()
+	_rank_rules()
 	_full_runs()
 	for spare in ["", ".bak", ".tmp", ".broken"]:
 		DirAccess.remove_absolute(Save.path + spare)
@@ -833,6 +834,27 @@ func _cash_rules() -> void:
 	g._open_shop()
 	check(g.dollars == before + 10, "밤이 끝날 때 남은 달러는 들어온다")
 	g.free()
+	Save.run = {}
+
+
+## 산 등급이 저장되고, 등급이 없는 옛 저장도 열린다
+func _rank_rules() -> void:
+	var g := new_game()
+	g.night = 5
+	g._gain("active", "grenade", 5)
+	g._gain("active", "grenade", 2)
+	g._gain("perk", "rate", 0)
+	check(g.rank("grenade") == 5 and g.rank("rate") == 0, "가장 높게 산 등급을 기억한다")
+	g._gain("curse", "eye", 0)
+	g._open_shop()
+	Save.load_game()
+	var b := new_game(true)
+	check(b.rank("grenade") == 5, "이어해도 등급이 남는다")
+	Save.run.erase("ranks")
+	var c := new_game(true)
+	check(c.rank("grenade") == 1 and c.rank("rate") == 0 and c.shop.visible, "등급이 없는 옛 저장도 열린다")
+	for n in [g, b, c]:
+		n.free()
 	Save.run = {}
 
 

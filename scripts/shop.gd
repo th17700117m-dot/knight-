@@ -321,20 +321,119 @@ func _card(i: int) -> void:
 		func(): _try(g.buy_offer(i)), Ui.CASH, not sold and g.dollars >= int(o.price))
 
 
+## 지금 가진 것: 계약, 스킬, 능력치, 켜진 조합. 없는 줄은 안 나온다
 func _owned() -> void:
 	Ui.panel(root, Rect2(326, 220, 304, 100))
-	var list := PackedStringArray()
-	for c in g.curses:
-		list.append(Data.CURSES[c].name)
+	var skills := []
+	var stats := []
 	for a in g.actives:
-		list.append("%s %d단계" % [Data.ACTIVES[a.id].name, a.level])
+		skills.append(["%s %d단계" % [Data.ACTIVES[a.id].name, a.level], Data.TIER_COLORS[g.rank(a.id)]])
 	for id in g.perks:
 		var it: Dictionary = Data.PERKS[id]
-		list.append("%s %d단계" % [it.name, g.perk(id)] if it.has("tier") else it.desc % roundi(it.show * g.perk(id)))
-	Ui.label(root, Rect2(332, 224, 292, 60), ", ".join(list) if list.size() else "업그레이드 목록 없음",
-		Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_LEFT, true).clip_text = true
-	var on := Data.SYNERGIES.keys().filter(func(s): return g.synergy(s)).map(func(s): return Data.SYNERGIES[s].name)
-	var text := "켜진 조합: " + (", ".join(on) if on.size() else "없음")
+		if it.has("tier"):
+			skills.append(["%s %d단계" % [it.name, g.perk(id)], Data.TIER_COLORS[g.rank(id)]])
+		else:
+			stats.append([it.desc % roundi(it.show * g.perk(id)), Data.TIER_COLORS[g.rank(id)]])
+	var y := 224
+	if g.curses.size():
+		_contracts(y)
+		y += 16
+	if skills.size():
+		y += _section(y, "스킬", skills, 2 if g.curses.size() else 3)
+	if stats.size():
+		_section(y, "능력치", stats, 2)
+	if g.curses.is_empty() and skills.is_empty() and stats.is_empty():
+		Ui.label(root, Rect2(332, 224, 292, 60), "업그레이드 목록 없음", Ui.TEXT, Ui.SMALL, 10)
+	var on := Data.SYNERGIES.keys().filter(func(s): return g.synergy(s)).map(func(s): return [Data.SYNERGIES[s].name, Ui.GOLD])
 	if found != "":
-		text = "새 조합 발견! " + found
-	Ui.label(root, Rect2(332, 288, 292, 26), text, Ui.GOLD if on.size() else Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_LEFT, true)
+		Ui.label(root, Rect2(332, 303, 292, 14), "새 조합 발견! " + found, Ui.GOLD, Ui.SMALL, 10)
+	elif on.is_empty():
+		Ui.label(root, Rect2(332, 303, 292, 14), "켜진 조합: 없음", Ui.DIM, Ui.SMALL, 10)
+	else:
+		_section(303, "켜진 조합", on, 1, 54)
+
+
+## 위험한 거래로 얻은 것은 핏빛 띠에 따로 적는다
+func _contracts(y: int) -> void:
+	Ui.panel(root, Rect2(328, y - 2, 300, 17), Color("2a070b"), Color("6a1018"))
+	Ui.label(root, Rect2(332, y, 40, 14), "계약", Color("c0383a"), Ui.SMALL, 10)
+	var x := 370.0
+	for id in g.curses:
+		var it: Dictionary = Data.CURSES[id]
+		var w := _width(it.name)
+		Ui.label(root, Rect2(x, y, w + 2, 14), it.name, Color("ff5a50"), Ui.SMALL, 10)
+		_tip(Rect2(x - 3, y - 1, w + 6, 16), [[[it.name, Color("ff5a50")]], [[it.good, Ui.TEXT]], [["대신 " + it.bad, Color("e08a80")]]], Color("ff5a50"))
+		x += w + 12
+	for bx in [592, 609]:
+		_bone(Vector2(bx, y + 6))
+
+
+## 제목과 목록 한 덩이를 그리고 차지한 높이를 돌려준다. 넘치면 "외 n개"로 줄이고, 마우스를 올리면 다 보인다
+func _section(y: int, title: String, items: Array, most: int, indent := 38) -> int:
+	Ui.label(root, Rect2(332, y, indent, 14), title, Ui.DIM, Ui.SMALL, 10)
+	var room := 292.0 - indent
+	var lines := pack(items, room)
+	if lines.size() > most:
+		var n := items.size()
+		while lines.size() > most:
+			n -= 1
+			lines = pack(items.slice(0, n) + [["외 %d개" % (items.size() - n), Ui.DIM]], room)
+		_tip(Rect2(332, y, 292, 14 * most), pack(items, 280.0), Ui.LINE)
+	for i in lines.size():
+		_line(root, Vector2(332 + indent, y + i * 14), lines[i])
+	return lines.size() * 14 + 2
+
+
+static func _width(s: String) -> float:
+	return Ui.SMALL.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+
+
+## 이름 가운데서 끊기지 않게 줄을 나눈다. 물건 하나는 [글, 색]
+static func pack(items: Array, room: float) -> Array:
+	var lines := [[]]
+	var used := 0.0
+	for i in items.size():
+		var text: String = items[i][0] + (", " if i < items.size() - 1 else "")
+		if used > 0.0 and used + _width(text.strip_edges()) > room:
+			lines.append([])
+			used = 0.0
+		lines[-1].append([text, items[i][1]])
+		used += _width(text)
+	return lines
+
+
+func _line(parent: Node, at: Vector2, line: Array) -> void:
+	for it in line:
+		var w := _width(it[0])
+		Ui.label(parent, Rect2(at, Vector2(w + 2, 14)), it[0], it[1], Ui.SMALL, 10)
+		at.x += w
+
+
+## 계약 줄 끝에 놓는 작은 뼈
+func _bone(at: Vector2) -> void:
+	for r in [Rect2(2, 0, 9, 2), Rect2(0, -2, 3, 3), Rect2(0, 1, 3, 3), Rect2(10, -2, 3, 3), Rect2(10, 1, 3, 3)]:
+		var c := ColorRect.new()
+		c.color = GoreCard.BONE
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.position = at + r.position
+		c.size = r.size
+		root.add_child(c)
+
+
+## r에 마우스를 올리면 위에 뜨는 설명
+func _tip(r: Rect2, lines: Array, edge: Color) -> void:
+	var w := 0.0
+	for s in lines:
+		w = maxf(w, s.reduce(func(sum, it): return sum + _width(it[0]), 0.0))
+	var size := Vector2(w + 16, lines.size() * 14 + 8)
+	var tip := Ui.panel(root, Rect2(Vector2(clampf(r.position.x, 326, 630 - size.x), r.position.y - size.y - 3), size), Color("1b1a2b"), edge)
+	tip.z_index = 5
+	tip.visible = false
+	for i in lines.size():
+		_line(tip, Vector2(8, 4 + i * 14), lines[i])
+	var area := Control.new()
+	area.position = r.position
+	area.size = r.size
+	root.add_child(area)
+	area.mouse_entered.connect(func(): tip.visible = true)
+	area.mouse_exited.connect(func(): tip.visible = false)

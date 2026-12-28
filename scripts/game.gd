@@ -21,6 +21,7 @@ var melee_id := ""  ## 3번에 든 근접 무기
 var perks := {}
 var offers: Array[Dictionary] = []  ## {kind, id, tier, price}, 산 자리는 빈 사전
 var tiers := {"pistol": 0}  ## 가진 무기의 등급
+var ranks := {}  ## 능력치와 스킬을 산 등급 가운데 가장 높은 것
 var rerolls := 0
 var revived := false
 var day_start := {}  ## 이 밤을 시작할 때의 상태. 싸우다 저장하면 이걸 남긴다
@@ -425,7 +426,7 @@ func _state(at: String) -> Dictionary:
 	return {"version": Save.RUN_VERSION, "phase": at, "level": level, "curses": curses.duplicate(), "next_event": next_event, "streak": streak,
 		"night": night, "dollars": dollars, "bosses": bosses, "kills": kills,
 		"time": time_played, "weapons": weapons.duplicate(), "slots": slots.duplicate(), "gear": gear.duplicate(), "bought": bought.duplicate(), "melees": melees.duplicate(), "melee": melee_id, "pets": pets.duplicate(), "pet": pet_id, "ally_gun": ally_gun, "ally_melee": ally_melee, "perks": perks.duplicate(),
-		"tiers": tiers.duplicate(), "offers": offers.duplicate(true), "rerolls": rerolls, "revived": revived, "actives": actives.duplicate(true), "hp": player.hp, "weapon": player.weapon}
+		"tiers": tiers.duplicate(), "ranks": ranks.duplicate(), "offers": offers.duplicate(true), "rerolls": rerolls, "revived": revived, "actives": actives.duplicate(true), "hp": player.hp, "weapon": player.weapon}
 
 
 func _load_run(r: Dictionary) -> void:
@@ -457,6 +458,8 @@ func _load_run(r: Dictionary) -> void:
 		perks[id] = float(r.perks[id])
 	for id in r.tiers:
 		tiers[id] = int(r.tiers[id])
+	for id in r.get("ranks", {}):
+		ranks[id] = int(r.ranks[id])
 	rerolls = int(r.rerolls)
 	revived = bool(r.revived)
 	actives.assign(r.actives)
@@ -627,6 +630,8 @@ func buy_daily(id: String) -> bool:
 
 
 func _gain(kind: String, id: String, tier: int) -> void:
+	if kind == "perk" or kind == "active":
+		ranks[id] = maxi(tier, int(ranks.get(id, 0)))
 	match kind:
 		"weapon":
 			var fresh := not weapons.has(id)
@@ -691,6 +696,12 @@ func give_ally(kind: String, id: String) -> bool:
 			return false
 		ally_melee = "" if ally_melee == id else id
 	return true
+
+
+## 목록에 쓰는 등급. 옛 저장엔 산 등급이 없어서, 스킬은 원래 등급으로 능력치는 일반으로 본다
+func rank(id: String) -> int:
+	var it: Dictionary = Data.PERKS[id] if Data.PERKS.has(id) else Data.ACTIVES[id]
+	return int(ranks.get(id, it.get("tier", 0)))
 
 
 func active_level(id: String) -> int:
