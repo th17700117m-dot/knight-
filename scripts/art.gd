@@ -26,6 +26,8 @@ const SHEETS := {
 	"spear": {"tex": preload("res://art/spear.png"), "size": Vector2(176, 176), "foot": Vector2(88, 88)},
 	"arms_cop": {"tex": preload("res://art/arms_cop.png"), "size": Vector2(104, 104), "foot": Vector2(52, 52)},
 	"spear_cop": {"tex": preload("res://art/spear_cop.png"), "size": Vector2(176, 176), "foot": Vector2(88, 88)},
+	"spear2": {"tex": preload("res://art/spear2.png"), "size": Vector2(176, 176), "foot": Vector2(88, 88)},
+	"spear2_cop": {"tex": preload("res://art/spear2_cop.png"), "size": Vector2(176, 176), "foot": Vector2(88, 88)},
 	"crow": {"tex": preload("res://art/crow.png"), "size": Vector2(56, 48), "foot": Vector2(28, 28)},
 	"owl": {"tex": preload("res://art/owl.png"), "size": Vector2(56, 48), "foot": Vector2(28, 28)},
 	"boar": {"tex": preload("res://art/boar.png"), "size": Vector2(72, 44), "foot": Vector2(36, 41)},
@@ -77,9 +79,9 @@ static func draw_arms(c: CanvasItem, id: String, at: Vector2, angle: float, face
 
 
 ## 허리 옆에서 낮게 잡은 창. push: 0 겨누기, 1 내미는 중, 2 끝까지 찌름
-static func draw_spear(c: CanvasItem, at: Vector2, angle: float, face: int, push: int, white := false, who := "") -> void:
+static func draw_spear(c: CanvasItem, at: Vector2, angle: float, face: int, push: int, white := false, who := "", id := "spear") -> void:
 	var a := angle if face > 0 else wrapf(PI - angle, -PI, PI)
-	draw(c, "spear" + who, push, clampi(roundi((rad_to_deg(a) + 90.0) / 5.0), 0, 36), at, face, 0.0, Color.WHITE, white)
+	draw(c, id + who, push, clampi(roundi((rad_to_deg(a) + 90.0) / 5.0), 0, 36), at, face, 0.0, Color.WHITE, white)
 
 
 ## 좀비가 든 무기. at은 쥔 손. angle은 오른쪽을 볼 때의 각도

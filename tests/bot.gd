@@ -21,6 +21,8 @@ static func play(g: Game) -> void:
 	var part := near.part_rect("legs" if near.type == "armor" else "body").get_center()
 	i.aim = part + Vector2(0, randf_range(-26, 26) * absf(d) / 200.0)
 	i.fire = absf(d) < 340.0 and randf() < 0.7
+	if (g.melee() if p.melee_out else Data.WEAPONS[p.weapon]).has("charge"):  # 모으는 무기는 1초쯤 눌렀다 놓는다
+		i.fire = absf(d) < 340.0 and fmod(g.time_played, 1.1) < 1.0
 	# 장전 중에 붙으면 근접을 들고, 떨어지면 다시 총을 든다
 	if absf(d) < 46.0 and p.reload_t > 0.0:
 		p.draw_melee(g)
@@ -31,6 +33,10 @@ static func play(g: Game) -> void:
 	for k in g.actives.size():
 		if g.actives[k].id == "aid":
 			i["q" if k == 0 else "e"] = p.hp < g.max_hp() * 0.5
+	if g.aiming >= 0:  # 겨눈 자리에 던진다
+		i.q = false
+		i.e = false
+		i.fire = g.aim_armed
 	for a in g.acids:
 		if Game.floor_dist(a.to, p.x, p.d) < Data.ACID_RADIUS + 8.0 and a.t > 0.5:
 			i.move = -1.0 if p.x > 120.0 else 1.0
@@ -61,20 +67,35 @@ static func buy(g: Game) -> void:
 	while g.player.hp < g.max_hp() * 0.8 and g.buy_heal():
 		pass
 	# 총을 순서대로 모으고, 남는 돈으로 능력치를 산다
+	var had := g.dollars
+	var guns: float = g.get_meta("guns", 0.0)
+	var other: float = g.get_meta("other", 0.0)
 	for id in Data.WEAPON_ORDER:
 		g.buy_with_cash("weapon", id)
+	for id in Data.WEAPON_ORDER:
+		g.evolve("weapon", id, false)
+	guns += had - g.dollars
+	had = g.dollars
 	for id in ["knife", "bat"]:
 		g.buy_with_cash("melee", id)
 	for id in ["roll", "vest"]:
 		g.buy_with_cash("gear", id)
+	# 번 돈의 60%는 총에 쓰려고 남겨 둔다
 	for round in 3:
 		for i in g.offers.size():
-			if not g.offers[i].is_empty():
+			if not g.offers[i].is_empty() and other + had - g.dollars + int(g.offers[i].price) < 0.4 * (guns + other + had):
 				g.buy_offer(i)
-		if g.dollars < 400 or not g.reroll():
+		if g.dollars < 400 or other + had - g.dollars > 0.38 * (guns + other + had) or not g.reroll():
 			break
 	# 비싼 총 두 자루를 든다
+	g.set_meta("guns", guns)
+	g.set_meta("other", other + had - g.dollars)
 	var best := g.weapons.duplicate()
-	best.sort_custom(func(a, b): return Data.WEAPONS[a].price > Data.WEAPONS[b].price)
+	best.sort_custom(func(a, b): return _worth(a) > _worth(b))
 	for i in mini(2, best.size()):
 		g.set_slot(i, best[i])
+
+
+static func _worth(id: String) -> int:
+	var w: Dictionary = Data.WEAPONS[id]
+	return int(w.price) + (3000 if w.has("evolved") else 0)

@@ -36,6 +36,20 @@ var swing := 0.0
 var holster_t := 0.0
 var heat := 0.0  ## 레이저 열기. 1이 되면 과열
 var overheated := false
+var ramp := 0.0  ## 계속 쏠수록 빨라지는 총: 0에서 1까지
+var hand := 0  ## 쌍권총에서 이번에 쏠 손
+var count := 0  ## 유탄 소총: 유탄까지 쏜 수
+var volley := 0  ## 다연장 로켓: 이어서 나갈 로켓 수
+var held := 0.0  ## 왼쪽 단추를 누르고 있은 시간
+var charge := 0.0  ## 모은 정도: 0에서 1까지
+var full := false  ## 다 모은 소리를 한 번만 내려고
+var stored := 0.0  ## 가시 방패가 막아서 모아 둔 피해
+var slice_t := 0.0  ## 카람빗으로 파고드는 중
+var slice_cd := 0.0
+var sliced: Array = []
+var spin_t := 0.0  ## 휠윈드
+var spin_beat := 0.0
+var spin_best := 1.0  ## 놓을 때의 게이지 위력
 var opening := Data.OPENING_SHOTS  ## 첫 탄환: 장전한 뒤 아직 안 쏜 센 총알
 var rolled_t := 0.0  ## 구른 뒤 센 공격이 이어지는 시간
 var ambush := false  ## 기습 사격: 다음 총알은 치명타
@@ -46,7 +60,7 @@ func pivot() -> Vector2:
 
 
 func muzzle() -> Vector2:
-	return pivot() + Vector2.from_angle(aim) * float(Data.WEAPONS[weapon].len)
+	return pivot() + Vector2.from_angle(aim) * float(Data.WEAPONS[weapon].len) + (Vector2(0, -5 if hand else 2) if Data.WEAPONS[weapon].has("dual") else Vector2.ZERO)
 
 
 ## 창끝이 가리키는 방향
@@ -111,10 +125,12 @@ func tick(dt: float, g: Game) -> void:
 		speed *= w.slow
 	if melee_out and inp.fire and not running:
 		speed *= float(g.melee().get("slow", 1.0))
+	if charge > 0.0:
+		speed *= Data.CHARGE_SLOW
 	vx = move_toward(vx, dir * speed, 900.0 * dt)
 	if dash_t <= 0.0:
 		d = clampf(d + inp.move_y * speed * Data.DEPTH_SPEED * dt, 0.0, Data.DEPTH)
-	if inp.dash and g.gear.has("roll") and dash_cd <= 0.0:
+	if inp.dash and g.gear.has("roll") and dash_cd <= 0.0 and slice_t <= 0.0:
 		dash_cd = Data.PLAYER.dash_cd
 		dash_t = Data.PLAYER.dash_time
 		dash_dir = int(signf(dir)) if dir != 0.0 else (0 if inp.move_y != 0.0 else face)
@@ -125,7 +141,10 @@ func tick(dt: float, g: Game) -> void:
 	if inp.jump and on_ground():
 		vy = -Data.PLAYER.jump
 		Sfx.play("jump", 0.7)
-	if dash_t > 0.0:
+	slice_cd = maxf(0.0, slice_cd - dt)
+	if slice_t > 0.0:
+		_slicing(dt, g)
+	elif dash_t > 0.0:
 		dash_t -= dt
 		if dash_t <= 0.0:
 			rolled_t = Data.ROLLSHOT_TIME
@@ -145,6 +164,17 @@ func tick(dt: float, g: Game) -> void:
 	moving = absf(vx) > 8.0 or inp.move_y != 0.0
 	anim += maxf(absf(vx), absf(inp.move_y) * speed * 0.7) * dt * TAU / (80.0 if running else 52.0)
 
+	_charge(dt, g)
+	if spin_t > 0.0:
+		spin_t -= dt
+		spin_beat -= dt
+		if not melee_out:
+			spin_t = 0.0
+		elif spin_beat <= 0.0:
+			spin_beat += Data.SPIN_BEAT
+			g.whirl(spin_best)
+	var firing: bool = inp.fire and not running and not melee_out and reload_t <= 0.0
+	ramp = clampf(ramp + (dt / float(w.get("ramp_time", 1.0)) if firing and w.has("ramp") else -dt * 2.0), 0.0, 1.0)
 	_cool(dt, g)
 	if g.perk("holster") > 0.0:
 		_holster(dt, g)
@@ -153,10 +183,87 @@ func tick(dt: float, g: Game) -> void:
 			_laser(g, w)
 		else:
 			_gun(dt, g, w)
-	if melee_out and inp.fire and not running and melee_cd <= 0.0:
+	if melee_out and inp.fire and not running and melee_cd <= 0.0 and spin_t <= 0.0 and (held <= Data.TAP or not g.melee().has("charge")):
 		melee_cd = minf(0.0, melee_cd) + float(g.melee().cd) / g.melee_rate()
 		swing = Data.SWING
 		g.melee_hit()
+
+
+## 꾹 누르기. 짧게 누르면 보통 공격이고, 더 누르고 있으면 모았다가 놓을 때 나간다
+func _charge(dt: float, g: Game) -> void:
+	var c: Dictionary = (g.melee() if melee_out else Data.WEAPONS[weapon]).get("charge", {})
+	if c.is_empty() or running or dash_t > 0.0 or slice_t > 0.0 or spin_t > 0.0 or (not melee_out and (reload_t > 0.0 or int(ammo[weapon]) <= 0)):
+		held = 0.0
+		charge = 0.0
+		stored = 0.0
+		return
+	if not g.input.fire:
+		if charge > 0.0 or held > 0.0 and c.kind == "draw":
+			_release(g, c)
+		held = 0.0
+		charge = 0.0
+		full = false
+		return
+	held += dt
+	var wait := 0.0 if c.kind == "draw" else Data.TAP
+	if held <= wait or c.kind == "slice" and slice_cd > 0.0:
+		return
+	var k := (held - wait) / float(c.time)
+	if c.has("sweet"):
+		if k > 1.0 + Data.SWEET_HOLD / float(c.time):
+			k = 0.75
+	charge = clampf(k, 0.01, 1.0)
+	if charge >= 1.0 and not full:
+		full = true
+		Sfx.play("ready")
+
+
+## 게이지 색: 0 빨강, 1 주황, 2 초록
+func grade() -> int:
+	return 2 if charge >= 1.0 else 1 if charge >= 0.5 else 0
+
+
+func _release(g: Game, c: Dictionary) -> void:
+	if not melee_out:
+		if fire_cd <= 0.0:
+			_shoot(g, Data.WEAPONS[weapon], charge)
+		return
+	var best: float = Data.CHARGE_POWER[grade()]
+	swing = Data.SWING
+	melee_cd = maxf(melee_cd, 0.3)
+	match c.kind:
+		"slice":
+			spin_best = best
+			slice_t = Data.SLICE_TIME
+			slice_cd = c.wait
+			sliced.clear()
+			iframe = maxf(iframe, Data.SLICE_TIME + 0.15)
+			Sfx.play("dash")
+		"spin":
+			spin_best = best
+			spin_t = Data.SPIN_TIME * best
+			spin_beat = 0.0
+			Sfx.play("roar", 0.3)
+		_:
+			g.melee_release(c.kind, charge, best)
+
+
+## 카람빗: 보는 쪽으로 파고들어 지나친 적의 등을 벤다. 보스 앞에서는 멈춘다
+func _slicing(dt: float, g: Game) -> void:
+	slice_t -= dt
+	vx = face * Data.SLICE_SPEED
+	g.fx.ghost(self)
+	for z: Zombie in g.zombies.duplicate():
+		var ahead := (z.x - x) * face
+		if z.dead or absf(z.d - d) > Data.LANE + 12.0:
+			continue
+		if z.is_boss() and ahead > 0.0 and ahead < z.w / 2.0 + 22.0:
+			slice_t = 0.0
+		if ahead < 14.0 and ahead > -40.0 and not sliced.has(z) and z.y > Data.GROUND - 60.0:
+			sliced.append(z)
+			g.slice(z, spin_best)
+	if slice_t <= 0.0:
+		vx = 0.0
 
 
 func _gun(dt: float, g: Game, w: Dictionary) -> void:
@@ -178,14 +285,39 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 	if int(ammo[weapon]) <= 0 or (g.input.reload and int(ammo[weapon]) < g.mag_size(weapon)):
 		start_reload(g)
 		return
-	if not g.input.fire:
+	if not g.input.fire and volley == 0:
 		return
-	if fire_cd > 0.0:
+	if fire_cd > 0.0 or w.has("charge") and (w.charge.kind == "draw" or held > Data.TAP):
 		return
-	fire_cd = minf(0.0, fire_cd) + 1.0 / (float(w.rate) * g.rate_mult())
+	_shoot(g, w)
+
+
+func _shoot(g: Game, w: Dictionary, power := 0.0) -> void:
+	hand = 1 - hand
+	fire_cd = minf(0.0, fire_cd) + 1.0 / (float(w.rate) * g.rate_mult() * (1.0 + float(w.get("ramp", 0.0)) * ramp))
 	ammo[weapon] = int(ammo[weapon]) - 1
+	if w.has("volley"):  # 세 발이 짧은 간격으로 이어진다
+		volley = (volley + 1) % int(w.volley)
+		if volley > 0 and int(ammo[weapon]) > 0:
+			fire_cd = 0.18
+		else:
+			volley = 0
 	var last: bool = ammo[weapon] == 0 and g.perk("last") > 0.0
 	var dmg: float = w.dmg * g.damage_mult() * _shot_mult(g)
+	if power > 0.0:
+		if w.charge.kind == "thunder":
+			ammo[weapon] = maxi(0, int(ammo[weapon]) - int(4.0 * power))
+			if power >= 1.0:
+				_kickback(g, w)
+				g.storm(pivot(), aim, w, dmg * 7.0)
+				return
+			w = w.merged({"arc": w.arc + int(power * 5.0)}, true)
+			dmg *= 1.0 + 3.0 * power
+		else:
+			w = w.merged({"burst": w.burst * (1.0 + 0.7 * power)}, true)
+			dmg *= 1.0 + power
+	if w.has("volley"):  # 첫 발은 적을 따라가고, 둘째 발은 바닥을 얼린다
+		w = w.merged({"home": null} if volley == 1 else {"ice": true}, true)
 	if last:
 		dmg *= 2.0 + g.perk("last")
 	var m := muzzle()
@@ -200,18 +332,34 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 	for shot in 2 if randf() < Data.DOUBLE_SHOT * g.perk("double") else 1:
 		for i in int(w.pellets):
 			var a := aim + deg_to_rad(randf_range(-1.0, 1.0) * spread_now())
+			if w.has("slug") and i == 0:  # 부채꼴 한가운데로 곧게 나가는 큰 탄환
+				g.add_bullet(m - Vector2.from_angle(aim) * 14.0 * shot, aim, w, dmg * float(w.slug), opt)
+				g.bullets[-1].life *= 2.0
+				g.bullets[-1].erase("fall")
+				g.bullets[-1].big = true
+				continue
 			g.add_bullet(m - Vector2.from_angle(aim) * 14.0 * shot, a, w, dmg, opt)  # 덤은 바로 뒤를 따라간다
+	if w.has("grenade"):
+		count += 1
+		if count % int(w.grenade) == 0:
+			g.add_bullet(m, aim, {"speed": 460.0, "knock": 0.0, "life": 1.2, "pierce": 0, "blast": 62.0}, dmg * 5.0, {"bounced": true})
+			g.bullets[-1].shell = true
+			Sfx.play("rpg", 0.6)
+	_kickback(g, w)
+	if not w.has("arrow"):
+		g.fx.muzzle(muzzle(), aim, w.recoil)
+	if Fx.CASINGS.has(w.base):
+		g.fx.casing(pivot() + Vector2.from_angle(aim) * 13.0, face, w.base, Data.GROUND + d)
+	Sfx.play(w.base)
+
+
+func _kickback(g: Game, w: Dictionary) -> void:
 	recoil = w.recoil
 	bloom = minf(bloom + float(w.kick), w.kick_max)
 	rest = 0.0
 	push -= cos(aim) * float(w.recoil) * 5.0
 	g.shake(w.shake)
 	g.cam_kick -= Vector2.from_angle(aim) * float(w.recoil) * 0.5
-	if not w.has("arrow"):
-		g.fx.muzzle(muzzle(), aim, w.recoil)
-	if Fx.CASINGS.has(weapon):
-		g.fx.casing(pivot() + Vector2.from_angle(aim) * 13.0, face, weapon, Data.GROUND + d)
-	Sfx.play(weapon)
 
 
 ## 첫 탄환과 회피 사격
@@ -248,9 +396,9 @@ func _cool(dt: float, g: Game) -> void:
 	if heat <= 0.0 or (not overheated and rest < 0.25):
 		return
 	# 총을 바꿔 들면 천천히 식는다
-	var speed := 1.0 if weapon == "laser" and not melee_out else 0.4
+	var speed := 1.0 if Data.WEAPONS[weapon].has("heat") and not melee_out else 0.4
 	heat = maxf(0.0, heat - dt * speed / (float(Data.WEAPONS.laser.reload) * g.reload_mult()))
-	if heat <= 0.0 and weapon == "laser":
+	if heat <= 0.0 and Data.WEAPONS[weapon].has("heat"):
 		opening = Data.OPENING_SHOTS
 	if heat <= 0.0 and overheated:
 		overheated = false
@@ -272,6 +420,7 @@ func _holster(dt: float, g: Game) -> void:
 
 
 func start_reload(g: Game) -> void:
+	volley = 0
 	reload_total = float(Data.WEAPONS[weapon].reload) * g.reload_mult()
 	reload_t = reload_total
 	Sfx.play("reload")
@@ -282,11 +431,14 @@ func equip(id: String, g: Game) -> void:
 		return
 	# 총마다 다음 발까지 남은 시간을 기억한다. 바꿔 들었다 돌아와도 더 빨리 못 쏜다
 	next_shot[weapon] = g.time_played + fire_cd
+	g.cancel_aim()
 	weapon = id
 	melee_out = false
 	reload_t = 0.0
 	fire_cd = maxf(0.15, float(next_shot.get(id, 0.0)) - g.time_played)
 	bloom = 0.0
+	ramp = 0.0
+	volley = 0
 	opening = 0  # 바꿔 들기만 해서는 안 채워진다
 	g.swap_t = Data.SWAP_TIME
 	Sfx.play("click")
@@ -297,5 +449,6 @@ func draw_melee(g: Game) -> void:
 		return
 	melee_out = true
 	reload_t = 0.0
+	g.cancel_aim()
 	g.swap_t = Data.SWAP_TIME
 	Sfx.play("click")

@@ -1406,6 +1406,254 @@ def g_axe(h):
     h.q(33, -4, 41, 0, RED)
 
 
+# --- 진화한 무기: 이름 뒤에 2가 붙는다 ----------------------------------
+
+GUN = Mat("#30333f", spread=0.8)
+CHROME = Mat("#aab2c4", spread=0.7)
+CYAN = Mat("#4fd0ff", spread=0.7)
+BLUE_FIRE = Mat("#3c8cff", spread=0.8)
+EMBER = Mat("#ff8a30", spread=0.8)
+CAMO = Mat("#4a5238", camo, spread=0.9)
+SAND = Mat("#8a7a56", spread=0.8)
+VIOLET = Mat("#9a5cff", spread=0.8)
+NIGHT = Mat("#23202e", spread=1.0)
+NIGHT_EDGE = Mat("#8a5cd8", spread=0.7)
+
+
+def g_pistol2(h):
+    for u, v in ((2.5, -5.5), (-1.5, 2.0)):  # 두 손에 한 자루씩
+        h.q(15 + u, -3 + v, 26 + u, 0.8 + v, CHROME if v > 0 else STEEL)
+        h.q(16 + u, -3 + v, 24 + u, -2 + v, BLACK)
+        h.q(15 + u, 0.6 + v, 18.4 + u, 5.4 + v, WOOD if v > 0 else BLACK)
+        h.c.dot(*h.at(25 + u, -0.6 + v), "#ffcf4a")
+
+
+def g_smg2(h):
+    h.q(2, -2.4, 9, 0.6, GUN)
+    h.q(8, -4, 24, 1.8, GUN)
+    h.q(10, -5.4, 20, -3.8, RED)
+    h.bar(24, -1.2, 29, -1.2, 2.5, LIGHT_STEEL)
+    for u in (24, 26.4, 28.8):
+        h.q(u, -3.2, u + 0.9, 0.8, BLACK)
+    h.bar(15.5, 5.5, 16.5, 5.5, 4.4, STEEL)  # 드럼 탄창
+    h.bar(15.5, 5.5, 16, 5.5, 1.8, BRASS)
+    h.q(10, 1, 12.6, 6, BLACK)
+
+
+def g_shotgun2(h):
+    h.q(0, -1.8, 9, 4, BLACK)
+    h.q(8, -3.4, 18, 2.4, GUN)
+    h.q(17, -3.4, 41, -0.6, LIGHT_STEEL)
+    h.q(17, -0.6, 40, 1.6, STEEL)
+    h.q(19, 1.2, 30, 4, RED)
+    h.q(38, -4.2, 42.5, 2.4, BLACK)
+    h.q(10, -4.6, 16, -3.2, BRASS)
+
+
+def g_rifle2(h):
+    h.q(0, -2.2, 8, 3.2, GUN)
+    h.q(7, -3.2, 22, 2, GUN)
+    h.bar(11, -5.4, 18, -5.4, 1.5, BLACK)
+    h.c.dot(*h.at(19, -5.4), "#ff5040", 2, 2)
+    h.q(21, -2.6, 31, 0.6, OLIVE)
+    h.q(30, -1.8, 40, 0, LIGHT_STEEL)
+    h.bar(22, 3.4, 31, 3.4, 2.2, STEEL)  # 총열 아래 유탄 발사기
+    h.bar(31.5, 3.4, 32.5, 3.4, 1.5, BLACK)
+    h.q(14, 1.8, 18, 10, BRASS)
+    h.q(9, 1.6, 11.6, 6, BLACK)
+
+
+def g_flame2(h):
+    h.q(2, -3.4, 16, 2.6, GUN)
+    h.q(4, -2, 14, -0.6, BLUE_FIRE)
+    h.bar(7, 5.6, 18, 5.6, 3.2, BLUE_FIRE)
+    h.q(11, 2.6, 12.6, 8.8, STEEL)
+    h.q(15, -2, 36, 0.6, CHROME)
+    h.q(24, -3, 26, 1.6, BLACK)
+    h.q(35, -4, 41, 2.6, BLACK)
+    h.c.dot(*h.at(42, -1), "#8ad8ff", 3, 3)
+    h.c.dot(*h.at(43, 0), "#f0fcff")
+
+
+def g_sniper2(h):
+    h.q(-2, -2, 10, 4, GUN)
+    h.q(9, -3, 27, 2.4, SAND)
+    h.q(26, -1.8, 47, 0.6, STEEL)
+    h.q(45, -3.4, 50, 2.2, BLACK)
+    h.q(9, -8, 23, -4, BLACK)
+    h.q(22, -8.4, 24.4, -3.6, CYAN)
+    h.q(12, -4.4, 14, -3, STEEL)
+    h.q(14, 2, 19, 8, BLACK)
+    h.q(31, 0.4, 32.6, 8, STEEL)
+    h.q(34, 0.4, 35.4, 7, STEEL)
+
+
+def g_rpg2(h, loaded=True):
+    """네모난 조준 장치가 달린 현대식 2연장 발사기"""
+    grey = Mat("#5a6258", spread=0.8)
+    h.q(-15, -7, 28, 2.6, grey)
+    h.q(-15, -2.6, 28, -1.6, BLACK)
+    h.q(-18, -7.8, -13, 3.4, BLACK)
+    h.q(26, -7.8, 30, 3.4, BLACK)
+    h.q(8, -13, 20, -6.6, GUN)
+    h.q(19, -12, 22, -7.6, CYAN)
+    h.q(5, -11, 9, -8, BLACK)
+    h.q(-8, -6, 4, -4.4, Mat("#c8a040", spread=0.6))
+    h.q(9, 2.6, 12, 8, BLACK)
+    h.q(17, 2.6, 19.4, 7.4, BLACK)
+    for v, tip in ((-4.8, RED), (0.6, CYAN)):
+        if loaded:
+            h.bar(30, v, 33, v, 1.7, LIGHT_STEEL)
+            h.bar(34, v, 35.5, v, 1.1, tip)
+        else:
+            h.c.dot(*h.at(29, v), "#0c0c12", 2, 2)
+
+
+def g_bow2(h, loaded=True):
+    pts = [h.at(19 - 11 * (k / 10) ** 2 + (2.5 if abs(k) > 8 else 0), k * 2.4) for k in range(-10, 11)]
+    for k, (a, b) in enumerate(zip(pts, pts[1:])):
+        h.c.limb(a, b, 1.6, 1.6, RED if 5 < k < 14 else NIGHT, False)
+    for p in (pts[0], pts[-1]):
+        h.c.dot(*p, "#ffb040", 2, 2)
+    pull = 5 if loaded else 8.5
+    h.c.line(pts[0], h.at(pull, 0), "#ffd890")
+    h.c.line(pts[-1], h.at(pull, 0), "#ffd890")
+    if loaded:
+        h.c.line(h.at(pull, 0), h.at(25, 0), "#8a4a2a")
+        h.bar(25, 0, 27, 0, 2.6, EMBER)
+        h.c.dot(*h.at(28, -2), "#ffe090", 3, 3)
+        h.c.dot(*h.at(24, -3), "#ff7a28", 2, 2)
+
+
+def g_lmg2(h):
+    h.q(-2, -3, 8, 4, GUN)
+    h.q(7, -5, 23, 4, GUN)
+    h.q(9, -8, 19, -6.4, STEEL)
+    for v in (-3.4, -1.0, 1.4, 3.6):  # 도는 총열 묶음
+        h.q(22, v - 0.9, 46, v + 0.9, LIGHT_STEEL if v < 0 else STEEL)
+    for u in (24, 34, 43):
+        h.q(u, -5, u + 2.4, 5, BLACK)
+    h.q(9, 4, 20, 12, OLIVE)
+    h.q(9, 4, 20, 5.6, BRASS)
+
+
+def g_laser2(h):
+    h.q(-1, -3.2, 9, 3.6, GUN)
+    h.q(8, -5.4, 24, 4, WHITE)
+    h.bar(12, -1, 21, -1, 2.4, VIOLET)
+    h.q(23, -6, 41, -3, GUN)
+    h.q(23, 1.6, 41, 4.4, GUN)
+    h.bar(25, -0.8, 38, -0.8, 1.7, VIOLET)
+    h.q(40, -6.6, 43, -2, WHITE)
+    h.q(40, 0.8, 43, 5.2, WHITE)
+    h.c.dot(*h.at(41, -0.8), "#f4e8ff", 2, 2)
+    h.q(12, 4, 15, 8.4, BLACK)
+
+
+def g_tesla2(h):
+    h.q(-1, -2.8, 9, 3.6, GUN)
+    h.q(8, -5, 21, 3.8, GUN)
+    h.q(10, -3.4, 19, 0.4, CYAN)
+    h.q(10, 3.4, 13.6, 8.6, BLACK)
+    h.q(20, -1.4, 40, 1.4, CHROME)
+    for u, s in ((21, 6.4), (25.5, 5.8), (30, 5.2), (34.5, 4.6)):
+        h.q(u, -s, u + 2.4, s, BRASS)
+    for v in (-5, 5):
+        h.bar(38, v * 0.5, 44, v, 1.2, STEEL)
+        h.c.dot(*h.at(45, v), "#e8fbff", 2, 2)
+    h.bar(42, 0, 42.4, 0, 3.0, CYAN)
+
+
+def g_breaker2(h):
+    h.q(3, -2.4, 13, 4, GUN)
+    h.q(11, -6.6, 24, 5, GUN)
+    h.q(22, -7.4, 43, 3.4, STEEL)
+    h.q(24, -5, 41, -3.4, EMBER)
+    h.q(41, -8.6, 47, 4.6, BLACK)
+    h.q(44, -9.4, 46, 5.4, RED)
+    h.q(24, 3.4, 35, 6.4, RED)
+    h.q(12, 4.4, 15.6, 9.4, BLACK)
+    h.bar(16, -1, 17.5, -1, 3, BRASS)
+
+
+def g_spear2(h, butt=-8, tip=51):
+    h.bar(butt, 0, tip - 9, 0, 1.3, BLACK)
+    h.c.poly([h.at(tip - 9, -2.4), h.at(tip + 2, 0), h.at(tip - 9, 2.4)], CHROME, 0.7)
+    h.c.poly([h.at(tip - 19, 1), h.at(tip - 9, 1), h.at(tip - 6, 12), h.at(tip - 14, 14), h.at(tip - 22, 11)], LIGHT_STEEL, 0.6)
+    h.c.poly([h.at(tip - 18, -1), h.at(tip - 11, -1), h.at(tip - 17, -9)], LIGHT_STEEL, 0.5)
+    h.q(tip - 20, -2.2, tip - 8, 2.2, RED)
+
+
+def g_hammer2(h):
+    h.bar(8, 0, 38, 0, 1.6, BLACK)
+    h.q(31, -13, 47, 13, STEEL)
+    h.q(30, -15, 48, -9, GUN)
+    h.q(30, 9, 48, 15, GUN)
+    for v in (-6, -1, 4):  # 갈라진 틈에서 새는 빛
+        h.q(33 + (v + 6) * 0.5, v, 43 + (v + 6) * 0.2, v + 1.6, EMBER)
+
+
+def g_knife2(h):
+    """카람빗: 손가락 고리와 낫처럼 굽은 날"""
+    ring = [h.at(12 + 2.6 * math.cos(a), 0.6 + 2.6 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 9)]
+    h.bar(14, 0, 19.5, -0.6, 1.8, RED)
+    for a, b in zip(ring, ring[1:]):
+        h.c.limb(a, b, 0.9, 0.9, STEEL, False)
+    out = [(19, -3.2), (24, -4.6), (29, -3.6), (33, -0.4), (35, 5.2)]
+    back = [(30.5, 1.6), (26.5, -0.4), (22.5, -0.6), (19, 0.8)]
+    h.c.poly([h.at(*p) for p in out + back], CHROME, 0.75)
+    h.c.line(h.at(20, -0.4), h.at(26, -1.0), "#5a5e6c")
+
+
+def g_bat2(h):
+    h.bar(10, 0, 19, 0, 1.3, RED)
+    h.bar(19, 0, 28, 0, 1.9, WOOD)
+    h.bar(27, 0, 40, 0, 3.0, WOOD)
+    for u in range(25, 40, 4):  # 감은 철조망
+        h.c.line(h.at(u, -3.4), h.at(u + 2.4, 3.4), "#c0c6d4")
+        h.c.dot(*h.at(u, -4.4), "#e4e8f0")
+        h.c.dot(*h.at(u + 2.4, 4.4), "#e4e8f0")
+    h.c.dot(*h.at(38, 1), "#8a1a20", 3, 2)
+
+
+def g_katana2(h):
+    h.bar(8, 0, 19, 0, 1.3, Mat("#5a1a24", folds(2, -1), spread=0.8))
+    h.q(19, -3.2, 20.8, 3.2, BRASS)
+    pts = [h.at(20 + k * 3.1, -(k / 10) ** 2 * 5.5) for k in range(11)]
+    for a, b in zip(pts, pts[1:]):
+        h.c.limb(a, b, 1.7, 1.7, NIGHT, False)
+    for a, b in zip(pts, pts[1:]):
+        h.c.line((a[0] - 0.9 * h.sin, a[1] + 0.9 * h.cos), (b[0] - 0.9 * h.sin, b[1] + 0.9 * h.cos), "#b088ff")
+
+
+def g_saw2(h):
+    h.q(22, -4, 49, 4, BLACK)
+    h.q(22, -2.4, 47, 2.4, CHROME)
+    for u in range(23, 50, 3):
+        h.c.dot(*h.at(u, -5), "#f0f2f8", 2, 1)
+        h.c.dot(*h.at(u + 1, 4), "#f0f2f8", 2, 1)
+    h.q(7, -6, 24, 6, GUN)
+    h.q(9, -4, 21, -1, EMBER)
+    h.q(10, -10, 21, -8, BLACK)
+    h.q(19, -9, 21, -5, BLACK)
+    h.bar(8, -7.5, 9, -11, 1.2, STEEL)
+
+
+def g_shield2(h):
+    h.q(18.5, -25, 23.5, 29, GUN)
+    h.q(22, -23, 25, 27, STEEL)
+    h.q(20, -18, 25.4, -10, Mat("#c05a30", spread=0.8))
+    for v in range(-20, 28, 8):
+        h.c.poly([h.at(24, v - 2.6), h.at(32, v), h.at(24, v + 2.6)], LIGHT_STEEL, 0.6)
+
+
+def g_axe2(h):
+    h.bar(8, 0, 44, 0, 1.6, BLACK)
+    h.c.poly([h.at(33, 1), h.at(45, 1), h.at(49, 13), h.at(40, 15), h.at(29, 12)], CHROME, 0.6)
+    h.c.poly([h.at(34, -1), h.at(44, -1), h.at(47, -10), h.at(39, -12), h.at(31, -9)], LIGHT_STEEL, 0.5)
+    h.q(32, -2.6, 46, 2.6, RED)
+
+
 # 이름: (그리는 함수, 뒷손 자리, 앞손 자리)
 GUNS = {
     "pistol": (g_pistol, (16, 3), (16, 3)), "smg": (g_smg, (18, 3), (11, 3)), "bow": (g_bow, (17, 0), (6, 0)),
@@ -1418,13 +1666,26 @@ GUNS = {
     "rpg_empty": (lambda h: g_rpg(h, False), (18, 3), (11, 3)), "bow_empty": (lambda h: g_bow(h, False), (17, 0), (12, 4)),
 }
 GUNS.update({"%s_%d" % (n, k): GUNS[n] for n in ("knife", "shield") for k in (1, 2)})
+EVOLVED = {
+    "pistol2": (g_pistol2, (20, -2), (14, 5)), "smg2": (g_smg2, (22, 3), (11, 3)), "bow2": (g_bow2, (18.5, 0), (6, 0)),
+    "shotgun2": (g_shotgun2, (18.5, 3), (9, 3)), "rifle2": (g_rifle2, (18.7, 3.4), (10, 3)), "flame2": (g_flame2, (18, 1), (6, 3)),
+    "sniper2": (g_sniper2, (18.5, 3), (15, 5)), "rpg2": (g_rpg2, (18, 5), (10.5, 5)), "lmg2": (g_lmg2, (18, -6.6), (6, 4)),
+    "laser2": (g_laser2, (18.5, 3.4), (13, 5.4)), "tesla2": (g_tesla2, (18.5, 2), (11.5, 5)), "breaker2": (g_breaker2, (18.5, 4), (13.5, 5.4)),
+    "spear2": (g_spear2, (17, 0), (8, 0)), "hammer2": (g_hammer2, (18, 0), (11, 0)), "knife2": (g_knife2, (17.5, -6), (15, 0)),
+    "bat2": (g_bat2, (16, 0), (12, 0)), "axe2": (g_axe2, (18, 0), (12, 0)), "katana2": (g_katana2, (17, 0), (12, 0)),
+    "saw2": (g_saw2, (18, -8), (10, 3)), "shield2": (g_shield2, (18, 6), (18, -2)),
+    "rpg2_empty": (lambda h: g_rpg2(h, False), (18, 5), (10.5, 5)), "bow2_empty": (lambda h: g_bow2(h, False), (18.5, 0), (12, 4)),
+}
+EVOLVED.update({"%s_%d" % (n, k): EVOLVED[n] for n in ("knife2", "shield2") for k in (1, 2)})
+GUNS.update(EVOLVED)
 
 
 GRIP = (5, 9)  # 창을 쥔 허리 옆 자리. game.gd 의 Data.GRIP 과 같다
-STAB = {"knife": (-7, -2, 3), "shield": (-7, -3, 0)}  # 평소, 내미는 중, 끝까지 내밀었을 때. 어깨는 그대로다
+STAB = {"knife": (-7, -2, 3), "shield": (-7, -3, 0)}
+STAB.update({"knife2": STAB["knife"], "shield2": STAB["shield"]})  # 평소, 내미는 중, 끝까지 내밀었을 때. 어깨는 그대로다
 
 
-def spear(sleeve, path):
+def spear(sleeve, path, draw=g_spear):
     """허리 옆에 낮게 잡은 창. 앞손은 창을 받치고 뒷손이 밀어낸다. 줄마다 내민 정도가 다르다"""
     rows = []
     for push in (0, 8, 16):
@@ -1434,7 +1695,7 @@ def spear(sleeve, path):
             h = Hold(c, math.radians(-90 + i * 5), GRIP)
             h.arm(9, 0, sleeve, 1.5)
             h.push = push
-            g_spear(h, -16, 57)
+            draw(h, -16, 57)
             h.arm(-9, 0, sleeve, -0.5)
             out.append(c.image())
         rows.append(out)
@@ -1491,10 +1752,17 @@ def i_boots(c):
             c.line((x + 7, y - 12 + k * 4), (x + 12, y - 12 + k * 4), "#c8b89a")
 
 
-def i_shield(c):
+def i_shield(c, spikes=False):
+    if spikes:  # 가장자리와 앞면에 못이 박힌 방패
+        for y in (-18, -6, 6, 18):
+            for s in (-1, 1):
+                c.poly([(s * 14, y - 3), (s * 23, y), (s * 14, y + 3)], LIGHT_STEEL, 0.6)
     c.poly([(-14, -24), (14, -24), (16, -20), (16, 20), (12, 25), (-12, 25), (-16, 20), (-16, -20)], STEEL, 0.5)
     c.poly([(-11, -18), (11, -18), (11, -8), (-11, -8)], Mat("#5a8aa8", spread=0.8), 0.6)
-    c.poly([(-12, 0), (12, 0), (12, 5), (-12, 5)], WHITE, 0.5)
+    c.poly([(-12, 0), (12, 0), (12, 5), (-12, 5)], WHITE if not spikes else RED, 0.5)
+    if spikes:
+        for x, y in ((-8, 13), (0, 17), (8, 13), (-8, -3), (8, -3)):
+            c.limb((x, y), (x, y), 2.4, 2.4, BRASS)
 
 
 def pet_icon(path, i, size):
@@ -1619,11 +1887,11 @@ def icons():
     out = []
     names = [n for n in GUNS if "_" not in n]
     for n in names:
-        long = n in ("bat", "axe", "katana", "spear", "hammer")
-        c = Canvas(64, 56, 12 if long else 26 if n == "rpg" else 9, 42 if long else 28)
-        if n == "shield":
+        long = n.rstrip("2") in ("bat", "axe", "katana", "spear", "hammer")
+        c = Canvas(64, 56, 12 if long else 26 if n.startswith("rpg") else 9, 42 if long else 28)
+        if n.startswith("shield"):
             c = Canvas(64, 56, 32, 28)
-            i_shield(c)
+            i_shield(c, n == "shield2")
         else:
             GUNS[n][0](Hold(c, math.radians(-38 if long else 0)))
         out.append(centered(c.image()))
@@ -1681,6 +1949,8 @@ if __name__ == "__main__":
     arms()
     spear(HERO_ARM, "spear.png")
     spear(COP_ARM, "spear_cop.png")
+    spear(HERO_ARM, "spear2.png", g_spear2)
+    spear(COP_ARM, "spear2_cop.png", g_spear2)
     held()
     props()
     write_hits()

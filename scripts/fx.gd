@@ -120,6 +120,7 @@ func slash(at: Vector2, face: int, r: float) -> void:
 		part(at + Vector2(cos(a) * r * face, sin(a) * r * 0.8), Vector2(face * 40.0, 20.0), Color("f0e0e0"), 3.0, 0.14, {"grav": 0.0})
 
 
+const BLUE := [Color("f0fcff"), Color("6ac8ff"), Color("2c62e8")]
 const ACID := [Color("e0a8ff"), Color("b050f0"), Color("7a2cb8")]
 
 
@@ -177,14 +178,26 @@ func burning(at: Vector2, dt: float) -> void:
 		light(Vector2(at.x + randf_range(-30, 30), Data.GROUND + at.y - 10.0), 85.0, Color(1.0, 0.5, 0.15, 0.4), 0.2)
 
 
-## 액체 질소: 앞으로 하얀 냉기가 깔린다
-func frost(p: Player) -> void:
-	light(Vector2(p.x + p.face * 120.0, Data.GROUND + p.d - 20.0), 260.0, Color(0.5, 0.8, 1.0, 0.6), 0.5)
-	for i in 110:
-		var at := Vector2(p.x + p.face * randf_range(8, 40), Data.GROUND + randf() * Data.DEPTH - randf_range(0, 34))
-		part(at, Vector2(p.face * randf_range(120, 620), randf_range(-24, 12)), [Color("eaf8ff"), Color("a8dcff"), Color("d0ecff", 0.7)].pick_random(), randf_range(2, 6), randf_range(0.35, 0.8), {"grav": 0.0, "drag": 1.6})
+## 얼어붙은 바닥
+func icy(at: Vector2, r: float, dt: float) -> void:
+	if randf() < dt * 26.0:
+		var a := randf() * TAU
+		var far := sqrt(randf()) * r
+		part(Vector2(at.x + cos(a) * far, Data.GROUND + at.y + sin(a) * far * 0.5), Vector2(randf_range(-6, 6), randf_range(-22, -8)), Color("d8f2ff", 0.8), randf_range(1, 3), 0.7, {"grav": 0.0})
+
+
+## 액체 질소가 깨지며 하얀 냉기가 퍼진다
+func frost(at: Vector2, r: float) -> void:
+	var mid := Vector2(at.x, Data.GROUND + at.y)
+	light(mid, r * 2.2, Color(0.5, 0.8, 1.0, 0.7), 0.5)
+	ring(mid, r, Color("c8f0ff"), true)
+	for i in 100:
+		var a := randf() * TAU
+		var out := Vector2(cos(a), sin(a) * 0.5)
+		part(mid + out * randf_range(0, 20), out * randf_range(60, 330) + Vector2(0, randf_range(-50, 0)), [Color("eaf8ff"), Color("a8dcff"), Color("d0ecff", 0.7)].pick_random(), randf_range(2, 6), randf_range(0.35, 0.8), {"grav": 0.0, "drag": 2.6})
 	for i in 12:
-		_stain(Vector2(p.x + p.face * randf_range(20, Data.NITRO_RANGE), Data.GROUND + randf() * Data.DEPTH), Color(0.75, 0.9, 1.0, 0.25), Vector2(randf_range(14, 34), randf_range(2, 4)))
+		var a := randf() * TAU
+		_stain(mid + Vector2(cos(a), sin(a) * 0.5) * randf_range(0, r), Color(0.75, 0.9, 1.0, 0.25), Vector2(randf_range(14, 34), randf_range(2, 4)))
 
 
 func explosion(at: Vector2, r: float, d: float) -> void:
@@ -264,6 +277,16 @@ func tick(dt: float) -> void:
 func _draw_ground() -> void:
 	for s in stains:
 		ground.draw_rect(s.r, s.c)
+	for p in g.pools:
+		if p.has("ice"):
+			var k := clampf(p.t * 2.0, 0.0, 1.0)
+			ground.draw_set_transform(Vector2(p.at.x, Data.GROUND + p.at.y).round(), 0.0, Vector2(1.0, 0.5))
+			ground.draw_circle(Vector2.ZERO, p.r, Color(0.55, 0.82, 1.0, 0.3 * k))
+			ground.draw_circle(Vector2(-8, -6), p.r * 0.72, Color(0.8, 0.94, 1.0, 0.22 * k))
+			for i in 9:
+				var a := i * 2.4
+				ground.draw_line(Vector2.from_angle(a) * p.r * 0.15, Vector2.from_angle(a + 0.35) * p.r * 0.9, Color(0.92, 0.98, 1.0, 0.35 * k), 1.0)
+			ground.draw_set_transform(Vector2.ZERO)
 	for c in corpses:
 		var k := minf(1.0, c.t / 0.32)
 		var tint := Color(0.72, 0.7, 0.74, clampf((CORPSE_TIME - c.t) / 2.0, 0.0, 1.0))
@@ -292,16 +315,48 @@ func _draw() -> void:
 			c.a *= p.life / 0.3
 		draw_rect(Rect2((p.p - Vector2(s, s) / 2.0).round(), Vector2(s, s)), c)
 	for b in g.bullets:
+		if b.has("slash"):  # 흑도가 날린 베기
+			var side := signf(b.v.x)
+			draw_set_transform(b.p.round(), 0.0, Vector2(side, 1.0))
+			var fade := clampf(b.life * 5.0, 0.0, 1.0)
+			for i in 3:
+				draw_arc(Vector2(-20 - i * 5, 0) * b.slash, 30.0 * b.slash, -1.15, 1.15, 16, [Color(0.95, 0.9, 1.0, fade), Color(0.6, 0.35, 0.95, 0.8 * fade), Color(0.2, 0.08, 0.35, 0.7 * fade)][i], [2.0, 5.0, 6.0][i])
+			draw_set_transform(Vector2.ZERO)
+			continue
 		if b.flame:
-			var k: float = 1.0 - b.life / 0.42
+			var k: float = 1.0 - b.life / (0.62 if b.has("blue") else 0.42)
 			var s := roundf(4.0 + k * 14.0)
-			draw_rect(Rect2((b.p - Vector2(s, s) / 2.0).round(), Vector2(s, s)), Color([Color("fff0a0"), Color("ffa030"), Color("d8481c")][clampi(int(k * 3.0), 0, 2)], 0.85 - k * 0.4))
+			draw_rect(Rect2((b.p - Vector2(s, s) / 2.0).round(), Vector2(s, s)), Color((BLUE if b.has("blue") else [Color("fff0a0"), Color("ffa030"), Color("d8481c")])[clampi(int(k * 3.0), 0, 2)], 0.85 - k * 0.4))
+			continue
+		if b.has("shell"):  # 유탄
+			draw_set_transform(b.p.round(), b.v.angle())
+			draw_rect(Rect2(-4, -2, 7, 4), Color("8a9060"))
+			draw_rect(Rect2(3, -1, 2, 2), Color("ffb040"))
+			draw_set_transform(Vector2.ZERO)
+			continue
+		if b.arrow and b.has("piercing"):  # 대물 저격총
+			draw_line(b.p - b.v.normalized() * 46.0, b.p, Color("ffe0a0", 0.4), 5.0)
+			draw_line(b.p - b.v.normalized() * 30.0, b.p, Color("fff8e0"), 2.5)
 			continue
 		if b.arrow:
 			draw_set_transform(b.p.round(), b.v.angle())
+			if b.has("burst"):
+				for i in 5:
+					var s := roundf(8.0 - i * 1.3)
+					draw_rect(Rect2(-i * 5 - s / 2.0, -s / 2.0 + randf_range(-1, 1), s, s), Color([Color("fff0a0"), Color("ffb040"), Color("ff8a30"), Color("e04a20"), Color("a03018")][i], 0.85))
 			draw_rect(Rect2(-14, 0, 14, 1), Color("b08a5a"))
 			draw_rect(Rect2(0, -1, 3, 3), Color("d8dce8"))
 			draw_rect(Rect2(-15, -1, 3, 3), Color("c04a40"))
+			draw_set_transform(Vector2.ZERO)
+			continue
+		if b.has("home") or b.has("ice"):  # 유도 미사일
+			draw_set_transform(b.p.round(), b.v.angle())
+			var tip := Color("a8e4ff") if b.has("ice") else Color("ff6a40")
+			draw_rect(Rect2(-9, -2, 14, 4), Color("c8ccd4"))
+			draw_rect(Rect2(-9, 1, 14, 1), Color("7a8090"))
+			draw_rect(Rect2(5, -1, 4, 2), tip)
+			draw_rect(Rect2(-9, -4, 4, 8), Color("5a6070"))
+			draw_rect(Rect2(-15 - randi() % 5, -1, 8, 2), Color("bfeaff") if b.has("ice") else Color("ffc060"))
 			draw_set_transform(Vector2.ZERO)
 			continue
 		if b.blast > 0.0:
@@ -313,9 +368,23 @@ func _draw() -> void:
 			continue
 		var tail: Vector2 = b.p - b.v.normalized() * minf(b.o.distance_to(b.p) + 4.0, 26.0)
 		var c := Color("9fe8ff") if b.turret or b.has("arc") else (Color("ff9a50") if g.perk("fire") > 0 else Color("ffe9a0"))
+		if b.has("big"):  # 슬러그
+			draw_line(tail, b.p, Color("ffb060", 0.6), 5.0)
+			draw_circle(b.p, 3.0, Color("fff0c0"))
+			continue
 		draw_line(tail, b.p, Color(c, 0.45), 2.0)
 		draw_line(tail.lerp(b.p, 0.5), b.p, c, 1.0 if b.turret else 2.0)
 	for b in g.beams:
+		if b.has("arc") and b.has("thick"):  # 굵은 번개
+			var pts := PackedVector2Array([b.a])
+			var n := maxi(4, int(b.a.distance_to(b.b) / 26.0))
+			for i in range(1, n):
+				pts.append(b.a.lerp(b.b, i / float(n)) + Vector2(randf_range(-9, 9), randf_range(-11, 11)))
+			pts.append(b.b)
+			draw_polyline(pts, Color(0.25, 0.55, 1.0, 0.4), b.thick * 1.8)
+			draw_polyline(pts, Color(0.6, 0.88, 1.0, 0.9), b.thick * 0.7)
+			draw_polyline(pts, Color.WHITE, 2.0)
+			continue
 		if b.has("arc"):
 			var pts := PackedVector2Array([b.a])
 			for i in range(1, 6):
@@ -323,6 +392,11 @@ func _draw() -> void:
 			pts.append(b.b)
 			draw_polyline(pts, Color(0.35, 0.7, 1.0, 0.5), 4.0)
 			draw_polyline(pts, Color(0.85, 0.97, 1.0), 1.5)
+			continue
+		if b.has("thick"):  # 입자포
+			draw_line(b.a, b.b, Color(0.5, 0.2, 1.0, 0.35), b.thick * 1.7)
+			draw_line(b.a, b.b, Color(0.72, 0.5, 1.0, 0.85), b.thick)
+			draw_line(b.a, b.b, Color(0.98, 0.94, 1.0), b.thick * 0.4)
 			continue
 		draw_line(b.a, b.b, Color(0.2, 0.75, 1.0, 0.35), 8.0)
 		draw_line(b.a, b.b, Color(0.5, 0.95, 1.0, 0.8), 4.0)
@@ -350,6 +424,13 @@ func _draw() -> void:
 				draw_rect(Rect2(-1, -6, 2, 4), Color("8aa860"))
 				draw_rect(Rect2(-2, -9, 4, 4), Color("ffb040"))
 				draw_rect(Rect2(-1, -8, 2, 2), Color("fff0a0"))
+			"decoy":
+				draw_rect(Rect2(-5, -4, 10, 8), Color("5a6272"))
+				draw_rect(Rect2(-2, -6, 4, 2), Color("ff5040"))
+			"ice":
+				draw_rect(Rect2(-3, -6, 6, 12), Color("a8dcff"))
+				draw_rect(Rect2(-3, -6, 2, 12), Color("eaf8ff"))
+				draw_rect(Rect2(-1, -8, 3, 2), Color("5a6070"))
 			"flash":
 				draw_rect(Rect2(-2, -5, 4, 10), Color("8a90a4"))
 				draw_rect(Rect2(-2, -2, 4, 2), Color("d8dce8"))
@@ -374,6 +455,8 @@ func _draw() -> void:
 		var a: Vector2 = Vector2(c.from.x, c.from.y + c.d0)
 		var at: Vector2 = a.lerp(land, c.t) - Vector2(0, sin(c.t * PI) * 80.0)
 		Art.draw(self, "car", 0, 0, at, 1, c.t * 5.0)
+	for f in g.flyers:
+		Art.draw(self, f.id, f.row, 14 if f.low else 10, Vector2(f.x, Data.GROUND + f.d - 22.0 - sin(minf(1.0, f.t / 0.42) * PI) * 16.0), 1, f.t * 17.0 * f.face, Color(1.5, 0.9, 0.7))
 	for w in g.waves:
 		# 바닥 전체를 훑고 지나가니 점프로 넘어야 한다
 		for i in 8:

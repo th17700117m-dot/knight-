@@ -12,6 +12,15 @@ var ban_t := 0.0
 var ban_cash := ""
 var radio_text := ""
 var radio_t := 0.0
+var radio_next: Array[String] = []
+const BANNER_TIME := 4.6
+const RADIO_TIME := 10.0
+const HIT_TIME := 0.16
+var hit_t := 0.0
+var hit_head := false
+var hit_kill := false
+var pop := 0.0  ## 쏠 때 조준경이 벌어진 정도
+var shot_rest := 0.0
 var toast_text := ""
 var toast_t := 0.0
 var sight := ColorRect.new()
@@ -47,13 +56,26 @@ func banner(title: String, sub: String, cash := "") -> void:
 	ban_cash = cash
 	ban_title = title
 	ban_sub = sub
-	ban_t = 2.4
+	ban_t = BANNER_TIME
 
 
+## 앞의 무전이 아직 떠 있으면 끝난 뒤에 이어서 나온다
 func radio(text: String) -> void:
+	if radio_t > 0.0:
+		radio_next.append(text)
+		return
 	radio_text = text
-	radio_t = 7.0
+	radio_t = RADIO_TIME
 	Sfx.play("radio", 1.0, 0.0)
+
+
+## 내 공격이 맞았다. 조준경에 X가 잠깐 뜬다
+func mark_hit(head: bool, kill: bool) -> void:
+	if hit_t > 0.0 and hit_kill and not kill:
+		return
+	hit_t = HIT_TIME * (1.6 if kill else 1.0)
+	hit_head = head
+	hit_kill = kill
 
 
 func toast(text: String) -> void:
@@ -64,7 +86,15 @@ func toast(text: String) -> void:
 func _process(dt: float) -> void:
 	hurt = maxf(0.0, hurt - dt * 2.0)
 	ban_t = maxf(0.0, ban_t - dt)
-	radio_t = maxf(0.0, radio_t - dt)
+	if radio_t > 0.0:
+		radio_t = maxf(0.0, radio_t - dt)
+		if radio_t <= 0.0 and radio_next.size():
+			radio(radio_next.pop_front())
+	hit_t = maxf(0.0, hit_t - dt)
+	if g.player.rest < shot_rest:  # 방금 쐈다
+		pop = minf(1.0, pop + 0.7)
+	shot_rest = g.player.rest
+	pop *= exp(-11.0 * dt)
 	toast_t = maxf(0.0, toast_t - dt)
 	hp_lag = move_toward(hp_lag, g.player.hp / g.max_hp(), dt * 0.5)
 	visible = g.phase != "shop"
@@ -127,11 +157,11 @@ func _paint() -> void:
 	var held_name: String = g.melee().name if p.melee_out else Data.WEAPONS[p.weapon].name
 	_text(Vector2(12, 334), held_name, Ui.TEXT, Ui.BOLD)
 	var ammo := "장전 중" if p.reload_t > 0.0 else "%d / %d" % [p.ammo[p.weapon], g.mag_size(p.weapon)]
-	if p.weapon == "laser":
+	if Data.WEAPONS[p.weapon].has("heat"):
 		ammo = "과열!" if p.overheated else "열기 %d%%" % roundi(p.heat * 100)
 	if p.melee_out:
 		ammo = ""
-	_text(Vector2(84, 334), ammo, Ui.GOLD if p.reload_t > 0.0 else (Ui.RED if p.overheated and p.weapon == "laser" else Ui.TEXT))
+	_text(Vector2(84, 334), ammo, Ui.GOLD if p.reload_t > 0.0 else (Ui.RED if p.overheated and Data.WEAPONS[p.weapon].has("heat") else Ui.TEXT))
 	for i in 2:
 		var id: String = g.slots[i]
 		var r := Rect2(12 + i * 87, 340, 84, 14)
@@ -141,9 +171,9 @@ func _paint() -> void:
 		var text := "%d 비었음" % (i + 1)
 		if id != "":
 			text = "%d %s %d" % [i + 1, Data.WEAPONS[id].name, p.ammo[id]]
-			if id == "laser":
-				text = "%d 레이저 %d%%" % [i + 1, roundi(p.heat * 100)]
-		view.draw_string(Ui.SMALL, r.position + Vector2(5, 11), text, HORIZONTAL_ALIGNMENT_LEFT, 78, 10, (Ui.RED if int(p.ammo[id]) == 0 or (id == "laser" and p.overheated) else Ui.TEXT) if id != "" else Color("55527a"))
+			if Data.WEAPONS[id].has("heat"):
+				text = "%d %s %d%%" % [i + 1, Data.WEAPONS[id].name, roundi(p.heat * 100)]
+		view.draw_string(Ui.SMALL, r.position + Vector2(5, 11), text, HORIZONTAL_ALIGNMENT_LEFT, 78, 10, (Ui.RED if int(p.ammo[id]) == 0 or (Data.WEAPONS[id].has("heat") and p.overheated) else Ui.TEXT) if id != "" else Color("55527a"))
 	var none := g.melee_id == ""
 	_slot(Rect2(186, 340, 62, 14), "3 비었음" if none else "3 " + g.melee().name, p.melee_out, Color("55527a") if none else Ui.TEXT)
 	for i in 2:
@@ -155,7 +185,7 @@ func _paint() -> void:
 			if a.id == "aid":
 				name += " %d" % g.aid_left(a)
 			var spent: bool = a.id == "aid" and g.aid_left(a) <= 0
-			_slot(r, "%s %s" % [key, name], g.active_on(a.id), Ui.TEXT if a.cd <= 0.0 and not spent else Ui.DIM, 0.0 if spent else 1.0 - a.cd / g.active_cd(a.id))
+			_slot(r, "%s %s" % [key, name], g.active_on(a.id) or g.aiming == i, Ui.TEXT if a.cd <= 0.0 and not spent else Ui.DIM, 0.0 if spent else 1.0 - a.cd / g.active_cd(a.id))
 		else:
 			_slot(r, key + " 비었음", false, Color("55527a"))
 	if g.gear.has("roll"):
@@ -182,9 +212,9 @@ func _paint() -> void:
 		if ban_cash != "":
 			Ui.outlined(view, Vector2(320, 160), ban_cash, Color(Ui.CASH, a), Ui.BOLD, 12)
 	if radio_t > 0.0:
-		Ui.outlined(view, Vector2(320, 168), radio_text.left(int((7.0 - radio_t) * 18.0)), Color(0.62, 0.8, 0.68, minf(1.0, radio_t)), Ui.FONT, 12)
+		Ui.outlined(view, Vector2(320, 84), radio_text.left(int((RADIO_TIME - radio_t) * 18.0)), Color(0.62, 0.8, 0.68, minf(1.0, radio_t)), Ui.FONT, 12)
 	if toast_t > 0.0:
-		Ui.outlined(view, Vector2(320, 74), toast_text, Color(Ui.GOLD, minf(1.0, toast_t)), Ui.BOLD, 12)
+		Ui.outlined(view, Vector2(320, 64), toast_text, Color(Ui.GOLD, minf(1.0, toast_t)), Ui.BOLD, 12)
 	if g.phase == "dying":
 		var t := clampf((2.6 - g.phase_t - 0.4) / 0.8, 0.0, 1.0)
 		view.draw_rect(Ui.FULL, Color(0.02, 0.0, 0.01, 0.75 * t))
@@ -256,26 +286,140 @@ func _threats() -> void:
 			Ui.outlined(view, Vector2(x + 17 * d, 276), str(side[0]), Ui.RED, Ui.BOLD, 12)
 
 
+## 총마다 다른 조준경. 쏘면 조금 벌어졌다가 돌아온다
+const SIGHTS := {"pistol": "cross", "smg": "corners", "bow": "arrow", "shotgun": "ring", "rifle": "chevron", "flame": "cone",
+	"sniper": "scope", "tesla": "fork", "breaker": "heavy", "rpg": "blast", "lmg": "corners", "laser": "diamond"}
+
+
 func _crosshair(p: Player) -> void:
 	if g.phase == "over" or g.phase == "dying":
 		return
-	var m := (g.input.aim - g.camera.position + Vector2(320, 180)) as Vector2
-	var c: Color = {"head": Ui.GOLD, "legs": Color("73ccff"), "body": Color.WHITE}.get(g.hover_part, Color(1, 1, 1, 0.75))
+	var mid := (g.input.aim - g.camera.position + Vector2(320, 180)) as Vector2
+	var c: Color = {"head": Ui.GOLD, "legs": Color("73ccff"), "body": Color.WHITE}.get(g.hover_part, Color("e6f2ea"))
 	if p.running:
-		c = Color(1, 1, 1, 0.25)
-	# 조준경: 반동만큼 벌어지지만, 화면을 가리지 않게 실제 퍼지는 폭보다 작게 그린다
-	var r := 4.0
-	if not p.melee_out:
-		var wide := tan(deg_to_rad(p.spread_now())) * p.pivot().distance_to(g.input.aim)
-		r = clampf(3.0 + wide * 0.22, 4.0, 11.0)
-	var mid := m + Vector2(0.5, 0.5)
-	view.draw_arc(mid, r, 0, TAU, 32, Color(0, 0, 0, 0.45), 2.4, true)
-	view.draw_arc(mid, r, 0, TAU, 32, c, 1.0, true)
-	for o: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
-		view.draw_line(mid + o * (r - 1.0), mid + o * (r + 2.5), c, 1.0)
-	if p.melee_out or p.running:
-		view.draw_rect(Rect2(m, Vector2.ONE), c)
-	if p.weapon == "laser" and p.heat > 0.0 and not p.melee_out:
-		view.draw_arc(mid, r + 4.0, -PI / 2, -PI / 2 + TAU * p.heat, 32, Ui.RED if p.overheated else Color("50d8ff"), 1.6, true)
-	if p.reload_t > 0.0:
-		view.draw_arc(mid, r + 4.0, -PI / 2, -PI / 2 + TAU * (1.0 - p.reload_t / p.reload_total), 32, Ui.GOLD, 1.6, true)
+		c.a = 0.35
+	var w: Dictionary = Data.WEAPONS[p.weapon]
+	var kind: String = "melee" if p.melee_out or p.running else SIGHTS[w.base]
+	if kind == "blast" and g.hover == null and g.input.aim.y > Data.GROUND:  # 바닥을 겨누면 터질 넓이가 보인다
+		view.draw_set_transform(mid, 0.0, Vector2(1.0, 0.55))
+		view.draw_arc(Vector2.ZERO, w.blast, 0, TAU, 64, Color(1.0, 0.6, 0.3, 0.4), 1.2, true)
+		view.draw_set_transform(Vector2.ZERO)
+	view.draw_set_transform(mid, 0.0, Vector2.ONE * (1.0 + 0.3 * pop))
+	# 어두운 테두리를 먼저 깔아야 불길이나 하얀 벽 위에서도 보인다
+	for pass_no in 2:
+		_sight_shape(kind, Color(0.02, 0.02, 0.04, 0.75 * c.a) if pass_no == 0 else c, 1.5 if pass_no == 0 else 0.0)
+	view.draw_set_transform(mid)
+	if hit_t > 0.0:
+		var life := hit_t / (HIT_TIME * (1.6 if hit_kill else 1.0))
+		var near := 3.6 if not hit_kill else 4.6
+		var far := near + (4.0 if not hit_kill else 6.5)
+		var col := Color("ff4a3a") if hit_head else Color.WHITE
+		for pass_no in 2:
+			for a in 4:
+				var dir := Vector2.from_angle(PI / 4.0 + a * PI / 2.0)
+				view.draw_line(dir * near, dir * far, Color(0, 0, 0, 0.7 * life) if pass_no == 0 else Color(col, life), 2.6 if pass_no == 0 else 1.3 + 0.5 * float(hit_kill), true)
+	if g.aiming >= 0:
+		view.draw_set_transform(Vector2.ZERO)
+		return
+	var ring := [0.0, Ui.GOLD]
+	if not p.melee_out and p.reload_t > 0.0:
+		ring = [1.0 - p.reload_t / p.reload_total, Ui.GOLD]
+	elif not p.melee_out and w.has("heat"):
+		ring = [p.heat, Ui.RED if p.overheated else Color("50d8ff")]
+	if ring[0] > 0.0:
+		view.draw_arc(Vector2.ZERO, 12.5, 0, TAU, 48, Color(0, 0, 0, 0.45), 2.6, true)
+		view.draw_arc(Vector2.ZERO, 12.5, -PI / 2, -PI / 2 + TAU * ring[0], 48, ring[1], 1.5, true)
+	view.draw_set_transform(Vector2.ZERO)
+
+
+## 한 획. fat은 테두리로 깔 때 더하는 굵기
+func _stroke(a: Vector2, b: Vector2, col: Color, width: float, fat: float) -> void:
+	var over := (b - a).normalized() * fat * 0.4
+	view.draw_line(a - over, b + over, col, width + fat, true)
+
+
+func _sight_shape(kind: String, c: Color, fat: float) -> void:
+	var soft := Color(c, c.a * 0.7)
+	var dot := 0.7 + fat * 0.5
+	match kind:
+		"cross":
+			for i in 4:
+				var o := Vector2.from_angle(i * PI / 2.0)
+				_stroke(o * 3.4, o * 7.4, c, 1.1, fat)
+			view.draw_circle(Vector2.ZERO, dot, c, true, -1.0, true)
+		"corners":  # 연사 총: 네 모서리와 짧은 십자
+			for i in 4:
+				var o := Vector2.from_angle(i * PI / 2.0)
+				var s := Vector2.from_angle(PI / 4.0 + i * PI / 2.0).sign() * 6.4
+				_stroke(s, s - Vector2(signf(s.x) * 3.0, 0), c, 1.0, fat)
+				_stroke(s, s - Vector2(0, signf(s.y) * 3.0), c, 1.0, fat)
+				_stroke(o * 2.6, o * 4.4, soft, 0.9, fat)
+			view.draw_circle(Vector2.ZERO, dot, c, true, -1.0, true)
+		"chevron":  # 소총: 가운데 꺾쇠, 옆 눈금
+			_stroke(Vector2(-3.4, 3.8), Vector2.ZERO, c, 1.2, fat)
+			_stroke(Vector2(3.4, 3.8), Vector2.ZERO, c, 1.2, fat)
+			for side in [-1, 1]:
+				_stroke(Vector2(side * 5.0, 0), Vector2(side * 8.8, 0), c, 1.0, fat)
+			_stroke(Vector2(0, -5.0), Vector2(0, -8.6), c, 1.0, fat)
+			_stroke(Vector2(-1.6, 6.6), Vector2(1.6, 6.6), soft, 0.9, fat)
+		"ring":  # 산탄이 퍼지는 넓이
+			for i in 4:
+				view.draw_arc(Vector2.ZERO, 7.6, i * PI / 2.0 + 0.26, (i + 1) * PI / 2.0 - 0.26, 14, c, 1.2 + fat, true)
+				var o := Vector2.from_angle(i * PI / 2.0)
+				_stroke(o * 6.4, o * 8.8, soft, 0.9, fat)
+			view.draw_circle(Vector2.ZERO, dot + 0.2, c, true, -1.0, true)
+		"scope":  # 저격: 가는 십자와 눈금
+			for i in 4:
+				var o := Vector2.from_angle(i * PI / 2.0)
+				_stroke(o * 1.8, o * 11.0, c, 0.7, fat * 0.8)
+				_stroke(o * 8.4, o * 11.0, c, 1.5, fat)
+				for n in [4.0, 6.2]:
+					var t := Vector2(o.y, o.x) * (1.3 if n < 5.0 else 0.9)
+					_stroke(o * n - t, o * n + t, soft, 0.6, fat * 0.6)
+			view.draw_arc(Vector2.ZERO, 8.6, 0, TAU, 40, soft, 0.6 + fat * 0.7, true)
+			view.draw_circle(Vector2.ZERO, 0.5 + fat * 0.4, Color("ff5a48") if fat == 0.0 else c, true, -1.0, true)
+		"blast":
+			var spin := Time.get_ticks_msec() * 0.0006
+			for i in 6:
+				view.draw_arc(Vector2.ZERO, 8.2, spin + i * PI / 3.0 + 0.16, spin + (i + 1) * PI / 3.0 - 0.16, 8, c, 1.2 + fat, true)
+			for i in 3:
+				var o := Vector2.from_angle(PI / 2.0 + i * TAU / 3.0)
+				_stroke(o * 3.0, o * 5.6, c, 1.2, fat)
+			view.draw_circle(Vector2.ZERO, dot, c, true, -1.0, true)
+		"arrow":  # 활: 화살촉과 거리 눈금
+			_stroke(Vector2(-2.8, -3.0), Vector2.ZERO, c, 1.1, fat)
+			_stroke(Vector2(2.8, -3.0), Vector2.ZERO, c, 1.1, fat)
+			_stroke(Vector2(0, 1.6), Vector2(0, 8.4), soft, 0.8, fat)
+			for n in 3:
+				var half := 3.2 - n * 0.9
+				_stroke(Vector2(-half, 3.4 + n * 2.3), Vector2(half, 3.4 + n * 2.3), c, 0.8, fat * 0.8)
+		"cone":  # 화염방사기: 넓게 벌어진 괄호
+			for side in [0.0, PI]:
+				view.draw_arc(Vector2.ZERO, 7.2, side - 0.85, side + 0.85, 14, c, 1.3 + fat, true)
+				view.draw_arc(Vector2.ZERO, 4.4, side - 0.5, side + 0.5, 10, soft, 0.9 + fat, true)
+			view.draw_circle(Vector2.ZERO, dot, c, true, -1.0, true)
+		"fork":  # 테슬라: 세 갈래 전극
+			for i in 3:
+				var o := Vector2.from_angle(-PI / 2.0 + i * TAU / 3.0)
+				var s := Vector2(-o.y, o.x)
+				_stroke(o * 3.0, o * 5.2 + s * 1.3, c, 1.0, fat)
+				_stroke(o * 5.2 + s * 1.3, o * 6.0 - s * 1.0, c, 1.0, fat)
+				_stroke(o * 6.0 - s * 1.0, o * 8.4, c, 1.0, fat)
+			view.draw_circle(Vector2.ZERO, dot, c, true, -1.0, true)
+		"heavy":  # 브레이커: 굵은 꺾쇠 두 개
+			for side in [-1, 1]:
+				_stroke(Vector2(side * 7.4, -4.6), Vector2(side * 7.4, 4.6), c, 1.7, fat)
+				_stroke(Vector2(side * 7.4, -4.6), Vector2(side * 4.6, -4.6), c, 1.3, fat)
+				_stroke(Vector2(side * 7.4, 4.6), Vector2(side * 4.6, 4.6), c, 1.3, fat)
+			view.draw_circle(Vector2.ZERO, dot + 0.6, c, true, -1.0, true)
+		"diamond":
+			for i in 4:
+				var a := Vector2.from_angle(i * PI / 2.0) * 7.2
+				var b := Vector2.from_angle((i + 1) * PI / 2.0) * 7.2
+				_stroke(a.lerp(b, 0.2), a.lerp(b, 0.8), c, 1.0, fat)
+				_stroke(a * 1.2, a * 0.8, soft, 0.8, fat)
+			view.draw_circle(Vector2.ZERO, dot, c, true, -1.0, true)
+		"melee":
+			view.draw_circle(Vector2.ZERO, dot + 0.5, c, true, -1.0, true)
+			for side in [0.0, PI]:
+				view.draw_arc(Vector2.ZERO, 4.2, side - 0.6, side + 0.6, 10, soft, 0.8 + fat * 0.8, true)

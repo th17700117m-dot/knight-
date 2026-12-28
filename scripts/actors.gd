@@ -39,6 +39,8 @@ func _draw() -> void:
 			var h := minf(b[3], 2.0 - b[1] - sink)
 			if h > 0.0:
 				_box(c.p.x + b[0], y + b[1] + sink, b[2], h, b[4])
+	if g.aiming >= 0:
+		_aim_area(g.actives[g.aiming].id)
 	for c in g.decoys:
 		_decoy(c)
 	for s in g.sentries:
@@ -64,7 +66,11 @@ func _draw() -> void:
 	if g.gear.has("turret") and g.phase != "over":
 		_turret()
 	if g.phase == "fight" or g.phase == "clear":
-		_pointer()
+		if g.aiming >= 0:
+			_aim_arc(g.actives[g.aiming].id)
+		else:
+			_pointer()
+		_gauge(g.player)
 
 
 ## 사라질 때가 가까운 달러는 깜빡인다. 처음엔 천천히, 나중엔 빠르게
@@ -119,13 +125,86 @@ func _pointer() -> void:
 		var hit := z.hit(from, to, 1.0)
 		if not hit.is_empty():
 			to = from.lerp(to, hit[0])
-	var k := 0.35 if p.reload_t > 0.0 or p.overheated and p.weapon == "laser" else 1.0
+	var k := 0.35 if p.reload_t > 0.0 or p.overheated and Data.WEAPONS[p.weapon].has("heat") else 1.0
 	# 모니터 해상도로 부드럽게 그린다. 한 칸보다 가늘어서 계단이 안 보인다
 	draw_line(from, to, Color(1.0, 0.1, 0.08, 0.16 * k), 2.4, true)
 	draw_line(from, to, Color(1.0, 0.14, 0.1, 0.75 * k), 0.8, true)
 	draw_circle(to, 3.2, Color(1.0, 0.1, 0.05, 0.3 * k), true, -1.0, true)
 	draw_circle(to, 1.6, Color(1.0, 0.2, 0.14, k), true, -1.0, true)
 	draw_circle(to, 0.7, Color(1.0, 0.85, 0.8, k), true, -1.0, true)
+
+
+const AIM := Color("c8ecff")
+
+
+## 던질 스킬이 실제로 닿는 바닥. 여러 개가 겹치면 하나로 합친 테두리를 그린다
+func _aim_area(id: String) -> void:
+	var r := g.aim_radius(id)
+	var shapes: Array[PackedVector2Array] = []
+	for at in g.aim_spots(id):
+		var oval := PackedVector2Array()
+		for i in 40:
+			var a := i * TAU / 40.0
+			oval.append(Vector2(at.x + cos(a) * r, Data.GROUND + at.y + sin(a) * r / 1.5))
+		for i in range(shapes.size() - 1, -1, -1):
+			var both := Geometry2D.merge_polygons(shapes[i], oval).filter(func(p): return not Geometry2D.is_polygon_clockwise(p))
+			if both.size() == 1:
+				oval = both[0]
+				shapes.remove_at(i)
+		shapes.append(oval)
+	var beat := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.008)
+	for s in shapes:
+		draw_colored_polygon(s, Color(AIM, 0.16))
+		var line := s.duplicate()
+		line.append(s[0])
+		draw_polyline(line, Color(0, 0, 0, 0.4), 3.0, true)
+		draw_polyline(line, Color(AIM, beat), 1.4, true)
+	for at in g.aim_spots(id):
+		var p := Vector2(at.x, Data.GROUND + at.y)
+		draw_line(p - Vector2(4, 0), p + Vector2(4, 0), AIM, 1.2, true)
+		draw_line(p - Vector2(0, 2.7), p + Vector2(0, 2.7), AIM, 1.2, true)
+
+
+## 손에서 떨어질 자리까지의 포물선. 공습과 포탑은 던지는 게 아니라서 없다
+func _aim_arc(id: String) -> void:
+	if id in ["strike", "sentry"]:
+		return
+	var spots := g.aim_spots(id)
+	var path := g.throw_path((spots[0] + spots[-1]) / 2.0)
+	var steps := 22
+	var flow := fmod(Time.get_ticks_msec() * 0.003, 1.0)
+	for i in steps:
+		var t: float = path.t * (i + flow) / steps
+		var at: Vector2 = path.p + path.v * t + Vector2(0, 0.5 * Game.SPIT_GRAVITY * t * t)
+		at.y += path.d + path.vd * t
+		draw_circle(at, 2.1, Color(0, 0, 0, 0.4), true, -1.0, true)
+		draw_circle(at, 1.4, Color(AIM, 0.55 + 0.45 * i / steps), true, -1.0, true)
+
+
+## 꾹 누르기 게이지. 머리 위에 빨강, 주황, 초록 세 칸이 뜬다. 가시 방패는 막아 낸 피해만큼 찬다
+func _gauge(p: Player) -> void:
+	if p.charge <= 0.0:
+		return
+	var c: Dictionary = (g.melee() if p.melee_out else Data.WEAPONS[p.weapon]).charge
+	var guard: bool = c.kind == "guard"
+	var k := clampf(p.stored / 60.0, 0.0, 1.0) if guard else p.charge
+	var cols := [Color("e0402c"), Color("ff9a2c"), Color("4cd860")]
+	var step := 2 if k >= 1.0 else 1 if k >= 0.5 else 0
+	var at := Vector2(p.x - 21, p.y + p.d - 78).round()
+	_box(at.x - 1, at.y - 1, 44, 8, Color("0d0c16"))
+	# 빨강 절반, 주황 절반을 채우면 끝의 초록 칸이 켜진다
+	var x := at.x
+	for part in [[17.0, 0.0, 0.5], [16.0, 0.5, 1.0], [7.0, 1.0, 1.0]]:
+		var i := [0.0, 0.5, 1.0].find(part[1])
+		_box(x, at.y, part[0], 6, cols[i].darkened(0.72))
+		var fill := clampf((k - part[1]) / 0.5, 0.0, 1.0) if i < 2 else float(k >= 1.0)
+		if fill > 0.0:
+			_box(x, at.y, part[0] * fill, 6, cols[i] if i == step or i == 2 else cols[i].darkened(0.25))
+			_box(x, at.y, part[0] * fill, 2, cols[i].lightened(0.35) if i == step else cols[i])
+		x += part[0] + 1.0
+	if step == 2:
+		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.025)
+		draw_rect(Rect2(at.x - 1.5, at.y - 1.5, 45, 9), Color(0.6, 1.0, 0.65, 0.4 + 0.6 * beat), false, 1.0)
 
 
 func _shadow(x: float, w: float, y: float, d: float) -> void:
@@ -143,6 +222,9 @@ func _player(p: Player) -> void:
 	if p.iframe > 0.0 and p.dash_t <= 0.0 and fmod(p.iframe, 0.1) > 0.05:
 		return
 	var white := p.flash > 0.0
+	if p.spin_t > 0.0:
+		_spin(p, feet)
+		return
 	Art.draw(self, "hero", 0, p.frame(), feet, p.face, 0.0, Color.WHITE, white)
 	if p.dash_t > 0.0:
 		return
@@ -166,14 +248,29 @@ func _player(p: Player) -> void:
 	Art.draw_arms(self, id, at - Vector2.from_angle(ang) * p.recoil * 0.7, ang, p.face, white)
 
 
+## 휠윈드: 몸이 빠르게 돌고 도끼날이 둥글게 지나간다
+func _spin(p: Player, feet: Vector2) -> void:
+	var turn := p.spin_t * 26.0
+	var side := 1 if sin(turn) > 0.0 else -1
+	var far := g.melee_reach(g.melee())
+	draw_set_transform(feet - Vector2(0, 34), 0.0, Vector2(1.0, 0.42))
+	for i in 3:
+		draw_arc(Vector2.ZERO, far - i * 9.0, turn + i * 0.25, turn + 4.4 + i * 0.25, 40, Color(0.92, 0.95, 1.0, 0.55 - i * 0.16), 7.0 - i * 2.0)
+	draw_set_transform(Vector2.ZERO)
+	Art.draw(self, "hero", 0, p.frame(), feet, side)
+	Art.draw_arms(self, g.melee_id, p.pivot() + Vector2(0, 4), 0.25 if side > 0 else PI - 0.25, side)
+
+
 func _melee_arms(m: Dictionary, id: String, at: Vector2, face: int, swing: float, white: bool, stab: float, who := "") -> void:
 	var k := 1.0 - swing / Data.SWING if swing > 0.0 else 0.0
 	# 찌르기: 어깨는 그대로 두고 팔만 뻗었다가 당긴다
 	var push := 0 if swing <= 0.0 else (1 if k < 0.12 or k > 0.75 else 2)
 	if m.style == "spear":
-		Art.draw_spear(self, at, stab, face, push, white, who)
+		Art.draw_spear(self, at, stab, face, push, white, who, id)
 		return
 	var a := deg_to_rad(-58.0)
+	if who == "" and g.player.charge > 0.0 and m.style == "swing":  # 힘껏 뒤로 젖힌다
+		a = lerpf(-1.0, -2.0, g.player.charge)
 	match m.style:
 		"swing":
 			if swing > 0.0:

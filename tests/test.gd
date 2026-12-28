@@ -43,6 +43,7 @@ func _ready() -> void:
 	_foe_rules()
 	_stat_rules()
 	_sixty_rules()
+	_evo_rules()
 	_full_runs()
 	for spare in ["", ".bak", ".tmp", ".broken"]:
 		DirAccess.remove_absolute(Save.path + spare)
@@ -583,10 +584,10 @@ func _v3_rules() -> void:
 	e._bullet_hit(e.bullets[-1], e.zombies[0], e.zombies[0].center(), "body")
 	check(e.zombies.filter(func(z): return z.hp < 9999.0).size() == 4, "테슬라 건은 셋에게 더 옮겨붙는다")
 	e.free()
-	for id in Data.WEAPONS:
+	for id in Data.GUNS:
 		var w: Dictionary = Data.WEAPONS[id]
 		check(id == "breaker" or w.dmg * w.pellets < Data.WEAPONS.breaker.dmg, "브레이커가 %s보다 세다" % id)
-	for id in Data.MELEE:
+	for id in Data.BLADES:
 		check(id == "spear" or Data.MELEE[id].reach < Data.MELEE.spear.reach, "창이 %s보다 길다" % id)
 	check(Data.WEAPON_ORDER.size() == 12 and Data.MELEE_ORDER.size() == 8 and Data.GEAR_ORDER.size() == 8, "총 12, 근접 8, 장비 8")
 	for id in Data.WEAPON_ORDER + Data.MELEE_ORDER + Data.GEAR_ORDER:
@@ -722,7 +723,7 @@ func _pets() -> void:
 		z.max_hp = 9999.0
 		z.d = g.pet.d
 		z.entered = true
-		for i in 100:
+		for i in 400:
 			g.tick(1.0 / 60.0)
 		check(z.hp < 9999.0, "생존자가 %s로 쏜다" % gun)
 	g.zombies.clear()
@@ -1694,11 +1695,29 @@ func _sixty_rules() -> void:
 		g._gain("active", id, 0)
 		z = _dummy(g, "walker", 580.0)
 		var far := _dummy(g, "walker", 1500.0)
+		z.speed = 0.0 if id != "decoy" else z.speed
 		g.input.aim = Vector2(580.0, Data.GROUND + 36.0)
 		g.input.q = true
 		had = z.hp
 		g._actives(dt)
 		g.input.q = false
+		if Data.ACTIVES[id].has("aimed"):
+			check(g.aiming == 0 and g.actives[0].cd == 0.0, id + " 먼저 겨눈다")
+			g.input.fire = true
+			g._aim_input()
+			check(g.aiming == 0 and not g.input.fire, id + " 누르고 있던 단추로는 안 던진다")
+			g._aim_input()
+			g.input.cancel = true
+			g._aim_input()
+			check(g.aiming < 0 and g.actives[0].cd == 0.0, id + " 취소")
+			g.input.cancel = false
+			g.input.q = true
+			g._actives(dt)
+			g.input.q = false
+			g._aim_input()
+			g.input.fire = true
+			g._aim_input()
+			check(g.aiming < 0 and g.actives[0].cd > 0.0 and not g.input.fire and g.wait_release, id + " 눌러서 쓴다")
 		for i in 200:
 			p.iframe = 1.0
 			g.tick(dt)
@@ -1794,3 +1813,104 @@ func _sixty_rules() -> void:
 				check(o.id in ["grenade", "aid"], "칸이 차면 다른 액티브는 안 뜬다")
 	g.free()
 	Save.run = {}
+
+
+## 무기 진화
+func _evo_rules() -> void:
+	Save.gold = 0
+	var g := new_game()
+	for kind in ["weapon", "melee"]:
+		var order: Array = Data.WEAPON_ORDER if kind == "weapon" else Data.MELEE_ORDER
+		for id in order:
+			var one := g.item(kind, id)
+			var two := g.item(kind, id + "2")
+			check(one.base == id and two.base == id and two.evolved and one.name != two.name and one.desc != two.desc, id + " 진화")
+			check(two.dmg * (two.rate * (1.0 + float(two.get("ramp", 0.0))) / one.rate if kind == "weapon" else 1.0) > one.dmg, id + " 진화하면 더 세다")
+			check(Hitbox.ARMS.has(id + "2") and Hitbox.ICONS.has(id + "2"), id + " 그림")
+	# 달러: 전부 모은 뒤 앞에서부터
+	g.dollars = 99999
+	check(not g.evo_open("weapon", "pistol"), "다 모으기 전엔 진화 칸이 없다")
+	for id in Data.WEAPON_ORDER:
+		g.buy_with_cash("weapon", id)
+	check(g.evo_open("weapon", "smg") and g.evo_turn("weapon", "pistol") and not g.evo_turn("weapon", "smg"), "권총부터")
+	check(not g.evolve("weapon", "smg", false), "순서를 못 건너뛴다")
+	g.set_slot(0, "pistol")
+	g.set_slot(1, "smg")
+	g.player.weapon = "pistol"
+	var had := g.dollars
+	check(g.evolve("weapon", "pistol", false) and had - g.dollars == int(Data.WEAPONS.pistol2.evo), "권총 진화")
+	check(g.weapons.has("pistol2") and not g.weapons.has("pistol") and g.slots[0] == "pistol2" and g.player.weapon == "pistol2" and g.player.ammo.pistol2 == 24, "자리를 이어받는다")
+	check(g.owns("weapon", "pistol") and g.unlocked("weapon", "laser") and not g.buy_with_cash("weapon", "pistol") and not g.evolve("weapon", "pistol", false), "한 번만 진화한다")
+	# 골드: 차례가 온 것도 보스 수만큼
+	Save.gold = 1000
+	check(not g.evolve("weapon", "smg", true), "보스를 잡기 전엔 골드로 못 한다")
+	g.bosses = 1
+	check(g.evolve("weapon", "smg", true) and Save.gold == 1000 - 16 and not g.evolve("weapon", "bow", true), "보스 하나에 한 번")
+	g._gain("melee", "knife")
+	g._gain("pet", "survivor")
+	g.give_ally("weapon", "bow")
+	check(g.ally_gun == "bow" and g.evolve("weapon", "bow", false) and g.ally_gun == "bow2", "동료가 든 무기도 바뀐다")
+	g.phase = "shop"
+	g.save_run()
+	var c := Game.new()
+	add_child(c)
+	c.set_process(false)
+	check(c.weapons.has("bow2") and c.ally_gun == "bow2" and c.gold_evos == 1 and c.slots == g.slots and c.player.ammo.has("pistol2"), "저장해도 진화가 남는다")
+	c.free()
+	g.free()
+	Save.run = {}
+	# 골드로 바로 연 레이저
+	g = new_game()
+	Save.gold = 1000
+	g.dollars = 99999
+	check(g.buy_with_gold("weapon", "laser") and g.early == ["laser"] and g.evo_open("weapon", "laser") and not g.evo_open("weapon", "pistol"), "골드로 연 것만 진화 칸이 열린다")
+	check(not g.evolve("weapon", "laser", true) and not g.evolve("weapon", "laser", false), "첫날엔 못 한다")
+	g.bosses = 1
+	check(g.evolve("weapon", "laser", true) and Save.gold == 1000 - 50 - 100, "레이저 50G, 진화 100G")
+	g.free()
+
+	# 싸움: 진화한 무기를 전부 실제로 쏴 본다
+	for kind in ["weapon", "melee"]:
+		for id in Data.WEAPON_ORDER if kind == "weapon" else Data.MELEE_ORDER:
+			var dealt := {}
+			for step in 2:
+				Save.run = {}
+				g = new_game()
+				g.night = 1
+				g.phase = "fight"
+				g.to_spawn = 99
+				g.spawn_t = 9999.0
+				var p := g.player
+				p.x = 500.0
+				p.d = 36.0
+				if not g.owns(kind, id):
+					g._gain(kind, id)
+				if step == 1:
+					g._evolve(kind, id)
+				var list: Array[Zombie] = []
+				for i in 4:
+					var z := _dummy(g, "walker", 535.0 + i * 24.0 if kind == "melee" else 640.0 + i * 24.0)
+					z.speed = 0.0
+					z.tint = 0.1
+					z.hp = 90000.0
+					list.append(z)
+				if kind == "melee":
+					p.draw_melee(g)
+				else:
+					p.equip(g.current(kind, id), g)
+				g.input.fire = true
+				for i in 420:
+					p.iframe = 1.0
+					g.input.aim = list[0].center()
+					g.input.fire = true
+					for z in list:
+						z.knock = 0.0
+						z.state = "walk"
+						z.cooldown = 9.0
+					g.tick(1.0 / 60.0)
+				dealt[step] = list.reduce(func(sum, z): return sum + 90000.0 - z.hp, 0.0)
+				g.free()
+			check(dealt[1] > dealt[0] * 1.5, "%s 진화: 7초 피해 %d -> %d" % [id, dealt[0], dealt[1]])
+			print("  %s 7초 피해 %d -> %d" % [id, dealt[0], dealt[1]])
+	Save.run = {}
+	Save.gold = 0

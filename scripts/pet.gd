@@ -241,9 +241,11 @@ func _survivor(dt: float, g: Game) -> void:
 			swing = Data.SWING
 			g.melee_sweep(m, self, Data.ALLY_POWER * g.ally_mult())
 		return
-	if _reload(dt, g) or dist > Data.ALLY_RANGE:
+	if _reload(dt, g):
 		return
 	var w: Dictionary = Data.WEAPONS[g.ally_gun]
+	if dist > minf(Data.ALLY_RANGE, 9999.0 if w.has("heat") else float(w.speed) * float(w.life) * 0.9):  # 불꽃이나 산탄이 닿는 데까지
+		return
 	var part := near.part_rect("legs" if near.type == "armor" else "body").get_center()
 	aim = (part - pivot()).angle()
 	if fire_cd > 0.0:
@@ -262,7 +264,7 @@ func _survivor(dt: float, g: Game) -> void:
 			g.bullets[-1].erase("fall")
 		if not w.has("arrow"):
 			g.fx.muzzle(from, aim, float(w.recoil) * 0.6)
-	Sfx.play(g.ally_gun, 0.45)
+	Sfx.play(w.base, 0.45)
 
 
 ## 장전 중이거나 총이 없으면 true

@@ -131,3 +131,8 @@ if __name__ == "__main__":
     save("tesla", mix(square(0.16, 130) * noise(0.16, 2) * env(0.16, 18), sweep(0.16, 2600, 500) * env(0.16, 30) * 0.5), 0.35)
     save("breaker", mix(gun(0.9, 1.8, 7, 260, 26, 0.7, 5), at(0.45, click(260))), 0.95)
     save("acid", mix(sweep(0.45, 300, 55) * env(0.45, 12), noise(0.6, 3) * env(0.6, 7) * 0.7, at(0.08, noise(0.4, 1) * env(0.4, 9) * 0.35)), 0.6)
+    # 진화: 점점 올라가는 울림이 차오르다가 1.9초에 터진다
+    x = t(1.9)
+    rise = sum(np.sin(2 * np.pi * np.cumsum(f * 2 ** (x / 1.9)) / SR) for f in (110, 165, 220)) * (x / 1.9) ** 2 * (0.75 + 0.25 * np.sin(2 * np.pi * (4 + 9 * x) * x))
+    bells = [at(1.9 + i * 0.05, np.sin(2 * np.pi * f * t(1.5)) * env(1.5, 3.2)) for i, f in enumerate((440, 660, 880, 1109, 1760))]
+    save("evolve", mix(rise * 0.35, at(1.88, noise(0.8, 6) * env(0.8, 7) * 0.9), at(1.88, sweep(0.8, 170, 40) * env(0.8, 6)), *[b * 0.4 for b in bells]), 0.6)

@@ -170,7 +170,7 @@ func _arm_window() -> void:
 	for part in [["총기", "weapon", Data.WEAPON_ORDER, g.ally_gun], ["근접 무기", "melee", Data.MELEE_ORDER, g.ally_melee]]:
 		Ui.label(root, Rect2(188, y, 100, 14), part[0], Ui.TEXT, Ui.BOLD)
 		y += 18
-		var have: Array = part[2].filter(func(id): return g.owns(part[1], id))
+		var have: Array = part[2].filter(func(id): return g.owns(part[1], id)).map(func(id): return g.current(part[1], id))
 		if have.is_empty():
 			Ui.label(root, Rect2(188, y, 300, 18), "없음", Ui.DIM, Ui.SMALL, 10)
 		for i in have.size():
@@ -198,19 +198,25 @@ func _odds() -> void:
 
 
 func _row(y: int, kind: String, id: String) -> void:
-	var it := g.item(kind, id)
 	var have := g.owns(kind, id)
-	Ui.panel(root, Rect2(10, y, 304, 66), Color("26263c") if have else Ui.PANEL, Color("8f8ba8") if have else Ui.LINE)
+	var evo := g.evo_open(kind, id)
+	id = g.current(kind, id)
+	var it := g.item(kind, id)
+	var star := it.has("evolved")
+	Ui.panel(root, Rect2(10, y, 304, 66), Color("26263c") if have else Ui.PANEL, Ui.GOLD if star else Color("8f8ba8") if have else Ui.LINE)
 	var stats := Input.is_key_pressed(KEY_SHIFT) and kind in ["weapon", "melee"]
 	if stats:
 		_stats(Vector2(88, y + 3), g.weapon_stats(kind, id))
 	else:
-		Ui.label(root, Rect2(88, y + 9, 170, 14), it.name, Ui.TEXT if have else Color("b8b4c8"), Ui.BOLD)
-		Ui.label(root, Rect2(88, y + 26, 172, 30), it.desc, Ui.TEXT if have else Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_LEFT, true)
+		var up := 6 if evo else 0  # 아래에 진화 칸이 들어갈 자리
+		Ui.label(root, Rect2(88, y + 9 - up, 170, 14), it.name, Ui.GOLD if star else Ui.TEXT if have else Color("b8b4c8"), Ui.BOLD)
+		if evo:
+			_evo(y + 46, kind, id)
+		Ui.label(root, Rect2(88, y + 26 - int(up * 1.5), 172, 30), it.desc, Ui.TEXT if have else Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_LEFT, true)
 	Ui.panel(root, Rect2(14, y + 4, 68, 58), Color("3a3954"), Color("4a4866"))
 	_icon(root, id, Vector2(16, y + 5)).modulate = Color.WHITE if have else Color(0.72, 0.72, 0.8)
 	if stats:  # 글이 다섯 줄이라 이름은 그림 위에 적는다
-		Ui.label(root, Rect2(14, y + 47, 68, 14), it.name, Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
+		Ui.label(root, Rect2(14, y + 47, 68, 14), it.name, Ui.GOLD if star else Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
 	if have and kind == "weapon":
 		for i in 2:
 			var on: bool = g.slots[i] == id
@@ -244,6 +250,40 @@ func _row(y: int, kind: String, id: String) -> void:
 			_lock(Vector2(264, y + 17))
 		Ui.button(root, Rect2(260, y + 34, 48, 19), "%dG" % it.gold,
 			func(): _try(g.buy_with_gold(kind, id), true), Ui.GOLD, Save.gold >= it.gold, true)
+
+
+## 진화 칸: 달러는 차례가 와야, 골드는 중간 보스를 잡아야 열린다
+func _evo(y: int, kind: String, id: String) -> void:
+	var next := g.item(kind, id + "2")
+	var turn := g.evo_turn(kind, id)
+	Ui.label(root, Rect2(88, y, 30, 17), "진화", Ui.GOLD, Ui.SMALL, 10)
+	var x := 116.0
+	if turn or not g.early.has(id):
+		Ui.button(root, Rect2(x, y, 52, 17), ("%d$" if turn else "   %d$") % next.evo, _evolve.bind(kind, id, false), Ui.CASH, turn and g.dollars >= int(next.evo), true)
+		if not turn:
+			_lock(Vector2(x + 4, y + 4))
+		x += 56.0
+	if not (turn or g.early.has(id)):
+		return
+	var price := Data.evo_gold(next)
+	if g.evo_gold_left() > 0:
+		Ui.button(root, Rect2(x, y, 46, 17), "%dG" % price, _evolve.bind(kind, id, true), Ui.GOLD, Save.gold >= price, true)
+	elif g.gold_evos < Data.EVO_LINES.size():
+		_lock(Vector2(x + 2, y + 4))
+		Ui.label(root, Rect2(x + 12, y, 90, 17), Data.EVO_LINES[g.gold_evos], Ui.DIM, Ui.SMALL, 10)
+
+
+func _evolve(kind: String, id: String, gold: bool) -> void:
+	if not g.evolve(kind, id, gold):
+		Sfx.play("deny")
+		return
+	g.save_run()
+	refresh()
+	var show := EvolveShow.new()
+	show.from = Hitbox.ICONS.find(id)
+	show.to = Hitbox.ICONS.find(id + "2")
+	show.title = g.item(kind, id + "2").name
+	add_child(show)
 
 
 ## 시프트를 누르고 있는 동안: 무기의 실제 성능. 최종값 = 기본 + 골드 스탯(노랑) + 상점(하늘색)

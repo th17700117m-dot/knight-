@@ -35,6 +35,10 @@ var stun_t := 0.0
 var ice_t := 0.0  ## 얼어붙은 시간과 그동안 더 받는 피해
 var brittle := 0.0
 var slipped := -9.0
+var push_room := Data.KNOCK_ROOM  ## 앞으로 밀릴 수 있는 거리. 조금씩 다시 찬다
+var fling_v := 0.0  ## 배트에 맞아 날아가는 속도
+var fling_dmg := 0.0
+var bumped: Array = []
 var lured := false  ## 유인 장치에 끌려가는 중
 var state := "walk"
 var timer := 0.0
@@ -271,11 +275,50 @@ func _stand() -> void:
 
 
 ## 불은 겹치지 않는다. 더 센 불과 더 긴 시간만 남는다
-func ignite(sec: float, dps: float) -> void:
+func ignite(sec: float, dps: float, white := false) -> void:
 	if fireproof():
-		return
+		if not white:
+			return
+		dps *= Data.HALF_BURN  # 백린은 방화복도 태운다
 	burn_dps = maxf(burn_dps, dps) if burn > 0.0 else dps
 	burn = maxf(burn, sec)
+
+
+## 맞아서 밀린다. 밀리는 거리는 깎인 체력의 비율에 비례하고, 여러 발이 한꺼번에 맞으면 거리가 더해진다
+func shove(hurt: float, force: float) -> void:
+	if force == 0.0 or hurt <= 0.0:
+		return
+	var v := Data.KNOCK * sqrt(minf(1.0, hurt / max_hp)) * minf(4.0, absf(force) / 100.0) / float(info.mass)
+	var far := minf(v * v / (2.0 * Data.KNOCK_STOP), push_room)
+	push_room -= far
+	var side := signf(force)
+	var total := maxf(0.0, knock * side)
+	knock = side * minf(Data.KNOCK_MAX, sqrt(total * total + 2.0 * Data.KNOCK_STOP * far))
+
+
+## 배트에 맞아 날아간다. 부딪힌 적도 다치고 넘어진다
+func fling(v: float, hurt: float) -> void:
+	fling_v = v / sqrt(float(info.mass))
+	fling_dmg = hurt
+	bumped = [self]
+	if type != "bird":
+		vy = -170.0
+		if can_fall():
+			topple(1 if v > 0.0 else -1)
+
+
+func _flung(dt: float, g: Game) -> void:
+	x += fling_v * dt
+	fling_v = move_toward(fling_v, 0.0, 780.0 * dt)
+	if absf(fling_v) < 90.0:
+		fling_v = 0.0
+		return
+	for z: Zombie in g.zombies.duplicate():
+		if not z.dead and not bumped.has(z) and absf(z.x - x) < 8.0 + (z.w + wide) / 2.0 and absf(z.d - d) < 20.0:
+			bumped.append(z)
+			g.damage_zombie(z, fling_dmg * 0.6, signf(fling_v) * 160.0, z.center(), {"dir": Vector2(signf(fling_v), -0.5)})
+			if not z.dead and z.can_fall():
+				z.topple(1 if fling_v > 0.0 else -1)
 
 
 ## 넘어뜨릴 수 있는가
@@ -334,7 +377,10 @@ func tick(dt: float, g: Game) -> void:
 			g.damage_zombie(self, out, 0.0, center(), {"dot": true})
 			if dead:
 				return
-	knock = move_toward(knock, 0.0, 420.0 * dt)
+	knock = move_toward(knock, 0.0, Data.KNOCK_STOP * dt)
+	push_room = minf(Data.KNOCK_ROOM, push_room + Data.KNOCK_FILL * dt)
+	if fling_v != 0.0:
+		_flung(dt, g)
 	chill_t = maxf(0.0, chill_t - dt)
 	poison_t = maxf(0.0, poison_t - dt)
 	ice_t = maxf(0.0, ice_t - dt)
