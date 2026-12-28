@@ -355,7 +355,10 @@ func _owned() -> void:
 
 ## 위험한 거래로 얻은 것은 핏빛 띠에 따로 적는다
 func _contracts(y: int) -> void:
-	Ui.panel(root, Rect2(328, y - 2, 300, 17), Color("2a070b"), Color("6a1018"))
+	var band := BloodBand.new()
+	band.position = Vector2(327, y - 3)
+	band.size = Vector2(302, 17)
+	root.add_child(band)
 	Ui.label(root, Rect2(332, y, 40, 14), "계약", Color("c0383a"), Ui.SMALL, 10)
 	var x := 370.0
 	for id in g.curses:
@@ -364,8 +367,6 @@ func _contracts(y: int) -> void:
 		Ui.label(root, Rect2(x, y, w + 2, 14), it.name, Color("ff5a50"), Ui.SMALL, 10)
 		_tip(Rect2(x - 3, y - 1, w + 6, 16), [[[it.name, Color("ff5a50")]], [[it.good, Ui.TEXT]], [["대신 " + it.bad, Color("e08a80")]]], Color("ff5a50"))
 		x += w + 12
-	for bx in [592, 609]:
-		_bone(Vector2(bx, y + 6))
 
 
 ## 제목과 목록 한 덩이를 그리고 차지한 높이를 돌려준다. 넘치면 "외 n개"로 줄이고, 마우스를 올리면 다 보인다
@@ -407,17 +408,6 @@ func _line(parent: Node, at: Vector2, line: Array) -> void:
 		var w := _width(it[0])
 		Ui.label(parent, Rect2(at, Vector2(w + 2, 14)), it[0], it[1], Ui.SMALL, 10)
 		at.x += w
-
-
-## 계약 줄 끝에 놓는 작은 뼈
-func _bone(at: Vector2) -> void:
-	for r in [Rect2(2, 0, 9, 2), Rect2(0, -2, 3, 3), Rect2(0, 1, 3, 3), Rect2(10, -2, 3, 3), Rect2(10, 1, 3, 3)]:
-		var c := ColorRect.new()
-		c.color = GoreCard.BONE
-		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		c.position = at + r.position
-		c.size = r.size
-		root.add_child(c)
 
 
 ## r에 마우스를 올리면 위에 뜨는 설명
