@@ -145,6 +145,7 @@ static func make(id: String, px: float, night: int) -> Zombie:
 		z.bomb = true
 	elif id == "walker" and randf() < lerpf(Data.ARMED_FIRST, Data.ARMED_LAST, (night - 1) / float(Data.LAST_NIGHT - 1)):
 		z.arm = Data.WALKER_ARMS.pick_random()
+		z.tint = (Data.EMPTY_HANDS.pick_random() + 0.5) / Data.LOOKS  # 이미 소지품을 든 모습과는 손이 겹친다
 	elif id == "armor" and randf() < Data.ARMED_ARMOR:
 		z.arm = Data.ARMOR_ARMS[z.row()]
 	if id == "bird":
@@ -478,7 +479,6 @@ func center() -> Vector2:
 	return part_rect("body").get_center()
 
 
-## 지금 보이는 그림의 머리, 몸통, 다리 네모 (화면 자리). 누워 있으면 몸통 하나뿐이다
 ## 울부짖는 입의 자리
 func mouth() -> Vector2:
 	var list: Array = Hitbox.PARTS[sheet()][row()]
@@ -486,12 +486,15 @@ func mouth() -> Vector2:
 	return Vector2(x + face * (head.position.x + head.size.x * 0.85), y + d + head.position.y + head.size.y * 0.62)
 
 
+## 지금 보이는 그림의 머리, 몸통, 다리 네모 (화면 자리). 누워 있으면 몸통 하나뿐이다
 func parts() -> Array[Rect2]:
 	if down > 0.0 and not crawl:
 		return [rect()]
 	var out: Array[Rect2] = []
 	var list: Array = Hitbox.PARTS[sheet()][row()]
 	for r: Rect2 in list[mini(frame(), list.size() - 1)]:
+		if r.size.y < 5.0 and not is_boss():  # 몸을 접은 칸에서도 몸통은 맞을 만큼 남긴다
+			r = r.grow_individual(0.0, 3.0, 0.0, 3.0)
 		var left := r.position.x if face > 0 else -r.end.x
 		out.append(Rect2(Vector2(x + left, y + d + r.position.y), r.size))
 	return out

@@ -340,7 +340,7 @@ func _foes() -> void:
 	_grid(FOES, Vector2(32, 46), 5, Vector2(111, 22), func(id): return Bestiary.entry(id)[0], func(id): return foe == id, func(id):
 		foe = id
 		look = 0)
-	var looks := Art.rows(foe)
+	var looks := kinds(foe)
 	Ui.panel(root, Rect2(32, 104, 150, 176), Color("14161a"))
 	var pic := Control.new()
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -349,12 +349,17 @@ func _foes() -> void:
 	var twice := 1.0 if foe in ["brute", "fused"] else 2.0
 	pic.scale = Vector2(twice, twice)
 	root.add_child(pic)
-	pic.draw.connect(func(): Art.draw(pic, foe, look, 0, Vector2(0, -40) if foe == "bird" else Vector2.ZERO))
+	pic.draw.connect(func(): Art.draw(pic, foe, look * Art.rows(foe) / kinds(foe), 0, Vector2(0, -40) if foe == "bird" else Vector2.ZERO))
 	_turn(Rect2(196, 112, 200, 22), "모습 %d / %d" % [look + 1, looks], func(d): look = posmod(look + d, looks))
 	_turn(Rect2(196, 142, 200, 22), "%d마리" % count, func(d): count = COUNTS[clampi(COUNTS.find(count) + d, 0, COUNTS.size() - 1)])
 	if foe in ["walker", "armor"]:
 		_pick(root, Rect2(196, 172, 200, 22), "무기 들기", armed, func(): armed = not armed)
 	Ui.button(root, Rect2(196, 246, 200, 34), "부르기", _do.bind(_call_foes), Ui.GOLD)
+
+
+## 고를 수 있는 모습의 수. 군체는 그림 줄이 몸에 남은 사람 수까지 나눠 담고 있다
+static func kinds(id: String) -> int:
+	return 3 if id == "fused" else Art.rows(id)
 
 
 func _ahead() -> float:
@@ -373,8 +378,8 @@ func _call_foes() -> void:
 			z.bomb = look == Data.BIRD_LOOKS
 			z.tint = (look + 0.5) / Data.BIRD_LOOKS
 		else:
-			z.tint = (look + 0.5) / Art.rows(foe)
-		if armed and foe == "walker":
+			z.tint = (look + 0.5) / kinds(foe)
+		if armed and foe == "walker" and Data.EMPTY_HANDS.has(look):
 			z.arm = Data.WALKER_ARMS.pick_random()
 		elif armed and foe == "armor":
 			z.arm = Data.ARMOR_ARMS[look]

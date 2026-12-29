@@ -555,6 +555,7 @@ const FOE_ARMS := {
 	"fireaxe": {"far": 4.0, "dmg": 1.45, "wait": 0.44},
 	"dagger": {"far": 0.0, "dmg": 1.2, "wait": 0.24},
 }
+const EMPTY_HANDS := [2, 6]  ## 일반 좀비 가운데 손에 든 것이 없는 모습
 const WALKER_ARMS := ["pan", "crowbar", "club"]
 const ARMOR_ARMS := ["baton", "fireaxe", "dagger"]  ## 중갑 그림의 줄 차례: 경찰, 소방관, 군인
 const FIREMAN := 1

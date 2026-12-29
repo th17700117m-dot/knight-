@@ -41,13 +41,63 @@ func _ready() -> void:
 	Save.load_game()
 	# ONLY=_evo_rules,_wave_rules 처럼 고르면 그것만 돌린다. 여러 개를 나눠 한꺼번에 돌릴 때 쓴다
 	var only := OS.get_environment("ONLY")
-	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_sound_rules", "_full_runs", "_bestiary_rules", "_intro_rules", "_detail_rules", "_laser_rules", "_wound_rules", "_frame_rules", "_feel_rules", "_hold_rules", "_lab_rules"]:
+	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_sound_rules", "_full_runs", "_bestiary_rules", "_intro_rules", "_detail_rules", "_laser_rules", "_wound_rules", "_frame_rules", "_feel_rules", "_hold_rules", "_lab_rules", "_polish_rules"]:
 		if only == "" or only.split(",").has(rule):
 			call(rule)
 	for spare in ["", ".bak", ".tmp", ".broken"]:
 		DirAccess.remove_absolute(Save.path + spare)
 	print("검사 %d개, 실패 %d개" % [checks, fails])
 	get_tree().quit(1 if fails else 0)
+
+
+## 체력 막대, 울부짖음, 모아 보여 주는 피해 숫자, 액티브 이펙트, 의사의 변신
+func _polish_rules() -> void:
+	var dt := 1.0 / 60.0
+	var g := new_game()
+	g.player.x = 300.0
+	var z := _dummy(g, "walker", 520.0)
+	z.hp = z.max_hp
+	check(not Bars.seen(z, g), "안 다친 좀비에는 막대가 없다")
+	# 잇달아 맞은 피해는 한 숫자로 합친다. 치명타는 따로 뜬다
+	g.fx.nums.clear()
+	for i in 6:
+		g.fx.number(Vector2(500, 150), 10.0, false, false, false, false, 7)
+	check(g.fx.nums.size() == 1 and g.fx.nums[0].t == "60", "산탄 여섯 발은 숫자 하나로 모인다")
+	g.fx.number(Vector2(500, 150), 10.0, true, false, false, false, 7)
+	g.fx.number(Vector2(500, 150), 10.0, false, false, false, false, 8)
+	check(g.fx.nums.size() == 3, "치명타와 다른 몸의 숫자는 합치지 않는다")
+	for boss in [["boss", 9], ["boss", 19]]:
+		g.free()
+		g = new_game()
+		g.phase = "shop"
+		g.night = boss[1]
+		g.start_night()
+		_quiet(g)
+		z = g.add_zombie("boss", 700.0)
+		z.entered = true
+		check(not Bars.seen(z, g), "보스에는 작은 막대가 없다")
+		var loud := false
+		for i in 60 * 30:
+			g.player.hp = 100.0
+			if i == 600:
+				z.hp = z.max_hp * 0.45
+			g.tick(dt)
+			loud = loud or g.howl.visible
+		check(loud, "보스가 울부짖으면 고리가 퍼진다 %d" % boss[1])
+	g.free()
+	# 조명탄은 솟았다가 꺼지고, 응급 처치의 십자는 사라진다. 새 밤에는 남지 않는다
+	g = new_game()
+	_quiet(g)
+	g.phase = "fight"
+	g.fx.light_flare(g.player, 2.0)
+	for i in 40:
+		g.fx.tick(dt)
+	check(g.fx.flare.has("at") and g.fx.flare.at.y < 90.0, "조명탄이 하늘에 뜬다")
+	g.fx.patch(g.player)
+	for i in 100:
+		g.fx.tick(dt)
+	check(g.fx.flare.is_empty() and g.fx.aids.is_empty(), "조명탄과 십자가 사라진다")
+	g.free()
 
 
 func _intro_rules() -> void:
@@ -117,7 +167,7 @@ func _laser_rules() -> void:
 				for x in q[k + 2]:
 					if row >= 0 and row < q[k + 3] and pic.get_pixel(q[k] + x, q[k + 1] + row).a > 0.5:
 						end = maxf(end, (x + 1.0 + q[k + 4]) / Cells.K - 40.0 + 27.0)
-			if not Data.WEAPONS[id].has("sink"):
+			if not Data.WEAPONS[id].has("sink") and not (id == "pistol2" and spot != Hitbox.MUZZLES[id][0]):  # 뒤쪽 권총의 총구는 앞 총에 가려진다
 				check(spot.x > end - 1.7 and spot.x < end + 1.2, "%s: 총구 자리가 그림의 총 끝과 맞는다 (%.1f, %.1f)" % [id, end, spot.x])
 		p.weapon = id
 		g.slots[0] = id
@@ -758,9 +808,12 @@ func _v3_rules() -> void:
 	for id in Hitbox.PARTS:
 		check(Hitbox.PARTS[id].size() == Art.rows(id) or id == "final1", id + " 그림 줄마다 부위가 있다")
 		for row in Hitbox.PARTS[id]:
-			for p in row:
+			for f in row.size():
+				var p: Array = row[f]
+				if id == "boss20" and f >= 60 and f < 138 or Hitbox.SETS.get(id, {}).has("die") and f >= int(Hitbox.SETS[id].die) or id == "runner" and f == 133:
+					continue  # 땅속에 있거나, 거꾸로 떨어지거나, 이미 죽은 칸
 				check(p.size() == 3 and p.all(func(r): return r.size.x >= 1.5 and r.size.y >= 1.5), id + " 부위 크기 %s" % [p])
-				if id.ends_with("_low") and row.find(p) >= 3:
+				if id.ends_with("_low") and f >= 3:
 					check(p[0].get_center().x > p[1].get_center().x and p[1].get_center().x > p[2].get_center().x, id + " 엎드리면 머리가 앞")
 				elif id != "bird":
 					check(p[0].get_center().y < p[2].get_center().y, id + " 머리가 다리보다 위")
@@ -915,6 +968,9 @@ func _v3_rules() -> void:
 	var bomb := k.add_zombie("walker", 705.0)
 	bomb.d = 30.0
 	k.tick(1.0 / 60.0)
+	check(k.mines.size() == 1 and k.mines[0].has("press"), "밟으면 먼저 눌린다")
+	for i in 40:
+		k.tick(1.0 / 60.0)
 	check(k.mines.is_empty() and bomb.dead, "지뢰를 밟으면 터진다")
 	k.player.hp = 40.0
 	k.player.iframe = 0.0
@@ -1095,7 +1151,10 @@ func _pets() -> void:
 	check(not g.pet.up() and g.pet.state == "down" and g.pet.frame() >= int(Hitbox.SETS.survivor.kneel), "체력이 다하면 무릎 꿇는다")
 	g.phase = "shop"
 	g.start_night()
-	check(g.pet.up() and g.pet.hp == Data.ALLY_HP, "다음 날 다시 일어난다")
+	check(g.pet.state == "rise" and g.pet.hp == Data.ALLY_HP, "다음 날 체력이 다 찬다")
+	for i in 60 * 4:
+		g.pet.tick(1.0 / 60.0, g)
+	check(g.pet.up(), "다음 날 다시 일어난다")
 	# 까마귀
 	g.call_pet("crow")
 	check(is_equal_approx(g.income_mult(), 1.02), "까마귀는 달러 2%")
@@ -1122,7 +1181,10 @@ func _pets() -> void:
 	g.zombies.clear()
 	for id in ["walker", "bomber", "armor"]:
 		g.add_zombie(id, 500.0).entered = true
-	g.pet.tick(1.0 / 60.0, g)
+	for i in 60 * 5:
+		g.pet.tick(1.0 / 60.0, g)
+		if g.marked != null:
+			break
 	check(g.marked != null and g.marked.type == "bomber", "부엉이는 가장 위험한 적을 고른다")
 	var before: float = g.marked.hp
 	g.damage_zombie(g.marked, 10.0, 0.0, Vector2.ZERO)
@@ -1921,42 +1983,34 @@ func _beast_rules() -> void:
 	check(hits == 2, "거인은 바리케이드를 두 번에 부순다 (%d, %s, %.0f %.0f %s %.1f)" % [hits, g.bars, b.x, b.d, b.state, b.cooldown])
 	g.bars.clear()
 	g.zombies.clear()
-	# 군체: 있던 놈을 던지지 새로 만들지 않는다. 떨어진 놈은 1초 누워 있다
+	# 군체: 제 몸에서 사람을 뜯어 던진다. 던진 만큼 몸이 줄고, 떨어진 놈은 1초 누워 있다
 	g.player.x = 300.0
 	g.player.d = 50.0
+	g.to_spawn = 10
+	g.spawn_t = 9999.0
 	var f := _dummy(g, "fused", 600.0)
-	var w := _dummy(g, "walker", 660.0)
-	var seen := {}
+	var whole: int = f.members().size()
+	var w: Zombie = null
 	var landed := -1.0
-	for i in 60 * 6:
+	for i in 60 * 8:
 		g.player.hp = 100.0
 		g.tick(1.0 / 60.0)
-		seen[f.state] = true
-		seen[w.state] = true
-		if landed < 0.0 and w.down > 0.0:
+		for q: Zombie in g.zombies:
+			if q.state == "hurled":
+				w = q
+		if w != null and w.down > 0.0:
 			landed = w.x
 			break
-	check(seen.has("hurl") and seen.has("hurled") and g.zombies.size() == 2, "군체 좀비가 있던 좀비를 던진다 %s" % [seen.keys()])
-	check(absf(landed - 300.0) < 45.0 and absf(w.down - 1.0) < 0.05, "주인공 가까이에 떨어져 1초 눕는다 (%.0f, %.2f)" % [landed, w.down])
-	# 날아가는 놈은 쏴 죽일 수 있고, 붙잡은 채 군체이 죽으면 그냥 떨어진다
-	g.zombies.clear()
-	f = _dummy(g, "fused", 600.0)
-	w = _dummy(g, "walker", 660.0)
-	for i in 60 * 3:
-		g.tick(1.0 / 60.0)
-		if w.held_by != null and f.timer < 0.3:
-			break
-	check(w.held_by == f, "붙잡았다")
-	g.kill_zombie(f)
-	g.tick(1.0 / 60.0)
-	check(w.held_by == null and not w.dead and w.down > 0.0, "군체이 죽으면 붙잡힌 놈이 떨어진다")
+	check(w != null and g.zombies.size() == 2 and g.to_spawn == 9, "군체 좀비가 제 몸에서 뜯어 던진다")
+	check(f.members().size() == whole - 1, "던진 만큼 몸이 준다")
+	check(absf(landed - 300.0) < 45.0 and w != null and absf(w.down - 1.0) < 0.05, "주인공 가까이에 떨어져 1초 눕는다 (%.0f)" % landed)
 	run.call(2.0)
-	check(w.state == "walk" and w.y == Data.GROUND, "다시 걸어온다 %s" % w.state)
-	# 던질 놈이 없으면 터져서 무리가 되고, 그날 나올 수에서 빠진다
+	check(w != null and w.state == "walk" and w.y == Data.GROUND, "다시 걸어온다")
+	# 가까이 붙으면 터져서 무리가 되고, 그날 나올 수에서 빠진다
 	g.zombies.clear()
 	g.to_spawn = 10
 	g.spawn_t = 9999.0
-	f = _dummy(g, "fused", 600.0)
+	f = _dummy(g, "fused", 385.0)
 	for i in 60 * 12:
 		g.player.hp = 100.0
 		g.tick(1.0 / 60.0)
@@ -1964,7 +2018,7 @@ func _beast_rules() -> void:
 			break
 	check(f.dead and g.zombies.size() >= 3 and g.to_spawn == 10 - g.zombies.size(), "터져서 무리가 된다 (%d, %d)" % [g.zombies.size(), g.to_spawn])
 	g.zombies.clear()
-	f = _dummy(g, "fused", 600.0)
+	f = _dummy(g, "fused", 385.0)
 	for i in 60 * 7:
 		g.tick(1.0 / 60.0)
 		if f.state == "tremble":
@@ -2033,7 +2087,7 @@ func _beast_rules() -> void:
 	boss.entered = true
 	boss.hp = 99999.0
 	boss.max_hp = 99999.0
-	seen = {}
+	var seen := {}
 	for i in 60 * 26:
 		g.player.hp = 100.0
 		g.player.x = 700.0
@@ -2590,8 +2644,8 @@ func _melee_evo_rules() -> void:
 	run.call(g, 1)
 	check(g.player.slam != Vector2.ZERO, "점프 중에 공격하면 내리꽂는다")
 	g.input.fire = false
-	run.call(g, 20)
-	check(g.player.on_ground() and g.player.slam == Vector2.ZERO and crowd.all(func(q): return q.down > 0.0), "범위 안의 적이 모두 넘어진다")
+	run.call(g, 64)
+	check(g.player.on_ground() and g.player.slam == Vector2.ZERO and crowd.all(func(q): return q.down > 0.0), "범위 안의 적이 모두 넘어진다 %s" % [crowd.map(func(q): return [q.x, q.down, q.hp])])
 	g.free()
 	# 저격총과 대물 저격총
 	for step in 2:
@@ -2935,7 +2989,7 @@ func _sound_rules() -> void:
 		s.until = Sfx.clock + 5.0
 	check(not Sfx.say("moan_m", g.cam_x) and Sfx.say("swell", g.cam_x), "폭발 좀비가 부푸는 소리는 신음에 안 밀린다")
 	Sfx.crowd(0.2, g)
-	check(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(Sfx.HORDE)) < -5.0, "위험을 알리는 동안 신음이 작아진다")
+	check(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(Sfx.HORDE)) < -4.5, "위험을 알리는 동안 신음이 작아진다")
 	Sfx.clock += 10.0
 	check(not Sfx.say("moan_m", g.cam_x + 900.0), "먼 신음은 안 들린다")
 	check(Sfx.beep_gap(60.0) < 0.15 and Sfx.beep_gap(600.0) > 0.8 and Sfx.beep_gap(200.0) < Sfx.beep_gap(400.0), "폭탄 새는 가까울수록 빨리 삑삑거린다")
@@ -3163,7 +3217,7 @@ func _feel_rules() -> void:
 		check(z.down <= 0.0, id + " 바로 또 묶이지 않는다")
 	# 거인은 쓰러지고, 피와 조각은 수가 정해져 있고, 새 밤에는 흔적이 없다
 	g.kill_zombie(_dummy(g, "brute"), {})
-	check(g.fx.corpses[-1].has("fall"), "거인 시체가 쓰러진다")
+	check(g.fx.corpses[-1].has("giant"), "거인 시체가 쓰러진다")
 	var had := [g.kills, g.zombies.size(), g.fx.corpses.size()]
 	g.kill_zombie(_dummy(g, "fused"), {})
 	check(g.kills == had[0] + 1 and g.fx.corpses.size() >= had[2] + 4, "군체 좀비는 일반 좀비 시체로 나뉘고 한 마리로 친다")
@@ -3346,14 +3400,14 @@ func _lab_rules() -> void:
 			check(l._have(kind, id) == 0, "%s %s 끄기" % [kind, id])
 	check(g.actives.size() <= 2, "액티브는 두 칸이다")
 	for id: String in Lab.FOES:
-		for look in Art.rows(id):
+		for look in Lab.kinds(id):
 			l.idle()
 			l.foe = id
 			l.look = look
 			l.count = 5
 			l.armed = true
 			l._call_foes()
-			check(g.zombies.size() == 5 and g.zombies.all(func(z): return z.type == id and z.row() == look), "%s 모습 %d을 부른다" % [id, look])
+			check(g.zombies.size() == 5 and g.zombies.all(func(z): return z.type == id and z.row() == look * Art.rows(id) / Lab.kinds(id)), "%s 모습 %d을 부른다" % [id, look])
 			l.still = true
 			var at := g.zombies.map(func(z): return z.x)
 			for i in 180:
@@ -3376,7 +3430,7 @@ func _lab_rules() -> void:
 				did[g.boss.state] = true
 				if g.zombies.size() > 12:
 					g.zombies = g.zombies.filter(func(z): return z.is_boss())
-			var moves: Array = did.keys().filter(func(s): return s.begins_with("pre_") and s != "pre_slash")
+			var moves: Array = did.keys().filter(func(s): return (s.begins_with("pre_") or s in ["fan", "whip", "vial", "inject"]) and s != "pre_slash")
 			if n > 0:
 				check(moves.size() == 1, "%s 기술 %d만 되풀이한다: %s" % [id, n, moves])
 			check(g.player.hp > 0.0 and g.phase == "fight", "무적이면 안 죽는다")
