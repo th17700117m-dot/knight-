@@ -37,6 +37,14 @@ func list() -> Array:
 		if z.sheet() == "boss10" and z.state in ["pre_charge", "charge"]:  # 돌진이 지나갈 길
 			var p := z.charge_path()
 			out.append([PATH, Vector2(p[0], p[2]), p[1] - p[0], 1.0 - z.timer / z.state_len if z.state == "pre_charge" else 1.0, p[3], z.face])
+		if z.sheet() == "boss20":
+			if z.state == "pounce" or z.state == "dive":  # 머리 위에서 떨어질 자리
+				out.append([HIT, z.slam_at, Data.DIVE_RADIUS, 1.0 if z.state == "dive" else 1.0 - z.timer / z.state_len])
+			elif z.state == "mark":
+				out.append([HIT, z.slam_at, Data.DIVE_RADIUS, 1.0 - z.timer / Data.DIG_WAIT])
+			elif z.state in ["pre_charge", "charge"]:
+				var p := z.charge_path()
+				out.append([PATH, Vector2(p[0], p[2]), p[1] - p[0], 1.0 - z.timer / z.state_len if z.state == "pre_charge" else 1.0, p[3], z.face])
 		if z.state == "slam":
 			out.append([HIT, z.slam_at, Data.SLAM_RADIUS, 1.0 - z.timer / Data.SLAM_WAIT])
 		elif z.state == "hurled":

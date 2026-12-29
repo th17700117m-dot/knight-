@@ -115,6 +115,10 @@ func _process(dt: float) -> void:
 	if cam:
 		for i in 3:
 			layers[i].position.x = (cam.position.x - 320.0) * FOLLOW[stage][i] - 70.0
+		var g := get_parent() as Game
+		var quake_ := g != null and g.boss != null and g.boss.scream_t() >= 0.0
+		for i in 4:  # 비명에 승강장이 흔들린다
+			layers[i].position.y = (0.0 if stage == 0 else -TOP) + (randi_range(-2, 2) if quake_ else 0)
 		var half := get_viewport_rect().size.x / cam.zoom.x / 2.0
 		left = cam.position.x - half
 		right = cam.position.x + half
@@ -149,6 +153,9 @@ func _seen(x: float, w := 0.0) -> bool:
 ## 이 자리의 천장 등이 지금 켜져 있는가. fx.gd 가 불빛을 얹을 때 묻는다
 func lamp_on(x: int) -> bool:
 	if DEAD[stage].has(x):
+		return false
+	var g := get_parent() as Game
+	if g and (g.dark_t > 0.0 or g.hud.lamp_power(LAMPS.find(x)) < 0.6):
 		return false
 	if x == 640:
 		return not (fmod(time, 5.0) < 0.5 and fmod(time, 0.12) < 0.06)

@@ -101,6 +101,7 @@ var dodge_cd := 0.0
 var goal_d := 36.0
 var roll_dir := Vector2.ZERO
 var leap_from := Vector2.ZERO
+var dug := 0.0  ## 땅 밑으로 지나온 거리. 금 간 자국을 띄엄띄엄 남긴다
 var leap_to := Vector2.ZERO
 var strike_len := 0.22
 var strike := 0.0  ## 때리는 그림을 보여 줄 시간
@@ -204,6 +205,10 @@ func frame() -> int:
 		return _monkey_frame(s, step)
 	if sheet() == "boss10":
 		return _gorilla_frame(s)
+	if sheet() == "boss20":
+		return _dark_frame(s)
+	if sheet() == "final3":
+		return _monster_frame(s)
 	if big() and state in ["slam", "kneel", "tremble", "hurl"] or big() and strike > 0.0 and (att == 9 or type == "fused"):
 		return _big_frame(s)
 	if type == "final" and stage == 1:
@@ -256,6 +261,47 @@ func _gorilla_frame(s: Dictionary) -> int:
 		"pre_call": return s.roar + _along(s.roars, k)
 		"charge": return s.run + posmod(int(anim / TAU * s.step), s.step)
 	return posmod(int(anim / TAU * s.step), s.step)
+
+
+## 어둠: 긴 팔을 드릴로 꼬아 내리꽂거나 땅을 판다
+func _dark_frame(s: Dictionary) -> int:
+	var k := 1.0 - timer / maxf(state_len, 0.01)
+	if strike > 0.0:
+		return s.slash + 5 + _along(s.slashes - 5, 1.0 - strike / strike_len)
+	match state:
+		"pre_charge": return s.ready + _along(s.readies, k)
+		"charge": return s.run + posmod(int(anim / TAU * s.step), s.step)
+		"pre_leap": return s.leap + _along(5, k)
+		"pounce": return s.leap + 5 + _along(s.leaps - 5, k / 0.8) if k < 0.8 else s.dive + posmod(int((state_len - timer) * 26.0), s.dives)
+		"dive": return s.dive + posmod(int((state_len - timer) * 40.0), s.dives)
+		"stuck": return s.stuck + (_along(4, k / 0.12) if k < 0.12 else 4 + _along(s.stucks - 4, (k - 0.12) / 0.88))
+		"pre_bore": return s.bore + _along(s.bores, k)
+		"erupt": return s.erupt + (_along(5, k / 0.1) if k < 0.1 else 5 + _along(s.erupts - 5, (k - 0.1) / 0.9))
+		"pre_dark", "pre_call": return s.roar + (_along(12, k / 0.46) if k < 0.46 else 12 + posmod(int((state_len - timer) * 22.0), s.roars - 12))
+		"windup": return s.slash + _along(5, k)
+	return posmod(int(anim / TAU * s.walk), s.walk)
+
+
+## 30일째의 괴물
+func _monster_frame(s: Dictionary) -> int:
+	var k := 1.0 - timer / maxf(state_len, 0.01)
+	if strike > 0.0:
+		if att == 1:
+			return s.smash + 2 + _along(s.smashes - 2, 1.0 - strike / strike_len)
+		return (s.claw if att == 3 else s.slash) + 5 + _along(s.slashes - 5, 1.0 - strike / strike_len)
+	match state:
+		"morph": return s.rise + _along(s.rises, k)
+		"pre_charge": return s.ready + _along(s.readies, k)
+		"charge": return s.run + posmod(int(anim / TAU * s.step), s.step)
+		"pre_stomp": return s.raise + _along(s.raises, k / 0.86) if k < 0.86 else s.smash + _along(2, (k - 0.86) / 0.14)
+		"pre_call": return s.roar + _along(s.roars, k)
+		"windup": return (s.claw if att == 3 else s.slash) + _along(5, k)
+	return posmod(int(anim / TAU * s.walk), s.walk)
+
+
+## 땅 밑에 있는가
+func under() -> bool:
+	return state == "dig" or state == "mark"
 
 
 func _big_frame(s: Dictionary) -> int:
@@ -382,7 +428,7 @@ func can_crawl() -> bool:
 
 ## 구르는 중이거나 변신하는 중엔 안 맞는다
 func immune() -> bool:
-	return state == "roll" or state == "morph"
+	return state == "roll" or state == "morph" or under()
 
 
 func rect() -> Rect2:
@@ -817,7 +863,7 @@ func tick(dt: float, g: Game) -> void:
 			x = wall.x - side * gap
 			if state == "leap":
 				set_state("walk", 0.0)
-	if type != "bird" and state != "air" and state != "perch" and (y < Data.GROUND or vy < 0.0):
+	if type != "bird" and not state in ["air", "perch", "pounce", "dive"] and (y < Data.GROUND or vy < 0.0):
 		vy += 700.0 * dt
 		y = minf(Data.GROUND, y + vy * dt)
 		if y >= Data.GROUND:
@@ -1557,6 +1603,137 @@ func _half(dist: float, dt: float, g: Game) -> float:
 	return 0.0
 
 
+## 어둠이 바닥에 뜰 자국을 남기는 기술을 쓰는 중인가. 불이 꺼져도 화면에 보여 준다
+func drilling() -> bool:
+	return state == "mark" or state == "dive" or state == "pounce" and timer < state_len * 0.45
+
+
+## 기술에 들어간다. 한 바퀴에 모두 한 번씩 쓴다
+func _dark_pick() -> void:
+	match attack_no % 5:
+		1: set_state("pre_charge", 0.75)
+		2: set_state("pre_leap", 0.42)
+		3: set_state("pre_dark", 2.4)
+		4: set_state("pre_bore", 1.15)
+		0: set_state("pre_call", 1.5)
+
+
+## 어둠의 드릴 두 가지와 비명. 여기서 다룬 상태면 참
+func _dark(dt: float, g: Game) -> bool:
+	var p := g.player
+	var k := 1.0 - timer / maxf(state_len, 0.01)
+	match state:
+		"pre_leap":
+			if timer <= 0.0:
+				leap_from = Vector2(x, d)
+				slam_at = Vector2(p.x, p.d)
+				g.fx.stomps.append({"at": Vector2(x, Data.GROUND + d).round(), "t": 0.0, "look": -1, "off": 0.0})
+				Sfx.play("jump")
+				Sfx.play("dash", 0.7)
+				set_state("pounce", Data.DIVE_UP)
+		"pounce":  # 절반 넘게 따라오다가 떨어질 자리가 정해진다
+			if k < 0.55:
+				slam_at = Vector2(p.x, p.d)
+			var go := smoothstep(0.0, 0.8, k)
+			x = clampf(lerpf(leap_from.x, slam_at.x, go), Data.WALL_X + 30.0, Data.WORLD_W - 30.0)
+			d = lerpf(leap_from.y, slam_at.y, go)
+			y = Data.GROUND - 84.0 * sin(minf(k / 0.7, 1.0) * PI / 2.0) - (sin(k * 60.0) if k > 0.8 else 0.0)
+			if timer <= 0.0:
+				leap_from.y = y
+				Sfx.play("swing")
+				set_state("dive", Data.DIVE_FALL)
+		"dive":
+			y = lerpf(leap_from.y, Data.GROUND, k * k)
+			if timer <= 0.0:
+				y = Data.GROUND
+				vy = 0.0
+				_drill_hit(g, 12.0)
+				set_state("stuck", Data.DIVE_STUCK)
+		"stuck":
+			if k > 0.12 and k < 0.7 and randf() < dt * 9.0:
+				g.fx.scatter(Vector2(x + randf_range(-10, 10), Data.GROUND + d), 1, 8.0, 0.5)
+			if timer <= 0.0:
+				x -= face * 20.0  # 마지막 칸에서 뒤로 물러선 만큼
+				cooldown = 1.0
+				set_state("walk", 0.0)
+		"pre_bore":
+			if k > 0.42:
+				if k - dt / state_len <= 0.42:
+					Sfx.play("saw", 0.7)
+					g.fx.burrow(Vector2(x + face * 52.0, d), 1.3)
+				g.shake(3.0)
+				if randf() < dt * 40.0:
+					g.fx.scatter(Vector2(x + face * lerpf(52.0, 20.0, k), Data.GROUND + d), 2, 14.0, 0.9)
+			if timer <= 0.0:
+				x += face * 18.0
+				dug = 0.0
+				set_state("dig", Data.DIG_TIME)
+		"dig":  # 금 가는 바닥이 플레이어를 뒤쫓는다
+			var was := Vector2(x, d)
+			x = move_toward(x, p.x, Data.DIG_SPEED * dt)
+			d = move_toward(d, p.d, 70.0 * dt)
+			dug += was.distance_to(Vector2(x, d))
+			if dug > 20.0:
+				dug = 0.0
+				g.fx.burrow(Vector2(x, d))
+			g.shake(1.6)
+			if timer <= 0.0:
+				slam_at = Vector2(x, d)
+				set_state("mark", Data.DIG_WAIT)
+		"mark":
+			if randf() < dt * 26.0:
+				g.fx.scatter(Vector2(x, Data.GROUND + d), 1, 26.0, 0.55 + 0.4 * k)
+			g.shake(1.0 + 2.0 * k)
+			if timer <= 0.0:
+				_drill_hit(g, 11.0)
+				set_state("erupt", 1.5)
+		"erupt":
+			if timer <= 0.0:
+				cooldown = 1.2
+				set_state("walk", 0.0)
+		"pre_dark":
+			if k >= 0.46:
+				if k - dt / state_len < 0.46:
+					Sfx.play("roar", 1.0)
+				g.shake(5.0 * (1.0 - k) / 0.54 + 2.5)
+				if randf() < dt * 46.0:
+					g.fx.ceiling_dust()
+			if timer <= 0.0:
+				g.dark_t = Data.DARK_TIME
+				cooldown = 0.8
+				set_state("walk", 0.0)
+		"windup":
+			if timer <= 0.0:
+				hitting(0.5)
+				Sfx.play("swing")
+				cooldown = maxf(cooldown, 0.7)
+				set_state("walk", 0.0)
+				if absf(p.x - x) < w / 2.0 + 56.0 and (p.x - x) * face > -20.0 and same_lane and p.y > Data.GROUND - 40.0:
+					g.hurt_player(dmg * 0.6, x, self)
+		_:
+			return false
+	return true
+
+
+## 드릴이 바닥을 뚫는 순간
+func _drill_hit(g: Game, hard: float) -> void:
+	g.shake(hard)
+	g.fx.stomp(Vector2(x, d))
+	Sfx.play("stomp")
+	Sfx.play("clank", 0.6)
+	if Game.floor_dist(Vector2(x, d), g.player.x, g.player.d) < Data.DIVE_RADIUS and g.player.y > Data.GROUND - 46.0:
+		g.hurt_player(dmg, x, self)
+
+
+const DARK_FLICKS := [0.0, 0.07, 0.15, 0.19, 0.3, 0.42, 0.47, 0.51, 0.62, 0.66]  ## 비명이 시작된 뒤 꺼지고 켜지는 때. 고르지 않다
+const DARK_OUT := 0.72  ## 이때부터 등이 하나씩 나간다
+
+
+## 비명을 지른 지 몇 초인가. 아니면 음수
+func scream_t() -> float:
+	return state_len - timer - state_len * 0.46 if state == "pre_dark" else -1.0
+
+
 const CHARGE_TIME := 1.0
 const CHARGE_SPEED := 310.0
 
@@ -1584,6 +1761,9 @@ func _heave(g: Game, dt: float) -> void:
 
 func _boss(dist: float, dt: float, g: Game) -> float:
 	var ape := sheet() == "boss10"
+	var gloom := sheet() == "boss20"
+	if gloom and _dark(dt, g):
+		return 0.0
 	var mad := ape and hp < max_hp * 0.5
 	var rest := 0.55 if enraged() else 0.6 if mad else 1.0
 	match state:
@@ -1605,12 +1785,23 @@ func _boss(dist: float, dt: float, g: Game) -> float:
 						0: set_state("pre_call", 0.9)
 					Sfx.cry(self)
 					return 0.0
+				if gloom:
+					_dark_pick()
+					return 0.0
 				match attack_no % 3:
 					1: set_state("pre_charge", 0.75)
 					2: set_state({10: "pre_throw", 20: "pre_dark"}.get(kind, "pre_stomp"), 0.8)
 					0: set_state("pre_call", 0.8)
 				return 0.0
+			if not ape and strike > 0.0:
+				return 0.0
+			if gloom and dist < w / 2.0 + 44.0 and same_lane:  # 긴 팔을 휘두른다
+				set_state("windup", 0.4)
+				return 0.0
 			if dist < w / 2.0 + 20.0 and same_lane and g.player.y > Data.GROUND - 40.0:
+				if enraged() and g.player.iframe <= 0.0:
+					att = 3 if att == 2 else 2
+					hitting(0.42)
 				g.hurt_player(dmg * 0.6, x, self)
 			if ape and strike > 0.0:
 				return 0.0
@@ -1634,14 +1825,14 @@ func _boss(dist: float, dt: float, g: Game) -> float:
 			if timer <= 0.0:
 				g.shake(12.0 if ape else 9.0)
 				Sfx.play("stomp")
-				if ape:
+				if ape or enraged():
 					g.fx.quake(Vector2(x + face * 46.0, d))
 				g.fx.dust(Vector2(x, Data.GROUND + d), 16)
 				for d in [-1, 1]:
 					g.waves.append({"x": x + d * 16.0, "d": d, "life": 1.3, "dmg": dmg * 0.8, "hit": false})
 				cooldown = 2.0 * rest
 				att = 1
-				hitting(0.55 if ape else 0.4)
+				hitting(0.55)
 				set_state("walk", 0.0)
 		"pre_throw":
 			if ape:
@@ -1652,12 +1843,6 @@ func _boss(dist: float, dt: float, g: Game) -> float:
 				cooldown = 2.0 * rest
 				att = 0
 				hitting(0.35)
-				set_state("walk", 0.0)
-		"pre_dark":
-			if timer <= 0.0:
-				g.dark_t = 6.0
-				Sfx.play("clank")
-				cooldown = 0.8
 				set_state("walk", 0.0)
 		"pre_call":
 			if ape and timer < state_len * 0.85:

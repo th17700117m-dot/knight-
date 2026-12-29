@@ -16,7 +16,6 @@ import numpy as np
 import apes
 import armory
 import doctor
-import shade
 from sculpt import Beast, tinted
 import giants
 import birds
@@ -160,11 +159,13 @@ def walk(i, stride=0.5, lift=0.75, base=0.12):
 
 
 HANDS = {}  # 무기를 쥘 앞손: 그림마다 줄마다 칸별 (x, y, 무기 각도). 각도는 오른쪽이 0, 아래가 양수
+EYES = {}  # 불이 꺼져도 보이는 눈: 칸마다 [가까운 눈, 먼 눈]
 SETS = {}  # 그림마다 동작별 칸 차례. zombie.gd 의 frame() 이 읽는다
 HIT = {}  # 그림마다 칸별 [머리, 몸통, 다리] 네모 (x, y, w, h). 발끝이 (0, 0)
 
 
 def box(x0, y0, x1, y1):
+    x0, x1, y0, y1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
     return tuple(round(float(v), 1) for v in (x0, y0, x1 - x0, y1 - y0))
 
 
@@ -2310,6 +2311,8 @@ def write_hits():
         for frames in rows:
             out.append("\t\t[%s]," % ", ".join("Vector3(%s, %s, %s)" % f for f in frames))
         out.append("\t],")
+    out += ["}", "## 어둠 속에서 빛나는 눈: 칸마다 [가까운 눈, 먼 눈]. 땅 밑이거나 가려진 칸은 y가 0보다 크다", "const EYES := {"]
+    out += ['\t"%s": [%s],' % (n, ", ".join("[Vector2(%.1f, %.1f), Vector2(%.1f, %.1f)]" % (*a, *b) for a, b in v)) for n, v in EYES.items()]
     out += ["}", "const ITEMS := [%s]" % ", ".join('"%s"' % n for n in [*GUNS, *TURNS]),
             "## 무기마다 두 손이 잡는 자리 [뒤쪽 팔, 앞쪽 팔]. x는 총구 쪽, y는 아래쪽", "const GRIPS := {%s}" % ", ".join('"%s": [Vector2(%s, %s), Vector2(%s, %s)]' % (n, *b, *f) for n, (b, f) in GUNS.items()),
             "## 총구의 한가운데 (총의 원점에서). 쌍권총은 두 곳", "const MUZZLES := {%s}" % ", ".join('"%s": [%s]' % (n, ", ".join("Vector2(%s, %s)" % p for p in v)) for n, v in muzzles().items()),
@@ -2334,7 +2337,8 @@ if __name__ == "__main__":
     brutes()
     fused()
     me = sys.modules[__name__]
-    shade.shade(me)
+    import dark
+    dark.bake(me)
     doctor.doctor(me)
     doctor.half(me)
     import monster

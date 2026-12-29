@@ -611,6 +611,8 @@ func _zombie(z: Zombie) -> void:
 
 
 func _zombie_body(z: Zombie) -> void:
+	if z.under():
+		return
 	var id := z.sheet()
 	var skin := z.skin()
 	var row := z.row()
@@ -659,7 +661,7 @@ func _zombie_body(z: Zombie) -> void:
 		feet.x += sin(z.fuse * 70.0) * (0.4 + 1.6 * k)
 		if z.crawl:
 			size = 1.0 + 0.35 * k
-	elif z.state == "morph":
+	elif z.state == "morph" and id != "final3":
 		size = lerpf(1.0, 0.7, z.timer / 2.0) + sin(z.timer * 40.0) * 0.04
 	if z.arm != "" and not z.guarding():
 		var hand := z.hand()
@@ -680,7 +682,7 @@ func _zombie_body(z: Zombie) -> void:
 		if z.state == "aim":  # 곧 쏠 줄. 내 빨간 점과 헷갈리지 않게 주황색이다
 			draw_line(z.gun_at(), z.gun_at() + Vector2.from_angle(z.aim) * 460.0, Color(1.0, 0.65, 0.15, 0.6), 1.0, true)
 		Holds.draw(self, Zombie.RIFLE, z.rifle_pose(), z.gun_at(), z.face, white, 2)
-	if windup:
+	if windup and z.state != "pre_leap":
 		Ui.outlined(self, Vector2(z.x, z.y + z.d - z.h - 8), "!", Color("ff5040"), Ui.FONT, Ui.SIZE)
 
 

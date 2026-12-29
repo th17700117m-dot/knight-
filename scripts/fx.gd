@@ -204,6 +204,11 @@ func corpse(z: Zombie, opt := {}) -> void:
 			c.seq = range(4).map(func(i): return [s.smash + i, z.face]) + [[s.lie, z.face]]
 			c.pace = 0.07
 			c.thud = 0.28
+		elif s.has("die"):  # 죽는 동작이 따로 있는 보스
+			c.erase("dir")
+			c.seq = range(int(s.dies)).map(func(i): return [s.die + i, z.face])
+			c.pace = 0.075
+			c.thud = 0.075 * (22.0 if z.sheet() == "boss20" else 18.0)
 	elif z.type == "bird":  # 빙글 돌며 떨어진다
 		c.vy = -70.0
 		c.vx = dir * randf_range(20.0, 70.0)
@@ -1631,10 +1636,27 @@ var stones: Array[Dictionary] = []  ## 튀어 오른 돌조각 {p, v, floor, kin
 func stomp(at: Vector2) -> void:
 	var p := Vector2(at.x, Data.GROUND + at.y).round()
 	for q in stomps:  # 겹쳐 찍히면 오래된 자리가 먼저 사라진다
-		if q.at.distance_to(p) < 70.0:
+		if q.at.distance_to(p) < 70.0 and not q.has("small"):
 			q.t = maxf(q.t, STOMP_TIME - 0.6)
 	stomps.append({"at": p, "t": 0.0, "look": randi() % 3, "off": 0.0})
 	scatter(p, 22, 30.0, 1.0)
+
+
+## 땅 밑을 파고 지나가는 자리: 금이 가고 잔돌이 들썩인다
+func burrow(at: Vector2, hard := 0.6) -> void:
+	var p := Vector2(at.x + randf_range(-3, 3), Data.GROUND + at.y + randf_range(-3, 3)).round()
+	stomps.append({"at": p, "t": STOMP_TIME - 3.4, "look": randi() % 3, "off": 0.0, "small": true})
+	scatter(p, 4, 12.0, hard)
+
+
+## 천장에서 떨어지는 먼지와 부스러기
+func ceiling_dust() -> void:
+	var at := Vector2(g.camera.position.x + randf_range(-320.0, 320.0), randf_range(34.0, 52.0))
+	var floor_y := Data.GROUND + randf_range(0.0, Data.DEPTH)
+	for i in randi_range(3, 7):
+		part(at + Vector2(randf_range(-7, 7), 0), Vector2(randf_range(-6, 6), randf_range(10, 50)), [Color("8a938e"), Color("6a736f"), Color("a9b0a6")].pick_random(), randf_range(0.7, 1.5), randf_range(0.7, 1.3), {"grav": randf_range(110.0, 240.0), "floor": floor_y})
+	if randf() < 0.3:
+		scatter(Vector2(at.x, floor_y), 1, 3.0, 0.3)
 
 
 ## 바닥 재질 색의 돌조각을 흩뿌린다. 큰 것은 낮게, 잔 것은 높이 튄다
@@ -1673,7 +1695,7 @@ const DUST_TINT := [Color(0.8, 0.79, 0.82), Color(0.78, 0.86, 0.84), Color(0.92,
 func _draw_craters() -> void:
 	for q in stomps:
 		if q.look >= 0:
-			var step := mini(3, int(q.t / 0.035))
+			var step := 0 if q.has("small") else mini(3, int(q.t / 0.035))
 			ground.draw_texture_rect_region(STOMP, Rect2(q.at - STOMP_CELL / 2.0, STOMP_CELL), Rect2(Vector2(step, q.look) * STOMP_CELL, STOMP_CELL), Color(1, 1, 1, clampf((STOMP_TIME - q.t) * 1.2, 0.0, 1.0)))
 	for s in stones:
 		if s.kind < 4:  # 바닥에 떨어지는 그늘
@@ -1689,7 +1711,7 @@ func _draw_stones() -> void:
 		var at: Vector2 = (s.p - Vector2(8, 10)).round()
 		draw_texture_rect_region(STOMP, Rect2(at, Vector2(16, 16)), Rect2(posmod(int(s.rot), 16) * 16, 300 + s.kind * 16, 16, 16), tint)
 	for q in stomps:
-		if q.t < 0.0:
+		if q.t < 0.0 or q.has("small"):
 			continue
 		var f := int(q.t / 0.036) if q.t < 0.18 else 5 + int((q.t - 0.18) / 0.062)
 		if f < 14:

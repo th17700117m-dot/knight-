@@ -507,6 +507,15 @@ const ZOMBIES := {
 const GRADES := ["경갑", "평갑", "중갑"]
 const GRADE_CUT := [0.0, 0.1, 0.3]
 const GRADE := {"runner": 0, "spitter": 0, "bird": 0, "monkey": 0, "walker": 1, "dog": 1, "bomber": 1, "armor": 2, "brute": 2, "fused": 2}
+## 어둠(20일 보스)의 드릴: 뛰어올라 있는 시간, 떨어지는 시간, 박혀 있는 시간, 땅 밑을 기는 시간, 솟기 전 멈추는 시간
+const DIVE_UP := 1.15
+const DIVE_FALL := 0.2
+const DIVE_STUCK := 1.9
+const DIVE_RADIUS := 50.0
+const DIG_TIME := 2.1
+const DIG_SPEED := 200.0
+const DIG_WAIT := 0.75
+const DARK_TIME := 6.0  ## 불이 꺼져 있는 시간
 const BOSS_CUT := {"boss10": 0.3, "boss20": 0.0, "final1": 0.1, "final2": 0.2, "final3": 0.3}
 ## 한 번에 한 마리만 나오는 큰 놈들: 처음 나오는 날과 나올 확률
 const BIGS := {"brute": [13, 0.05], "fused": [17, 0.05]}

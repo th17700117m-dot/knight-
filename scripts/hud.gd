@@ -300,18 +300,47 @@ func _final() -> void:
 func _update_sight() -> void:
 	var fog := g.event == "fog" and g.phase == "fight"
 	var night_dark := g.event == "dark" and g.phase == "fight"
-	sight.visible = fog or night_dark or g.dark_t > 0.0
+	var scream := g.boss.scream_t() if g.boss != null else -1.0
+	sight.visible = fog or night_dark or g.dark_t > 0.0 or scream >= 0.0
 	if not sight.visible:
 		return
 	var m: ShaderMaterial = sight.material
 	m.set_shader_parameter("center", spot(g.player.pivot()) - Ui.FULL.position)
 	m.set_shader_parameter("dir", Vector2.from_angle(g.player.aim))
 	var boss_dark := g.dark_t > 0.0
-	m.set_shader_parameter("amount", clampf(minf(g.dark_t, 6.0 - g.dark_t) * 3.0, 0.0, 1.0) if boss_dark else 1.0)
+	m.set_shader_parameter("amount", clampf(g.dark_t * 3.0, 0.0, 1.0) if boss_dark else 1.0)
+	var at := PackedFloat32Array()
+	var power := PackedFloat32Array()
+	for i in Backdrop.LAMPS.size():
+		at.append(spot(Vector2(Backdrop.LAMPS[i], 0)).x - Ui.FULL.position.x)
+		power.append(lamp_power(i) if scream >= 0.0 else 0.0)
+	m.set_shader_parameter("lamp_x", at)
+	m.set_shader_parameter("lamp_on", power)
 	m.set_shader_parameter("radius", 270.0 if fog else 130.0)
 	m.set_shader_parameter("cone", 0.9 if night_dark else 0.0)
 	m.set_shader_parameter("flash", 0.0 if fog else clampf(g.player.recoil / 4.0, 0.0, 0.8))
 	m.set_shader_parameter("tint", Color(0.2, 0.22, 0.26, 0.95) if fog else Color(0.0, 0.0, 0.01, 0.96))
+
+
+## 어둠이 비명을 지르는 동안 등 하나의 밝기 (0~1). 고르지 않게 깜빡이다가 바깥쪽부터 하나씩 나간다
+func lamp_power(i: int) -> float:
+	var t := g.boss.scream_t() if g.boss != null else -1.0
+	if t < 0.0:
+		return 1.0
+	if t < Zombie.DARK_OUT:
+		var on := true
+		for q: float in Zombie.DARK_FLICKS:
+			if t + (0.012 if i % 3 == 1 else 0.0) >= q:
+				on = not on
+		return 1.0 if on else 0.16
+	var all: Array = Backdrop.LAMPS
+	var rank := 0  # 비명을 지르는 놈에게서 먼 등부터
+	for x: int in all:
+		if absf(x - g.camera.position.x) < 460.0 and absf(x - g.boss.x) > absf(all[i] - g.boss.x):
+			rank += 1
+	if absf(all[i] - g.camera.position.x) >= 460.0:
+		rank = 0
+	return 1.0 if t < Zombie.DARK_OUT + 0.12 * (rank + 1) else 0.0
 
 
 ## 남은 날은 열흘 전부터 조금씩 붉어지고 마지막 날은 핏빛이다
@@ -339,9 +368,35 @@ func _radio() -> void:
 
 ## 어둠 속에선 놈의 눈만 빛난다
 func _eyes() -> void:
-	var e := spot(g.boss.part_rect("head").get_center())
+	var z := g.boss
+	if z.sheet() != "boss20":
+		return
+	var warn := []
+	if z.drilling():
+		warn = [z.slam_at, Data.DIVE_RADIUS]
+	if warn.size():  # 어둠 속에서도 떨어지거나 솟을 자리는 보인다
+		var at := spot(Vector2(warn[0].x, Data.GROUND + warn[0].y)).round()
+		var beat := 0.55 + 0.35 * sin(z.timer * 26.0)
+		view.draw_set_transform(at, 0.0, Vector2(1.0, 1.0 / 1.5))
+		view.draw_circle(Vector2.ZERO, warn[1], Color(0.55, 0.04, 0.05, 0.32))
+		view.draw_arc(Vector2.ZERO, warn[1], 0.0, TAU, 40, Color(0.95, 0.16, 0.12, beat), 1.5)
+		view.draw_set_transform(Vector2(0, -tall))
+	if z.under():
+		return
+	var all: Array = Hitbox.EYES.boss20
+	var two: Array = all[mini(z.frame(), all.size() - 1)]
 	for i in 2:
-		view.draw_rect(Rect2(roundf(e.x) - 6 + i * 8, roundf(e.y), 4, 3), Color("ff4040"))
+		var e: Vector2 = two[i]
+		if z.y - Data.GROUND + e.y > -4.0:
+			continue
+		var at := spot(Vector2(z.x + e.x * z.face, z.y + z.d + e.y)).round()
+		if i == 0:
+			view.draw_rect(Rect2(at + Vector2(-2, -1), Vector2(5, 3)), Color("8c120e"))
+			view.draw_rect(Rect2(at + Vector2(-1, -2), Vector2(3, 5)), Color("8c120e"))
+			view.draw_rect(Rect2(at + Vector2(-1, -1), Vector2(3, 3)), Color("ff3a20"))
+			view.draw_rect(Rect2(at, Vector2(1, 1)), Color("ffd8a0"))
+		else:
+			view.draw_rect(Rect2(at + Vector2(-1, -1), Vector2(2, 2)), Color("e02818"))
 
 
 ## 비스듬히 잘린 막대의 0~1 구간
