@@ -26,6 +26,7 @@ const CAR := preload("res://art/car.png")
 var corpses: Array[Dictionary] = []
 var arrows: Array[Dictionary] = []
 var pieces: Array[Dictionary] = []  ## 바닥에 구르는 팔과 무기
+var marks := Marks.new()  ## 발자국, 탄흔, 연기 따위
 
 
 func setup(game: Game) -> void:
@@ -42,6 +43,7 @@ func setup(game: Game) -> void:
 	light_tex.fill_from = Vector2(0.5, 0.5)
 	light_tex.fill_to = Vector2(1.0, 0.5)
 	ground.draw.connect(_draw_ground)
+	marks.setup(game)
 	glow.draw.connect(_draw_glow)
 
 
@@ -433,8 +435,10 @@ func ghost(p: Player) -> void:
 
 func _stain(p: Vector2, col: Color, size: Vector2) -> void:
 	if stains.size() >= MAX_STAINS:
-		stains.pop_front()
+		var old: Dictionary = stains.pop_front()
+		marks.stained(old.r, old.c, -1)
 	stains.append({"r": Rect2((p - Vector2(size.x / 2.0, 0)).round(), size.round()), "c": col})
+	marks.stained(stains[-1].r, col, 1)
 
 
 func tick(dt: float) -> void:
@@ -483,6 +487,7 @@ func tick(dt: float) -> void:
 			list[i].life -= dt
 			if list[i].life <= 0.0:
 				list.remove_at(i)
+	marks.tick(dt)
 	ground.queue_redraw()
 	glow.queue_redraw()
 	queue_redraw()
@@ -556,8 +561,16 @@ func _draw() -> void:
 			var side := signf(b.v.x)
 			draw_set_transform(b.p, 0.0, Vector2(side, 1.0))
 			var fade := clampf(b.life * 5.0, 0.0, 1.0)
-			for i in 3:
-				draw_arc(Vector2(-20 - i * 5, 0) * b.slash, 30.0 * b.slash, -1.15, 1.15, 16, [Color(0.95, 0.93, 1.0, fade), Color(0.05, 0.04, 0.07, 0.95 * fade), Color(0.03, 0.02, 0.05, 0.7 * fade)][i], [2.0, 5.0, 6.0][i])
+			var edge := PackedVector2Array()  # 얇은 초승달: 가운데만 두껍고 양 끝은 뾰족하다
+			var back := PackedVector2Array()
+			for i in 17:
+				var a := lerpf(-1.2, 1.2, i / 16.0)
+				var at := Vector2(-20.0 + cos(a) * 30.0, sin(a) * 30.0)
+				edge.append(at * b.slash)
+				back.append((at - Vector2(0.4 + 7.0 * cos(a / 1.2 * PI / 2.0), 0)) * b.slash)
+			back.reverse()
+			draw_colored_polygon(edge + back, Color(0.04, 0.03, 0.06, 0.92 * fade))
+			draw_polyline(edge, Color(0.95, 0.93, 1.0, fade), 1.0)
 			draw_set_transform(Vector2.ZERO)
 			continue
 		if b.flame:
