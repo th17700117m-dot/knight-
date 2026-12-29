@@ -13,37 +13,39 @@ const GAIN := {"bolt": 1.4, "bolt2": 1.4, "night": 0.7, "tesla": 1.7, "saw": 1.5
 
 const BUS := "소리"
 const HORDE := "좀비"  ## 신음이 모이는 버스. 위험을 알리는 소리가 나면 이것만 줄인다
-const HUSH := 7.0  ## 그때 줄이는 dB
+const HUSH := 5.0  ## 그때 줄이는 dB
 const HUSH_BY := ["swell", "beep", "beat", "ape", "apehuff", "roar"]
-const EAR := 150.0  ## 화면 가운데에서 이만큼은 제 크기로 들린다
+const EAR := 220.0  ## 화면 가운데에서 이만큼은 제 크기로 들린다
 const HORDE_MAX := 5  ## 한꺼번에 들리는 신음의 수
 const ALERT_MAX := 4  ## 위험을 알리는 소리는 자리가 따로 있다
 const APART := 0.12  ## 신음과 신음 사이
+const LEVEL := -14.0  ## 모든 좀비 목소리를 이 크기로 맞춘다 (tools/gen_loud.py 가 잰 값에서)
+const LOUD := {"moan_m": [-18.4, -18.5, -18.9], "moan_f": [-18.4, -18.7, -18.9], "runner": [-17.7, -17.8, -17.2], "growl": [-17.9, -18.6, -18.7], "yelp": [-14.6, -14.2], "bark": [-18.7, -15.1, -18.3], "bomber": [-17.5, -17.5], "swell": [-11.3], "spitter": [-17.2, -17.2, -16.7], "armor": [-18.6, -17.6, -18.7], "firemask": [-16.8, -17.4], "brute": [-16.4, -16.3], "brutestep": [-16.5, -17.2], "fused": [-15.0, -16.0, -15.8], "monkey": [-18.5, -18.7, -18.5], "beat": [-13.3], "apehuff": [-10.6, -10.9, -10.1], "ape": [-11.2, -11.6], "pigeon": [-19.6, -19.0], "crow": [-19.4, -20.1], "eagle": [-14.4, -14.7], "beep": [-19.0]}
 const SEAT_GAIN := 1.5  ## 좌우로 나누면 한쪽 크기가 반이 된다. 그 몫을 조금 돌려준다
-## 종류마다: n 변형 수, vol 크기, max 동시에 나는 수, gap 다음 소리까지(많을 때, 한 마리일 때), far 들리는 거리, vary 음높이 변화, alert 위험을 알리는가
+## 종류마다: n 변형 수, vol 크기(1이면 LEVEL), max 동시에 나는 수, gap 다음 소리까지(많을 때, 한 마리일 때), far 들리는 거리, vary 음높이 변화, alert 위험을 알리는가
 const VOICES := {
-	"moan_m": {"n": 3, "vol": 0.7, "max": 2, "gap": [1.3, 4.5], "far": 520.0, "vary": 0.09},
-	"moan_f": {"n": 3, "vol": 0.65, "max": 2, "gap": [1.6, 5.0], "far": 520.0, "vary": 0.08},
-	"runner": {"n": 3, "vol": 0.65, "max": 2, "gap": [1.2, 1.9], "far": 480.0, "vary": 0.08},
-	"growl": {"n": 3, "vol": 0.6, "max": 2, "gap": [1.4, 2.8], "far": 480.0, "vary": 0.08},
-	"yelp": {"n": 2, "vol": 0.75, "max": 2, "gap": [9.0, 9.0], "far": 560.0, "vary": 0.06},
-	"bark": {"n": 3, "vol": 0.55, "max": 2, "gap": [1.5, 3.2], "far": 560.0, "vary": 0.08},
-	"bomber": {"n": 2, "vol": 0.7, "max": 1, "gap": [1.8, 2.8], "far": 520.0, "vary": 0.07, "alert": true},
-	"swell": {"n": 1, "vol": 1.0, "max": 3, "gap": [0.1, 0.1], "far": 700.0, "vary": 0.03, "alert": true},
-	"spitter": {"n": 3, "vol": 0.65, "max": 2, "gap": [2.4, 4.5], "far": 520.0, "vary": 0.08},
-	"armor": {"n": 3, "vol": 0.6, "max": 2, "gap": [2.0, 4.0], "far": 520.0, "vary": 0.07},
-	"firemask": {"n": 2, "vol": 0.65, "max": 1, "gap": [2.2, 3.4], "far": 480.0, "vary": 0.05},
-	"brute": {"n": 2, "vol": 0.75, "max": 1, "gap": [4.0, 5.5], "far": 640.0, "vary": 0.05},
-	"brutestep": {"n": 2, "vol": 0.6, "max": 2, "gap": [0.2, 0.2], "far": 640.0, "vary": 0.06},
-	"fused": {"n": 3, "vol": 0.7, "max": 1, "gap": [3.2, 4.8], "far": 600.0, "vary": 0.06},
-	"monkey": {"n": 3, "vol": 0.5, "max": 2, "gap": [1.8, 3.8], "far": 560.0, "vary": 0.1},
-	"beat": {"n": 1, "vol": 1.0, "max": 1, "gap": [0.5, 0.5], "far": 1400.0, "vary": 0.03, "alert": true},
-	"apehuff": {"n": 3, "vol": 1.0, "max": 1, "gap": [0.3, 0.3], "far": 1400.0, "vary": 0.04, "alert": true},
-	"ape": {"n": 2, "vol": 1.15, "max": 1, "gap": [0.5, 0.5], "far": 1700.0, "vary": 0.03, "alert": true},
-	"pigeon": {"n": 2, "vol": 0.55, "max": 2, "gap": [1.6, 3.0], "far": 520.0, "vary": 0.07},
-	"crow": {"n": 2, "vol": 0.5, "max": 1, "gap": [3.0, 5.5], "far": 480.0, "vary": 0.06},
-	"eagle": {"n": 2, "vol": 0.6, "max": 1, "gap": [3.5, 6.0], "far": 680.0, "vary": 0.05},
-	"beep": {"n": 1, "vol": 0.7, "max": 1, "gap": [0.1, 0.1], "far": 1200.0, "vary": 0.0, "alert": true},
+	"moan_m": {"n": 3, "vol": 1.0, "max": 2, "gap": [1.3, 4.5], "far": 680.0, "vary": 0.09},
+	"moan_f": {"n": 3, "vol": 1.0, "max": 2, "gap": [1.6, 5.0], "far": 680.0, "vary": 0.08},
+	"runner": {"n": 3, "vol": 1.0, "max": 2, "gap": [1.2, 1.9], "far": 640.0, "vary": 0.08},
+	"growl": {"n": 3, "vol": 1.0, "max": 2, "gap": [1.4, 2.8], "far": 640.0, "vary": 0.08},
+	"yelp": {"n": 2, "vol": 1.0, "max": 2, "gap": [9.0, 9.0], "far": 720.0, "vary": 0.06},
+	"bark": {"n": 3, "vol": 1.0, "max": 2, "gap": [1.5, 3.2], "far": 720.0, "vary": 0.08},
+	"bomber": {"n": 2, "vol": 1.15, "max": 1, "gap": [1.8, 2.8], "far": 680.0, "vary": 0.07, "alert": true},
+	"swell": {"n": 1, "vol": 1.7, "max": 3, "gap": [0.1, 0.1], "far": 860.0, "vary": 0.03, "alert": true},
+	"spitter": {"n": 3, "vol": 1.0, "max": 2, "gap": [2.4, 4.5], "far": 680.0, "vary": 0.08},
+	"armor": {"n": 3, "vol": 1.0, "max": 2, "gap": [2.0, 4.0], "far": 680.0, "vary": 0.07},
+	"firemask": {"n": 2, "vol": 1.0, "max": 1, "gap": [2.2, 3.4], "far": 640.0, "vary": 0.05},
+	"brute": {"n": 2, "vol": 1.15, "max": 1, "gap": [4.0, 5.5], "far": 800.0, "vary": 0.05},
+	"brutestep": {"n": 2, "vol": 0.75, "max": 2, "gap": [0.2, 0.2], "far": 800.0, "vary": 0.06},
+	"fused": {"n": 3, "vol": 1.1, "max": 1, "gap": [3.2, 4.8], "far": 760.0, "vary": 0.06},
+	"monkey": {"n": 3, "vol": 1.0, "max": 2, "gap": [1.8, 3.8], "far": 720.0, "vary": 0.1},
+	"beat": {"n": 1, "vol": 1.5, "max": 1, "gap": [0.5, 0.5], "far": 1400.0, "vary": 0.03, "alert": true},
+	"apehuff": {"n": 3, "vol": 1.6, "max": 1, "gap": [0.3, 0.3], "far": 1400.0, "vary": 0.04, "alert": true},
+	"ape": {"n": 2, "vol": 2.2, "max": 1, "gap": [0.5, 0.5], "far": 1700.0, "vary": 0.03, "alert": true},
+	"pigeon": {"n": 2, "vol": 1.0, "max": 2, "gap": [1.6, 3.0], "far": 680.0, "vary": 0.07},
+	"crow": {"n": 2, "vol": 1.0, "max": 1, "gap": [3.0, 5.5], "far": 640.0, "vary": 0.06},
+	"eagle": {"n": 2, "vol": 1.0, "max": 1, "gap": [3.5, 6.0], "far": 840.0, "vary": 0.05},
+	"beep": {"n": 1, "vol": 0.9, "max": 1, "gap": [0.1, 0.1], "far": 1200.0, "vary": 0.0, "alert": true},
 }
 const WOMEN := {"walker": [2, 5, 6, 8]}  ## 여자 그림의 줄
 const BARKERS := [0, 4]  ## 짖는 개: 셰퍼드, 리트리버. 나머지는 으르렁거린다
@@ -193,7 +195,7 @@ static func pitch_of(z: Zombie) -> float:
 ## 화면 가운데에서 멀수록 작다
 func _reach(x: float, far: float) -> float:
 	var k := clampf(1.0 - (absf(x - ear) - EAR) / (far - EAR), 0.0, 1.0)
-	return k * k
+	return k
 
 
 ## x 자리에서 소리를 낸다. 자리가 없거나 너무 멀면 안 난다
@@ -223,7 +225,7 @@ func say(kind: String, x: float, pitch := 1.0) -> bool:
 	var p: AudioStreamPlayer2D = seat.p
 	p.stream = streams[_name(kind, i)]
 	p.pitch_scale = pitch * randf_range(1.0 - v.vary, 1.0 + v.vary)
-	p.volume_db = linear_to_db(float(v.vol) * near * SEAT_GAIN)
+	p.volume_db = linear_to_db(float(v.vol) * near * SEAT_GAIN) + LEVEL - float(LOUD[kind][i])
 	p.global_position = Vector2(x, Game.EYE_Y)
 	p.play()
 	seat.kind = kind

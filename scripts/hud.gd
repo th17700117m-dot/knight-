@@ -252,7 +252,7 @@ func _paint() -> void:
 	if toast_t > 0.0:
 		Ui.outlined(view, Vector2(320, 64), toast_text, Color(Ui.GOLD, minf(1.0, toast_t)), Ui.FONT, Ui.SIZE)
 	if g.phase == "dying":
-		var t := clampf((2.6 - g.phase_t - 0.4) / 0.8, 0.0, 1.0)
+		var t := clampf((Data.DYING - g.phase_t - 1.9) / 0.9, 0.0, 1.0)
 		view.draw_rect(Ui.FULL, Color(0.02, 0.0, 0.01, 0.75 * t))
 		view.draw_texture(DIED, (Vector2(320, 176) - DIED.get_size() / 2.0).round(), Color(1, 1, 1, t))
 	if lamp_t > 0.0:  # 탁 켜졌다가 한 번 깜빡인다
@@ -690,6 +690,8 @@ func _mark(z: Zombie) -> void:
 	var head := z.part_rect("head")
 	var at := spot(Vector2(head.get_center().x, head.position.y))
 	var pop := clampf(g.mark_t / 0.22, 0.0, 1.0)
+	if Bars.seen(z, g) and not z.bar_full:  # 체력 막대가 떠 있으면 그 위로 비켜 선다
+		at.y -= 3.0 + maxf(0.0, z.bar_row) * Bars.STEP
 	at = (at + Vector2(-3.5, -15.0 + sin(g.time_played * 3.0) - 7.0 * sin(pop * PI))).round()
 	for pass_ in 2:
 		for y in CLAW.size():

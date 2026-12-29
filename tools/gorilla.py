@@ -81,7 +81,8 @@ def cell(pose):
 
     def arm(hand, near):
         at = on(0.93, -5) if near else on(0.97, 0)
-        at = at if near else (at[0] + 7, at[1])
+        roll = pose.get("roll", 0.0)
+        at = (at[0] + roll, at[1] - abs(roll) * 0.25) if near else (at[0] + 7 - roll, at[1] + abs(roll) * 0.15)
         side = 1 if hand[1] > at[1] - 20 or pose.get("near_in") else -1
         if hand[1] < at[1] - 34:  # 머리 위로 들 때는 두 팔꿈치가 바깥으로 벌어진다
             side = -1 if near else 1
@@ -170,9 +171,10 @@ def cell(pose):
     arm(pose["hn"], True)
     im = c.image(rim="#93a9c4")
     legs = min(0, hip[1] + 8)
-    if pose.get("lie"):
+    sink = pose.get("sink", 0.0)
+    if sink:  # 무너지며 바닥에 닿는다
         low = Image.new("RGBA", im.size)
-        low.paste(im, (0, 175 * K - im.getbbox()[3]))
+        low.paste(im, (0, round((175 * K - im.getbbox()[3]) * sink)))
         im = low
     top = min(hip[1], sh[1]) - 24
     left, right = min(hip[0] - 18, sh[0] - 20), max(hip[0] + 18, sh[0] + 20)
@@ -220,8 +222,11 @@ def head(c, pose, sh, on, links):
     c.part(hh((10.4, 4.6), (12.8, 4.8), (12.0, 11.6)), BONE, 0.4, 0)    # 송곳니
     # 눈: 깊은 그늘 속 불빛, 위로 두꺼운 눈두덩
     c.fill(hh((2.6, -4.6), (9.2, -5), (8.6, -1.8), (4, -1.6)), "#120a10")
-    c.dots(hh((5.4, -3.6), (6.4, -3.6), (7.4, -3.6)), "#ff4a22", 2)
-    c.dots(hh((6.6, -3.6)), "#ffd890", 2)
+    if pose.get("eyes", True):
+        c.dots(hh((5.4, -3.6), (6.4, -3.6), (7.4, -3.6)), "#ff4a22", 2)
+        c.dots(hh((6.6, -3.6)), "#ffd890", 2)
+    else:  # 불빛이 꺼진 눈
+        c.dots(hh((5.4, -3.4), (6.6, -3.4)), "#6a5a50", 2)
     c.part(hh((-1.5, -7.6), (3, -9.8), (10.2, -8.4), (10.8, -5.4), (8, -4.6), (2, -4.8)), HIDE2, 0.4, 1)
     # 이마의 찢긴 상처와 귀
     c.fill(hh((-5, -13), (-1, -12.6), (2.6, -9.6), (-1.5, -10.6)), MEAT.base)

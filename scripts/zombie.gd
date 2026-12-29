@@ -57,6 +57,13 @@ var hurt_t := 0.0  ## 움찔하는 중
 var hurt_head := false
 var flinched := 9.0
 var stuck_t := 0.0  ## 바리케이드에 막혀 있던 시간
+var enraged_once := false
+var rush_t := 0.0  ## 반쪽이 주사를 맞고 빨라진 시간
+var bar_t := 0.0  ## 체력 막대가 보이는 시간 (scripts/bars.gd)
+var bar_lost := 0.0  ## 방금 깎인 만큼 늦게 따라 줄어드는 값
+var bar_row := -1.0
+var bar_full := false
+var bar_at := Vector2.ZERO
 var still_t := 0.0  ## 제자리에 선 시간
 var idle_t := randf() * 3.0
 var way := 1  ## 덮치는 방향. 덮치는 동안엔 못 바꾼다
@@ -208,6 +215,8 @@ func frame() -> int:
 		return _gorilla_frame(s)
 	if sheet() == "boss20":
 		return _dark_frame(s)
+	if sheet() == "final2":
+		return _half_frame(s)
 	if sheet() == "final3":
 		return _monster_frame(s)
 	if big() and state in ["slam", "kneel", "tremble", "hurl"] or big() and strike > 0.0 and (att == 9 or type == "fused"):
@@ -253,14 +262,20 @@ func _gorilla_frame(s: Dictionary) -> int:
 		var t := 1.0 - strike / strike_len
 		if att == 0:
 			return s.toss + _along(s.tosses, t)
-		return s.smash + 2 + (_along(5, t / 0.6) if t < 0.6 else 5 + _along(5, (t - 0.6) / 0.4))  # 주먹은 이미 땅에 박혔다
+		if att == 2:
+			return s.swipe + 3 + _along(s.swipes - 3, t)  # 닿는 순간부터 보인다
+		return s.smash + 2 + _along(s.smashes - 2, t)  # 주먹은 이미 땅에 박혔다
 	match state:
 		"pre_charge": return s.beat + _along(s.beats, k)
 		"pre_throw": return s.lift + _along(s.lifts, k)
 		"pre_stomp":  # 번쩍 들고, 잠깐 버티다가, 내리찍는다
-			return s.raise + _along(7, k / 0.5) if k < 0.5 else s.raise + 6 + _along(4, (k - 0.5) / 0.34) if k < 0.84 else s.smash + _along(2, (k - 0.84) / 0.16)
-		"pre_call": return s.roar + _along(s.roars, k)
+			return s.raise + _along(8, k / 0.5) if k < 0.5 else s.raise + 8 + _along(4, (k - 0.5) / 0.34) if k < 0.86 else s.smash + _along(2, (k - 0.86) / 0.14)
+		"pre_call", "howl": return s.roar + _along(s.roars, k)
 		"charge": return s.run + posmod(int(anim / TAU * s.step), s.step)
+	if hurt_t > 0.0:
+		return s.hurt + _along(s.hurts, 1.0 - hurt_t / HURT_TIME)
+	if still_t > 0.12 or stun_t > 0.0:
+		return s.idle + int(idle_t * 0.42 * s.idles) % int(s.idles)
 	return posmod(int(anim / TAU * s.step), s.step)
 
 
@@ -455,6 +470,13 @@ func center() -> Vector2:
 
 
 ## 지금 보이는 그림의 머리, 몸통, 다리 네모 (화면 자리). 누워 있으면 몸통 하나뿐이다
+## 울부짖는 입의 자리
+func mouth() -> Vector2:
+	var list: Array = Hitbox.PARTS[sheet()][row()]
+	var head: Rect2 = list[mini(frame(), list.size() - 1)][0]
+	return Vector2(x + face * (head.position.x + head.size.x * 0.85), y + d + head.position.y + head.size.y * 0.62)
+
+
 func parts() -> Array[Rect2]:
 	if down > 0.0 and not crawl:
 		return [rect()]
@@ -679,7 +701,11 @@ func hitting(sec: float) -> void:
 
 ## 세게 맞으면 움찔한다. 걸음은 안 멈춘다
 func flinch(hurt: float, head: bool) -> void:
-	if flinched < 0.4 or hurt < max_hp * Data.FLINCH or is_boss():
+	if state == "inject" and head and timer > state_len * 0.3 and timer < state_len * 0.86:  # 머리를 맞아 주사기를 놓친다
+		set_state("reel", 0.95)
+		Sfx.play("clank", 0.5)
+		return
+	if flinched < (1.6 if is_boss() else 0.4) or hurt < max_hp * Data.FLINCH * (0.12 if is_boss() else 1.0) or is_boss() and sheet() != "boss10":
 		return
 	flinched = 0.0
 	hurt_t = HURT_TIME
@@ -1443,6 +1469,8 @@ func _morphing(g: Game) -> void:
 		_fit()
 		g.explode(Vector2(x, d), 80.0, 40.0, 0.0)
 		cooldown = 0.6
+		Sfx.play("roar")
+		g.howl.burst(self, 1.1)
 		set_state("walk", 0.0)
 
 
@@ -1573,55 +1601,101 @@ func gun_at() -> Vector2:
 	return Vector2(x, y + d - 43.0)
 
 
-## 2단계: 베고, 돌진하고, 공중에서 덮친다
+## 2단계: 메스 부채, 바닥을 훑는 팔, 약병, 제 목에 놓는 주사. 몸을 날리는 기술은 둘뿐이고 잇달아 쓰지 않는다
+const HALF_PLAN := ["fan", "whip", "vial", "pre_leap", "fan", "inject", "whip", "pre_charge"]
+
+
 func _half(dist: float, dt: float, g: Game) -> float:
 	var p := g.player
-	if state == "walk" and _dodge(dt, g, 0.5, 1.8):
-		return 0.0
+	var k := 1.0 - timer / maxf(state_len, 0.01)
+	var before := k - dt / maxf(state_len, 0.01)
+	var rest := 0.62 if rush_t > 0.0 else 1.0
+	rush_t = maxf(0.0, rush_t - dt)
+	if rush_t > 0.0 and randf() < dt * 16.0:  # 약 기운에 몸에서 피가 배어 김처럼 오른다
+		g.fx.part(center() + Vector2(randf_range(-9, 9), randf_range(-16, 14)), Vector2(randf_range(-6, 6), randf_range(-34, -16)), [Color("b01c34"), Color("7c1424"), Color("d8505c")].pick_random(), 1.0, 0.5, {"grav": -20.0})
 	match state:
-		"roll":
-			return _rolling(dt)
 		"walk":
-			if dist < 56.0 and same_lane and cooldown <= 0.8:
+			if dist < 56.0 and same_lane and cooldown <= 0.8 * rest:
 				set_state("pre_slash", 0.3)
 				return 0.0
 			if cooldown <= 0.0:
 				attack_no = pin if pin > 0 else attack_no + 1
-				if attack_no % 2 == 0:
-					set_state("pre_charge", 0.45)
-				else:
-					set_state("pre_leap", 0.4)
+				var pick: String = HALF_PLAN[(attack_no - 1) % HALF_PLAN.size()]
+				set_state(pick, {"fan": 0.95, "whip": 1.15, "vial": 0.95, "pre_leap": 0.42, "inject": 1.5, "pre_charge": 0.6}[pick])
 				Sfx.play("roar", 0.5)
 				return 0.0
-			return face * 82.0 if dist > 40.0 else 0.0
+			var pace := 82.0 if rush_t <= 0.0 else 132.0
+			return face * pace if dist > 40.0 else 0.0
+		"fan":
+			if k >= 0.62 and before < 0.62:
+				var from := Vector2(x + face * 30.0, y + d - 54.0)
+				var to := Vector2(p.x, p.y + p.d - 28.0)
+				for i in [-1, 0, 1]:
+					var v := (to - from).normalized().rotated(i * 0.17) * 430.0
+					g.shots.append({"p": from, "o": from, "v": v, "life": 1.1, "dmg": dmg * 0.55, "blade": true})
+				Sfx.play("dash", 0.8)
+			if timer <= 0.0:
+				_rest(1.1 * rest)
+		"vial":
+			if k >= 0.62 and before < 0.62:
+				g.vials.append({"from": Vector2(x + face * 16.0, y - 72.0), "d0": d, "to": Vector2(p.x + p.face * (14.0 if p.moving else 0.0), p.d), "t": 0.0, "dmg": dmg})
+				Sfx.play("swing", 0.8)
+			if timer <= 0.0:
+				_rest(1.0 * rest)
+		"whip":  # 팔이 늘어나 바닥을 훑는다. 뛰면 피한다
+			if k >= 0.5 and before < 0.5:
+				Sfx.play("swing")
+				Sfx.play("dash", 0.8)
+			if k >= 0.54 and before < 0.54:
+				g.shake(3.0)
+				for i in 7:
+					g.fx.part(Vector2(x + face * (50.0 + i * 20.0), Data.GROUND + d - 1.0), Vector2(face * randf_range(20, 90), randf_range(-70, -20)), [Color("585250"), Color("787066"), Color("9a8f82")].pick_random(), randf_range(1, 2), 0.4, {"grav": 300.0, "floor": Data.GROUND + d})
+			if k >= 0.53 and k < 0.68 and (p.x - x) * face > -6.0 and dist < Data.WHIP_REACH and absf(p.d - d) < Data.WHIP_LANE and p.y > Data.GROUND - 18.0:
+				g.hurt_player(dmg * 0.8, x, self)
+			if timer <= 0.0:
+				_rest(1.1 * rest)
+		"inject":  # 다 밀어 넣기 전에 머리를 맞으면 끊긴다 (flinch)
+			if k >= 0.36 and before < 0.36:
+				Sfx.play("reload", 0.6)
+				g.fx.blood(mouth() + Vector2(0, 8), Vector2(face, -0.6), 3, d)
+			if k >= 0.7 and before < 0.7:
+				rush_t = Data.RUSH_TIME
+				Sfx.play("roar", 0.9)
+				g.howl.burst(self, 0.8)
+			if timer <= 0.0:
+				_rest(0.4)
+		"reel":
+			if timer <= 0.0:
+				_rest(1.2)
 		"pre_slash":
 			if timer <= 0.0:
 				Sfx.play("swing")
-				hitting(0.25)
+				hitting(0.32)
 				g.fx.slash(center(), face, 58.0)
 				if dist < 66.0 and same_lane and p.y > Data.GROUND - 26.0:
 					g.hurt_player(dmg * 0.8, x, self)
-				cooldown = 1.3
+				cooldown = 1.3 * rest
 				set_state("walk", 0.0)
 		"pre_charge":
 			if timer <= 0.0:
 				set_state("charge", 0.7)
+				Sfx.play("roar", 0.5)
 		"charge":
+			if randf() < dt * 24.0:
+				g.fx.dust(Vector2(x, Data.GROUND + d), 1)
 			if dist < 32.0 and same_lane and p.y > Data.GROUND - 24.0:
 				g.hurt_player(dmg, x, self)
 			if timer <= 0.0:
-				cooldown = 1.4
-				set_state("walk", 0.0)
+				_rest(1.6 * rest)
 			return face * 340.0
 		"pre_leap":
 			if timer <= 0.0:
 				leap_from = Vector2(x, d)
 				leap_to = Vector2(p.x, p.d)
-				set_state("air", 0.85)
+				set_state("air", LEAP_AIR)
 				Sfx.play("jump")
 		"air":
 			# 절반까지는 플레이어를 따라가고, 그 뒤엔 떨어질 자리가 정해진다
-			var k := 1.0 - timer / 0.85
 			if k < 0.5:
 				leap_to = Vector2(p.x, p.d)
 			x = lerpf(leap_from.x, leap_to.x, k)
@@ -1630,13 +1704,41 @@ func _half(dist: float, dt: float, g: Game) -> float:
 			if timer <= 0.0:
 				y = Data.GROUND
 				g.shake(8.0)
-				g.fx.dust(Vector2(x, y + d), 16)
+				g.fx.quake(Vector2(x, d))
 				Sfx.play("stomp")
-				if Game.floor_dist(Vector2(x, d), p.x, p.d) < 52.0 and p.on_ground():
+				if Game.floor_dist(Vector2(x, d), p.x, p.d) < LEAP_HIT and p.on_ground():
 					g.hurt_player(dmg, x, self)
-				cooldown = 1.5
-				set_state("walk", 0.0)
+				att = 1
+				hitting(0.4)
+				_rest(1.6 * rest)
 	return 0.0
+
+
+const LEAP_AIR := 0.85
+const LEAP_HIT := 52.0
+
+
+func _rest(sec: float) -> void:
+	cooldown = sec
+	set_state("walk", 0.0)
+
+
+func _half_frame(s: Dictionary) -> int:
+	var k := 1.0 - timer / maxf(state_len, 0.01)
+	if strike > 0.0:
+		var t := 1.0 - strike / strike_len
+		return s.leap + 14 + _along(7, t) if att == 1 else s.attack + 7 + _along(7, t)
+	match state:
+		"fan", "vial", "whip", "inject", "reel": return s[state] + _along(s[state + "s"], k)
+		"morph": return s.roar + _along(10, k)
+		"pre_slash": return s.attack + _along(7, k)
+		"pre_charge": return s.leap + _along(5, k)
+		"charge": return s.run + posmod(int((state_len - timer) * 34.0), 16)
+		"pre_leap": return s.leap + _along(6, k)
+		"air": return s.leap + 6 + _along(8, k)
+	if still_t > 0.12:
+		return s.idle + int(idle_t * 0.5 * s.idles) % int(s.idles)
+	return posmod(int(anim / TAU * s.walk), s.walk)
 
 
 ## 어둠이 바닥에 뜰 자국을 남기는 기술을 쓰는 중인가. 불이 꺼져도 화면에 보여 준다
@@ -1731,6 +1833,7 @@ func _dark(dt: float, g: Game) -> bool:
 			if k >= 0.46:
 				if k - dt / state_len < 0.46:
 					Sfx.play("roar", 1.0)
+					g.howl.burst(self, 1.15)
 				g.shake(5.0 * (1.0 - k) / 0.54 + 2.5)
 				if randf() < dt * 46.0:
 					g.fx.ceiling_dust()
@@ -1795,6 +1898,17 @@ func _heave(g: Game, dt: float) -> void:
 		g.shake(1.5)
 
 
+## 상태가 이만큼 흘렀을 때 한 번 내지른다
+func _howl_at(at: float, dt: float, g: Game, power := 1.0) -> void:
+	var k := 1.0 - timer / state_len
+	if k >= at and k - dt / state_len < at:
+		if sheet() == "boss10":
+			Sfx.cry(self)
+		else:
+			Sfx.play("roar", 0.9)
+		g.howl.burst(self, power)
+
+
 func _boss(dist: float, dt: float, g: Game) -> float:
 	var ape := sheet() == "boss10"
 	var gloom := sheet() == "boss20"
@@ -1806,8 +1920,12 @@ func _boss(dist: float, dt: float, g: Game) -> float:
 		"walk":
 			if ape and entered and not entrance:  # 거리에 들어서며 한 번 운다
 				entrance = true
-				Sfx.cry(self)
-				g.shake(7.0)
+				set_state("howl", 1.5)
+				return 0.0
+			if mad and not enraged_once:  # 체력이 절반 아래로 떨어지면 다시 한 번 운다
+				enraged_once = true
+				set_state("howl", 1.2)
+				return 0.0
 			if cooldown <= 0.0 and entered:
 				attack_no = pin if pin > 0 else attack_no + 1
 				if not ape:
@@ -1835,13 +1953,18 @@ func _boss(dist: float, dt: float, g: Game) -> float:
 				set_state("windup", 0.4)
 				return 0.0
 			if dist < w / 2.0 + 20.0 and same_lane and g.player.y > Data.GROUND - 40.0:
-				if enraged() and g.player.iframe <= 0.0:
-					att = 3 if att == 2 else 2
+				if (ape or enraged()) and g.player.iframe <= 0.0:
+					att = 3 if att == 2 and not ape else 2
 					hitting(0.42)
 				g.hurt_player(dmg * 0.6, x, self)
 			if ape and strike > 0.0:
 				return 0.0
 			return face * speed * (1.7 if g.dark_t > 0.0 else 1.35 if mad else 1.0)
+		"howl":
+			_howl_at(0.4, dt, g)
+			if timer <= 0.0:
+				cooldown = maxf(cooldown, 0.5)
+				set_state("walk", 0.0)
 		"pre_charge":
 			if timer <= 0.0:
 				set_state("charge", CHARGE_TIME)
@@ -1868,7 +1991,7 @@ func _boss(dist: float, dt: float, g: Game) -> float:
 					g.waves.append({"x": x + d * 16.0, "d": d, "life": 1.3, "dmg": dmg * 0.8, "hit": false})
 				cooldown = 2.0 * rest
 				att = 1
-				hitting(0.55)
+				hitting(0.7 if ape else 0.55)
 				set_state("walk", 0.0)
 		"pre_throw":
 			if ape:
@@ -1878,11 +2001,10 @@ func _boss(dist: float, dt: float, g: Game) -> float:
 				Sfx.play("dash")
 				cooldown = 2.0 * rest
 				att = 0
-				hitting(0.35)
+				hitting(0.5 if ape else 0.35)
 				set_state("walk", 0.0)
 		"pre_call":
-			if ape and timer < state_len * 0.85:
-				g.shake(3.5)
+			_howl_at(0.38, dt, g)
 			if timer <= 0.0:
 				for i in 4:
 					var side := Data.WORLD_W + 40.0

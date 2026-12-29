@@ -254,6 +254,14 @@ const BOAR_DMG := 14.0
 const MARK_MULT := 1.15
 const THREAT := {"walker": 1.0, "runner": 2.0, "dog": 2.2, "bird": 2.5, "spitter": 3.5, "armor": 4.0, "bomber": 5.0, "monkey": 2.4, "brute": 8.0, "fused": 9.0, "boss": 20.0, "final": 20.0}
 ## 생존자: 체력, 공격력 비율, 총을 쏘는 거리
+const WHIP_REACH := 186.0  ## 반쪽의 늘어난 팔이 닿는 거리
+const WHIP_LANE := 15.0
+const VIAL_TIME := 0.75
+const MIST_R := 40.0
+const MIST_TIME := 4.5
+const RUSH_TIME := 7.0
+const DYING := 4.0  ## 주인공이 쓰러지고 정산으로 넘어가기까지
+const ALLY_RISE := 1.5  ## 쓰러졌던 동료가 다음 날 일어서는 시간
 const ALLY_HP := 120.0
 const ALLY_POWER := 0.5
 const ALLY_RANGE := 380.0

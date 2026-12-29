@@ -132,13 +132,16 @@ func _pet(p: Pet) -> void:
 		return
 	_shadow(p.x, 34 if p.id == "boar" else 20, p.y, p.d)
 	var white := p.flash > 0.0
-	var hand := p.id == "survivor" and p.state != "down" and g.ally_melee != "" and (p.close or p.swing > 0.0 or p.strike_t > 0.0 or g.ally_gun == "")
+	var hand := p.id == "survivor" and p.up() and g.ally_melee != "" and (p.close or p.swing > 0.0 or p.strike_t > 0.0 or g.ally_gun == "")
 	if hand:
 		_ally_melee(p, feet, white)
 	else:
 		var empty: int = Hitbox.SETS.survivor.bare if p.up() and g.ally_gun == "" else 0  # 총이 없으면 두 팔까지 그려진 몸
 		Art.draw(self, p.id, 0, p.frame() + empty, feet, p.face, 0.0, Color.WHITE, white)
-	if p.id != "survivor" or p.state == "down":
+	if p.id == "survivor" and not p.up():
+		_dropped(g.ally_gun if g.ally_gun != "" else g.ally_melee, feet, p.face, p.down_t)
+		return
+	if p.id != "survivor":
 		return
 	if not hand and g.ally_gun != "":
 		var ang := p.aim if absf(wrapf(p.aim - (0.0 if p.face > 0 else PI), -PI, PI)) < PI / 2.0 else (0.0 if p.face > 0 else PI)
@@ -151,10 +154,18 @@ func _pet(p: Pet) -> void:
 		_box(p.x - 12, feet.y - 77, 24.0 * p.hp / Data.ALLY_HP, 2, Color("6fd08a"))
 
 
+## 놓친 무기: 손에서 떨어져 한 번 튀고 옆에 눕는다
+func _dropped(id: String, feet: Vector2, face: int, t: float) -> void:
+	if id == "" or not Hitbox.ITEMS.has(id):
+		return
+	var k := clampf(t / 0.34, 0.0, 1.0)
+	var hop := sin(clampf((t - 0.34) / 0.2, 0.0, 1.0) * PI) * 4.0
+	var at := feet + Vector2(lerpf(8.0, 19.0, clampf(t / 0.54, 0.0, 1.0)) * face, lerpf(-34.0, 1.0, k * k) - hop)
+	var turn := lerpf(-0.5, 0.06, k) + (0.12 * sin(clampf((t - 0.34) / 0.2, 0.0, 1.0) * PI))
+	Art.draw(self, "items", 0, Hitbox.ITEMS.find(id), at, face, turn * face)
+
+
 func _draw_player() -> void:
-	for z in g.zombies:
-		if z.state == "air":  # 덮칠 자리
-			_box(z.leap_to.x - 36, Data.GROUND + z.leap_to.y - 9, 72, 18, Color(1.0, 0.2, 0.15, 0.25))
 	_shadow(g.player.x, 20, g.player.y, g.player.d)
 	_player(g.player)
 
@@ -348,9 +359,10 @@ func _shadow(x: float, w: float, y: float, d: float) -> void:
 func _player(p: Player) -> void:
 	var feet := Vector2(p.x, p.y + p.d)
 	if g.phase == "dying":
-		var k := clampf((2.6 - g.phase_t) / 0.5, 0.0, 1.0)
+		var gone := Data.DYING - g.phase_t
 		var s: Dictionary = Hitbox.SETS.hero
-		_hero(s.kneel + clampi(int(k * 1.6 * s.kneels), 0, s.kneels - 1), feet - Vector2(0, 5.0 * k), p.face, -k * k * PI / 2.0 * p.face)
+		_dropped(p.weapon if not p.melee_out else g.melee_id, feet, p.face, gone)
+		_hero(s.kneel + clampi(int(gone * 21.0), 0, s.kneels - 1), feet, p.face)
 		return
 	if p.iframe > 0.0 and p.dash_t <= 0.0 and p.roll_safe <= 0.0 and fmod(p.iframe, 0.1) > 0.05:
 		return
@@ -371,6 +383,8 @@ func _player(p: Player) -> void:
 			Art.draw(self, "hero", 0, p.frame(), feet + by * (2.0 if g.dodge_t > 0.0 else 1.0), way, 0.0, glow)
 	if not p.melee_out or p.dash_t > 0.0:
 		_hero(p.frame(), feet, way, 0.0, white)
+	if p.weapon == "lmg2" and not p.melee_out and p.dash_t <= 0.0:
+		_pack_strap(p, feet)
 	if p.dash_t > 0.0:
 		return
 	_guard(feet - Vector2(0, 31))
@@ -389,7 +403,7 @@ func _player(p: Player) -> void:
 	var at := gun_from(p)
 	var pose := gun_now(p, id)
 	if id == "lmg2":
-		_belt(p, pose, at)
+		_belt(p, pose, at, feet)
 		id = "lmg2_t%d" % int(p.turn * 4.0)
 	if id == "pistol2":
 		_holster(p, feet, false)
@@ -474,21 +488,34 @@ func _worn(white := false) -> Array:
 
 ## 미니건의 탄약통. 등에 메고 있어 몸보다 먼저 그린다
 func _ammo_pack(p: Player, feet: Vector2) -> void:
-	draw_set_transform(feet + Vector2(-9.0 * p.face, -35.0 + (0.8 * sin(p.anim * 2.0) if p.moving else 0.0)), 0.0, Vector2(p.face, 1))
-	_box(-8, -9, 11, 19, Color("0e0c14"))
-	_box(-7.5, -8.5, 10, 18, Color("4c5436"))
-	_box(-7.5, -8.5, 10, 2.5, Color("6e7850"))
-	_box(-7.5, -8.5, 1.5, 18, Color("626b46"))
-	_box(-7.5, -3, 10, 0.5, Color("2c3120"))
-	_box(-7.5, 4, 10, 0.5, Color("2c3120"))
-	_box(-5, -1, 5, 3, Color("a8956a"))
-	_box(-1, 6, 4, 4, Color("1c1e24"))
+	var at := _back(p, feet)
+	draw_set_transform(at[0], at[1], Vector2(p.face, 1))
+	draw_texture_rect_region(PACK, Rect2(-20, -12, 28, 34), Rect2(0, 0, 28, 34))
 	draw_set_transform(Vector2.ZERO)
 
 
+## 가슴을 두르는 멜빵은 몸 위에 그린다
+func _pack_strap(p: Player, feet: Vector2) -> void:
+	var at := _back(p, feet)
+	draw_set_transform(at[0], at[1], Vector2(p.face, 1))
+	draw_texture_rect_region(PACK, Rect2(-7, -6, 20, 26), Rect2(28, 0, 20, 26))
+	draw_set_transform(Vector2.ZERO)
+
+
+## 등에 멘 것이 닿는 자리와 기울기. 그 칸의 머리와 몸통을 따라간다
+func _back(p: Player, feet: Vector2) -> Array:
+	var s: Vector4 = Hitbox.SPINE[mini(p.frame(), Hitbox.SPINE.size() - 1)]
+	var up := Vector2(s.x - s.z, s.y - s.w)
+	var lean := atan2(up.x, -up.y)
+	var at := Vector2(s.x, s.y) + Vector2(-4.6, 6.0).rotated(lean)
+	return [feet + Vector2(at.x * p.face, at.y), lean * p.face]
+
+
 ## 탄약통에서 총으로 이어지는 탄띠. 쏘는 동안 총 쪽으로 빨려 들어간다
-func _belt(p: Player, pose: Array, at: Vector2) -> void:
-	var a := Vector2(-6.0, 15.0)
+func _belt(p: Player, pose: Array, at: Vector2, feet: Vector2) -> void:
+	var back := _back(p, feet)  # 통의 목에서 나온다
+	var a: Vector2 = (back[0] as Vector2) - at
+	a = Vector2(a.x * p.face, a.y) + Vector2(3.0, 14.0).rotated(float(back[1]) * p.face)
 	var d: Vector2 = pose[0] + Vector2(11, 5).rotated(pose[1])
 	var sag := 9.0 + sin(p.anim * 2.0) * (1.2 if p.moving else 0.0) - p.whirl * 2.0
 	var b := a + Vector2(3, sag)
@@ -500,12 +527,11 @@ func _belt(p: Player, pose: Array, at: Vector2) -> void:
 		var q := a.bezier_interpolate(b, c, d, t)
 		var u := a.bezier_derivative(b, c, d, t).normalized()
 		draw_set_transform(at + Vector2(q.x * p.face, q.y), atan2(u.y, u.x) * p.face, Vector2(p.face, 1))
-		_box(-0.9, -2.4, 1.8, 5.2, Color("0e0c14"))
-		_box(-0.5, -1.8, 1.0, 2.8, Color("d8a848"))
-		_box(-0.5, 1.0, 1.0, 1.4, Color("b8693a"))
+		draw_texture_rect_region(PACK, Rect2(-2, -4, 4, 7), Rect2(48, 0, 4, 7))
 	draw_set_transform(Vector2.ZERO)
 
 
+const PACK := preload("res://art/pack.png")  ## tools/gen_pack.py
 const SPIN := preload("res://art/spin.png")  ## tools/gen_spin.py
 
 

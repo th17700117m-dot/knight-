@@ -42,9 +42,17 @@ def joint(a, b, l0, l1, side):
 # --- 변이 고릴라 -------------------------------------------------------------
 
 ARM, LEG = (31.0, 31.0), (20.0, 19.0)
-G_SETS = {"walk": 0, "run": 24, "beat": 48, "beats": 20, "lift": 68, "lifts": 14, "toss": 82, "tosses": 10, "raise": 92, "raises": 10,
-          "smash": 102, "smashes": 12, "roar": 114, "roars": 16, "lie": 130}
-G_CELLS = 131
+G_PLAN = [("walk", 24), ("run", 24), ("beat", 26), ("lift", 18), ("toss", 16), ("raise", 12), ("smash", 20), ("roar", 26), ("swipe", 14), ("idle", 20), ("hurt", 7), ("die", 42)]
+G_MANY = {"beat": "beats", "lift": "lifts", "toss": "tosses", "raise": "raises", "smash": "smashes", "roar": "roars", "swipe": "swipes", "idle": "idles", "hurt": "hurts", "die": "dies"}
+G_SETS = {}
+G_CELLS = 0
+for _n, _k in G_PLAN:
+    G_SETS[_n] = G_CELLS
+    if _n in G_MANY:
+        G_SETS[G_MANY[_n]] = _k
+    G_CELLS += _k
+G_SETS["lie"] = G_CELLS - 1
+G_SETS["walk"] = 24  # 이 이름만은 칸 수 (걷기는 늘 맨 앞)
 
 
 def step(ph, reach, lift, x, y):
@@ -56,42 +64,112 @@ def step(ph, reach, lift, x, y):
     return (x + reach * (-1 + 2 * ease(q)), y - lift * math.sin(q * math.pi))
 
 
-def gorilla_poses():
+def soft(t):
+    return t * t * (3 - 2 * t)
+
+
+def fall(t):
+    return t * t
+
+
+def snap(t):
+    """먼저 확 가고 끝에서 천천히 멎는다"""
+    return 1 - (1 - t) ** 2.6
+
+
+def film(*keys):
+    """[(칸, 자세[, 빠르기])...]"""
     out = []
-    for i in range(24):  # 주먹으로 땅을 짚고 걷는다
+    for (a, p, *_), (b, q, *how) in zip(keys, keys[1:]):
+        f = how[0] if how else soft
+        out += [lerp(p, q, f((i - a) / (b - a))) for i in range(a, b)]
+    return out + [keys[-1][1]]
+
+
+def tremble(frames, a, b, k=1.0):
+    """a~b 칸에서 힘을 주어 떤다"""
+    for i in range(a, min(b, len(frames))):
+        q = dict(frames[i])
+        s = k * (1 if i % 2 else -1)
+        q["sh"] = (q["sh"][0] + 0.5 * s, q["sh"][1] + 0.3 * s)
+        q["head"] = (q["head"][0] + 0.4 * s, q["head"][1])
+        q["jaw"] = q["jaw"] + 0.06 * s
+        frames[i] = q
+    return frames
+
+
+def gorilla_poses():
+    """등뼈(골반 -> 어깨), 머리, 네 손발의 자리. roll: 가까운 쪽 어깨가 앞(+)이나 뒤(-)로 밀린 정도"""
+    out = []
+    base = dict(hip=(-23, -38), sh=(20, -66), head=(20, 7), tilt=0.1, jaw=0.15, hn=(26, -15), hf=(33, -13), fn=(-24, -4), ff=(-12, -4), roll=0.0)
+    for i in range(24):  # 주먹으로 땅을 짚고 걷는다. 짚은 쪽 어깨에 몸무게가 실려 등이 파도친다
         ph = i / 24 * TAU
-        bob = math.sin(ph * 2)
-        out.append(dict(hip=(-23, -38 + bob), sh=(20 + 0.8 * math.sin(ph), -66 - 1.6 * bob), head=(20, 7 + 1.2 * math.sin(ph * 2 + 1)), tilt=0.1, jaw=0.15 + 0.1 * math.sin(ph),
-                        hn=step(ph, 17, 11, 25, -15), hf=step(ph + math.pi, 17, 11, 27, -13),
-                        fn=step(ph + math.pi * 1.1, 13, 7, -21, -4), ff=step(ph + 0.1 * math.pi, 13, 7, -17, -4)))
-    for i in range(24):  # 앞주먹을 같이 던지며 달려든다
+        load = math.cos(ph * 2 - 0.5)
+        out.append(dict(hip=(-23 + 1.2 * math.sin(ph), -38 + 1.7 * math.sin(ph * 2 - 0.4)), sh=(20 + 1.6 * math.sin(ph * 2 + 0.6), -66 + 2.2 * load), head=(20 + 0.8 * math.sin(ph * 2 - 0.6), 7 - 1.6 * math.cos(ph * 2 - 1.3)),
+                        tilt=0.1 + 0.05 * math.sin(ph * 2 - 1.0), jaw=0.16 + 0.08 * math.sin(ph), roll=5.5 * math.cos(ph - 0.35),
+                        hn=step(ph, 19, 13, 26, -15), hf=step(ph + math.pi, 19, 13, 29, -13),
+                        fn=step(ph + math.pi * 1.12, 15, 8, -20, -4), ff=step(ph + 0.12 * math.pi, 15, 8, -15, -4)))
+    for i in range(24):  # 앞주먹을 같이 던지며 달려든다: 몸을 접었다가 길게 편다
         ph = i / 24 * TAU
         s, k = math.sin(ph), math.cos(ph)
-        out.append(dict(hip=(-22 - 2 * k, -37 - 6 * s), sh=(21 + 3 * k, -61 + 7 * s), head=(23, 9 - 3 * s), tilt=0.05 - 0.12 * s, jaw=0.9,
-                        hn=step(ph, 27, 16, 26, -15), hf=step(ph + 0.5, 27, 16, 29, -13),
-                        fn=step(ph + math.pi, 22, 12, -13, -4), ff=step(ph + math.pi + 0.5, 22, 12, -9, -4)))
-    stand = dict(hip=(-9, -39), sh=(1, -93), head=(12, -12), tilt=-0.1, jaw=0.8, hn=(26, -56), hf=(30, -58), fn=(-17, -4), ff=(7, -4))
-    for i in range(20):  # 일어서서 가슴을 번갈아 두드린다
-        q = i / 20 * TAU * 2
-        a, b = max(0, math.sin(q)), max(0, -math.sin(q))
-        out.append(dict(stand, sh=(1 + 0.8 * math.sin(q * 2), -93 + 1.2 * abs(math.cos(q))), jaw=0.9 + 0.25 * math.sin(q * 2), tilt=-0.28,
-                        hn=(16 + 20 * a, -74 - 10 * a), hf=(18 + 20 * b, -76 - 10 * b), near_in=1))
-    low = dict(hip=(-16, -33), sh=(16, -62), head=(18, 4), tilt=0.25, jaw=0.3, hn=(41, -17), hf=(45, -16), fn=(-22, -4), ff=(6, -4))
-    up = dict(hip=(-9, -39), sh=(-1, -92), head=(11, -10), tilt=-0.25, jaw=1.0, hn=(-26, -138), hf=(33, -140), fn=(-19, -4), ff=(9, -4))
-    back = lerp(up, dict(up, sh=(-9, -90), hn=(-38, -134), hf=(17, -142)), 1.0)
-    out += through([low, low, lerp(low, up, 0.55), up, back], 14)
-    fling = dict(hip=(-6, -36), sh=(14, -84), head=(16, -4), tilt=0.15, jaw=1.1, hn=(60, -104), hf=(64, -108), fn=(-21, -4), ff=(16, -4))
-    down = dict(hip=(-14, -36), sh=(21, -68), head=(20, 4), tilt=0.2, jaw=0.5, hn=(52, -30), hf=(55, -36), fn=(-22, -4), ff=(10, -4))
-    walk0 = out[0]
-    out += through([back, fling, down, lerp(down, walk0, 0.6)], 10)
-    high = dict(hip=(-10, -40), sh=(0, -95), head=(12, -11), tilt=-0.3, jaw=1.0, hn=(10, -150), hf=(20, -152), fn=(-20, -4), ff=(6, -4))
-    out += through([walk0, lerp(walk0, high, 0.6), high, dict(high, sh=(-3, -97))], 10)
-    slam = dict(hip=(-19, -34), sh=(24, -56), head=(20, 6), tilt=0.3, jaw=1.1, hn=(44, -15), hf=(49, -14), fn=(-26, -4), ff=(-10, -4))
-    out += through([lerp(high, slam, 0.55), slam], 3) + [slam, dict(slam, sh=(24, -54))] + through([slam, slam, lerp(slam, walk0, 0.8)], 7)
-    howl = dict(hip=(-23, -37), sh=(17, -69), head=(19, -9), tilt=-0.55, jaw=1.35, hn=(30, -15), hf=(34, -13), fn=(-23, -4), ff=(-13, -4))
-    out += through([walk0, lerp(walk0, dict(howl, sh=(19, -60), head=(20, 8), tilt=0.3), 1.0), howl], 6)
-    out += [dict(howl, jaw=1.35 + 0.1 * math.sin(i * 1.9), sh=(17 + 0.5 * math.sin(i * 2.4), -69), tilt=-0.55 + 0.04 * math.sin(i * 1.3)) for i in range(10)]
-    out.append(dict(hip=(-23, -30), sh=(22, -40), head=(24, 6), tilt=0.5, jaw=0.9, hn=(50, -14), hf=(56, -10), fn=(-40, -2), ff=(-46, 6), lie=True))
+        out.append(dict(hip=(-22 - 4 * k, -38 - 7.5 * s), sh=(21 + 5 * k, -61 + 8.5 * s), head=(23 + 1.5 * k, 8 - 4.5 * s), tilt=0.02 - 0.2 * s, jaw=0.85 + 0.2 * k, roll=3 * k,
+                        hn=step(ph, 31, 19, 26, -15), hf=step(ph + 0.55, 31, 19, 30, -13),
+                        fn=step(ph + math.pi, 26, 14, -12, -4), ff=step(ph + math.pi + 0.55, 26, 14, -7, -4)))
+    stand = dict(hip=(-9, -39), sh=(1, -93), head=(12, -12), tilt=-0.15, jaw=0.8, hn=(26, -56), hf=(30, -58), fn=(-19, -4), ff=(7, -4), roll=0.0)
+    crouch = dict(base, hip=(-22, -31), sh=(17, -56), head=(20, 9), tilt=0.3, jaw=0.1, fn=(-21, -4), ff=(-4, -4))
+
+    # 가슴 치기: 웅크렸다 벌떡 일어나 넷을 치고, 앞으로 쏟아지며 달릴 자세를 잡는다
+    def beat(near):  # 한 손은 가슴을 치고 다른 손은 멀리 벌어진다
+        hit, away = (14, -73), (43, -86)
+        return dict(stand, sh=(-1.5, -94), head=(12, -13), tilt=-0.36, jaw=1.15, near_in=1, roll=-2.5 if near else 2.5,
+                    hn=hit if near else away, hf=(away[0] + 3, away[1] - 4) if near else (17, -76))
+    rise = dict(stand, sh=(2, -95), hn=(36, -96), hf=(42, -98), near_in=1, tilt=-0.3, jaw=1.0)
+    out += film((0, base), (4, crouch), (8, rise, snap), (10, beat(True), fall), (11, dict(beat(True), sh=(0, -92))), (13, beat(False), fall), (14, dict(beat(False), sh=(0, -92))),
+                (16, beat(True), fall), (17, dict(beat(True), sh=(0, -92))), (19, beat(False), fall), (21, dict(rise, sh=(4, -92), hn=(40, -84), hf=(45, -88), jaw=1.2)),
+                (25, dict(crouch, hip=(-25, -34), sh=(20, -54), hn=(36, -15), hf=(41, -13), jaw=0.8, tilt=0.12), fall))
+    # 차 들기: 밑에 손을 넣고, 등을 세워 끌어올린 뒤, 머리 위에서 뒤로 젖힌다
+    low = dict(hip=(-18, -31), sh=(17, -58), head=(18, 5), tilt=0.3, jaw=0.2, hn=(41, -17), hf=(45, -16), fn=(-25, -4), ff=(4, -4), roll=0.0)
+    chest = dict(hip=(-13, -35), sh=(9, -80), head=(14, -4), tilt=0.0, jaw=0.7, hn=(34, -70), hf=(43, -72), fn=(-24, -4), ff=(8, -4), roll=0.0)
+    up = dict(hip=(-9, -39), sh=(-1, -92), head=(11, -10), tilt=-0.25, jaw=1.0, hn=(-26, -138), hf=(33, -140), fn=(-22, -4), ff=(9, -4), roll=0.0)
+    back = dict(up, hip=(-7, -38), sh=(-10, -89), hn=(-39, -133), hf=(16, -141), tilt=-0.35)
+    out += tremble(film((0, base), (3, low), (6, dict(low, hip=(-19, -29), sh=(16, -55), jaw=0.6)), (10, chest), (13, up, snap), (17, back)), 5, 16)
+    # 던지기: 허리부터 앞으로 채고, 두 팔이 따라 내려오며 앞으로 쏠렸다가 네 발로 선다
+    fling = dict(hip=(-4, -37), sh=(16, -85), head=(17, -4), tilt=0.12, jaw=1.2, hn=(60, -110), hf=(65, -112), fn=(-24, -4), ff=(18, -4), roll=2.0)
+    down = dict(hip=(-13, -35), sh=(25, -62), head=(21, 5), tilt=0.28, jaw=0.6, hn=(56, -24), hf=(60, -28), fn=(-27, -4), ff=(12, -4), roll=3.0)
+    out += film((0, back), (2, fling, fall), (5, down), (8, dict(down, hip=(-15, -33), sh=(25, -58), hn=(50, -15), hf=(56, -13))), (15, dict(base, jaw=0.3)))
+    # 치켜들기: 일어서며 두 주먹을 모아 올리고, 끝에서 뒤로 휜다
+    high = dict(hip=(-10, -40), sh=(-1, -95), head=(12, -11), tilt=-0.3, jaw=0.9, hn=(8, -152), hf=(16, -153), fn=(-21, -4), ff=(6, -4), roll=0.0)
+    arch = dict(high, hip=(-5, -39), sh=(-9, -92), head=(12, -12), tilt=-0.42, jaw=1.25, hn=(-20, -146), hf=(-11, -148))
+    out += film((0, base), (3, crouch), (7, high, snap), (11, arch))
+    # 내리찍기: 0~1 내려오는 중, 2에서 닿는다. 몸이 눌렸다가 되튀고, 숨을 몰아쉬며 천천히 일어선다
+    slam = dict(hip=(-20, -35), sh=(25, -52), head=(20, 7), tilt=0.36, jaw=1.2, hn=(46, -15), hf=(51, -14), fn=(-28, -4), ff=(-9, -4), roll=0.0)
+    pant = dict(slam, hip=(-22, -34), sh=(22, -56), head=(20, 9), tilt=0.42, jaw=0.7)
+    out += film((0, lerp(arch, slam, 0.5)), (1, lerp(arch, slam, 0.82)), (2, dict(slam, sh=(26, -48), hip=(-18, -37)), fall), (4, dict(slam, sh=(24, -56))), (6, slam), (9, pant), (12, dict(pant, sh=(22, -59), jaw=0.95)), (19, base))
+    # 울부짖기: 숨을 들이켜며 몸을 접었다가, 두 주먹으로 버티고 고개를 치켜들어 내지른다
+    howl = dict(hip=(-24, -37), sh=(17, -71), head=(20, -9), tilt=-0.6, jaw=1.55, hn=(31, -15), hf=(38, -13), fn=(-26, -4), ff=(-13, -4), roll=0.0)
+    gulp = dict(base, hip=(-25, -34), sh=(14, -56), head=(18, 10), tilt=0.42, jaw=0.05, hn=(29, -15), hf=(36, -13))
+    out += tremble(film((0, base), (6, gulp), (7, dict(gulp, sh=(13, -55))), (10, howl, snap), (15, dict(howl, sh=(18, -69), tilt=-0.5)), (20, dict(howl, sh=(16, -70), jaw=1.4)), (25, base)), 9, 21, 1.3)
+    # 후려치기: 뒤로 뺐다가 앞을 쓸고, 팔 무게에 끌려 몸이 돈다
+    cock = dict(base, hip=(-20, -38), sh=(10, -74), head=(17, 0), tilt=-0.05, jaw=0.6, hn=(-32, -78), hf=(36, -13), roll=-7.0)
+    swat = dict(base, hip=(-19, -37), sh=(26, -66), head=(20, 5), tilt=0.15, jaw=1.25, hn=(76, -46), hf=(34, -13), roll=7.0)
+    past = dict(swat, sh=(25, -61), hn=(58, -20), jaw=0.8, roll=6.0)
+    out += film((0, lerp(base, cock, 0.7)), (2, cock), (4, swat, fall), (6, past), (9, dict(past, hn=(45, -15), sh=(23, -61))), (13, base))
+    for i in range(20):  # 숨쉬기: 등이 부풀고, 몸무게를 옮기며 고개가 느리게 돈다
+        q = math.sin(i / 20 * TAU)
+        r = math.sin(i / 20 * TAU - 0.9)
+        out.append(dict(base, hip=(-23, -38 - 0.5 * q), sh=(20 + 0.6 * r, -66 - 1.7 * q), head=(20 + 0.5 * r, 7 - 1.0 * r), tilt=0.12 + 0.05 * r, jaw=0.2 + 0.14 * max(0, -q), roll=1.0 * r))
+    ouch = dict(base, hip=(-25, -37), sh=(12, -72), head=(16, -5), tilt=-0.5, jaw=1.2, hn=(18, -30), roll=-6.0)
+    out += film((0, lerp(base, ouch, 0.6)), (1, ouch, snap), (3, dict(ouch, sh=(14, -68), hn=(24, -17))), (6, base))
+    # 죽음: 벌떡 젖혀졌다가 비틀거리며 물러나고, 가슴을 한 번 쳐 보려다 팔이 풀린다. 주먹으로 버티다 팔이 꺾여 얼굴부터 무너진다
+    reel = dict(stand, hip=(-13, -38), sh=(-14, -90), head=(9, -13), tilt=-0.6, jaw=1.5, hn=(12, -104), hf=(24, -108), fn=(-29, -4), ff=(5, -4), near_in=1)
+    sway = dict(stand, hip=(-15, -37), sh=(-4, -89), head=(13, -5), tilt=0.15, jaw=0.6, hn=(16, -46), hf=(24, -44), fn=(-34, -4), ff=(-2, -4), near_in=1)
+    weak = dict(sway, sh=(-1, -88), hn=(17, -68), head=(14, -4), tilt=0.25)
+    prop = dict(hip=(-22, -31), sh=(20, -58), head=(20, 10), tilt=0.5, jaw=0.5, hn=(37, -15), hf=(45, -13), fn=(-32, -4), ff=(-14, -4), roll=0.0)
+    flat = dict(hip=(-28, -20), sh=(20, -27), head=(27, 12), tilt=0.28, jaw=0.75, hn=(66, -10), hf=(38, -6), fn=(-58, -4), ff=(-52, -3), roll=4.0)
+    dead = film((0, lerp(base, reel, 0.5)), (3, reel, snap), (8, sway), (12, dict(sway, sh=(2, -90), hip=(-13, -38), hn=(38, -78), jaw=0.8)), (14, weak, fall), (17, dict(weak, hn=(18, -40), tilt=0.4)),
+                (22, prop, fall), (24, dict(prop, sh=(20, -53))), (28, dict(prop, sh=(18, -60), head=(20, 3), tilt=0.05, jaw=1.1)), (30, dict(prop, jaw=0.4)),
+                (35, dict(flat, sh=(22, -24)), fall), (37, dict(flat, sh=(20, -31), hip=(-28, -22), head=(26, 8))), (39, flat, fall), (41, flat))
+    out += [dict(p, sink=max(0.0, min(1.0, (i - 30) / 5)), eyes=i < 37) for i, p in enumerate(dead)]
     assert len(out) == G_CELLS, len(out)
     return out
 
@@ -213,7 +291,7 @@ def draw_all(jobs):
 def gorilla(G):
     cells = draw_all([("g", p) for p in gorilla_poses()])
     G.SETS["boss10"] = {**G_SETS, "gaits": 1, "cycles": [56.0, 96.0]}
-    G.SETS["boss10"].update(walk=24, step=24)
+    G.SETS["boss10"].update(walk=0, step=24)
     G.HIT.setdefault("boss10", []).append([[G.box(*r) for r in hits] for _, hits in cells])
     G.sheet([[im for im, _ in cells]], "boss10.png")
 

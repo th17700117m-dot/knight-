@@ -356,11 +356,78 @@ def torn_arm(c, s, a, b, up, fore, ws, ink, hand, fingers=4):
     return m
 
 
-def half_cell(G, legs, a, b, lean):
+def whip(c, s, path):
+    """늘어난 괴물 팔: 어깨에서 손끝까지 가늘어지는 한 줄기. 살이 찢겨 힘줄이 드러나고 뼈마디가 튀어나온다"""
+    pts = [s, *path]
+    fine = []
+    for i in range(len(pts) - 1):  # 부드럽게 잇는다
+        p0, p1, p2, p3 = pts[max(0, i - 1)], pts[i], pts[i + 1], pts[min(len(pts) - 1, i + 2)]
+        for k in range(5):
+            t = k / 5
+            fine.append(tuple(0.5 * (2 * b + (d - a) * t + (2 * a - 5 * b + 4 * d - e) * t * t + (3 * b - a - 3 * d + e) * t ** 3) for a, b, d, e in zip(p0, p1, p2, p3)))
+    fine.append(pts[-1])
+    n = len(fine) - 1
+    ws = [6.2 - 3.0 * (i / n) + 0.9 * math.sin(i * 1.3) * (1 - i / n) for i in range(n + 1)]
+    q, w = fine[-2], fine[-1]
+    claw(c, w, math.atan2(w[0] - q[0], w[1] - q[1]), 7.4, HIDE, 0.3, 1.1)
+    for i in range(3, n - 1, 4):  # 뼈마디
+        u, v = fine[i], fine[i + 1]
+        d = math.atan2(v[1] - u[1], v[0] - u[0])
+        nx, ny = math.sin(d), -math.cos(d)
+        if ny > 0:
+            nx, ny = -nx, -ny
+        c.shape([(u[0] - 2, u[1]), (u[0] + nx * (ws[i] + 3.6) - 1.5, u[1] + ny * (ws[i] + 3.6)), (u[0] + 2.4, u[1])], BONE, seam=False)
+    m = c.limb(fine, ws, HIDE, 0.34, 1)
+    for i in range(1, n):  # 벗겨진 살: 군데군데 끊긴다
+        if i % 5 == 0:
+            continue
+        u, v = fine[i], fine[i + 1]
+        c.line([u, v], MEAT.line, 3, m)
+        c.line([u, v], MEAT.base, 2, m)
+        if i % 5 in (2, 3):
+            c.line([(u[0], u[1] - 1), (v[0], v[1] - 1)], MEAT.light, 1, m)
+    c.spatter(m, [(*fine[2], 1.8), (*fine[n // 2], 1.6), (*fine[n - 3], 1.6)], 9, (hexed(MEAT.base), hexed(MEAT.light)))
+
+
+def scalpel(c, p, d, long=11):
+    """수술칼: 가는 손잡이와 휜 날"""
+    e, t = polar(p, d, long * 0.55), polar(p, d, long)
+    c.line([p, e], STEEL.shade, 2)
+    c.line([p, e], STEEL.light, 1)
+    n = polar((0, 0), d + math.pi / 2, 1.4)
+    c.shape([(e[0] - n[0] * 0.6, e[1] - n[1] * 0.6), t, (e[0] + n[0], e[1] + n[1])], STEEL, seam=False)
+
+
+def vial(c, p, d):
+    """마개 달린 유리병. 탁한 녹슨 빛 약이 찰랑인다"""
+    e = polar(p, d, 6)
+    c.limb([p, e], [2.6, 2.6], Ink("#2a1a14", "#7a4a26", "#b87838", "#e8b878"), 0.36, 1)
+    c.line([polar(p, d, -2.6), polar(p, d, -0.6)], "#c8ccd0", 2)
+    c.dots([(e[0] - 1, e[1] - 1)], "#f4e4c4", 1)
+
+
+def syringe(c, p, d, left):
+    """주사기. left: 남은 약(0~1)"""
+    a, e, t = polar(p, d, -3), polar(p, d, 5.5), polar(p, d, 10)
+    c.line([e, t], "#dfe5ea", 1)
+    c.limb([a, e], [1.7, 1.7], Ink("#23262e", "#7d8894", "#b4c0c8", "#e4ecf0"), 0.36, 1)
+    if left > 0.05:
+        c.line([e, polar(e, d, -7.5 * left)], "#b01c34", 2)
+    k = polar(a, d, -4.5 * left - 0.5)
+    c.line([a, k], STEEL.base, 1)
+    n = polar((0, 0), d + math.pi / 2, 2.0)
+    c.line([(k[0] - n[0], k[1] - n[1]), (k[0] + n[0], k[1] + n[1])], STEEL.light, 1)
+
+
+def half_cell(G, legs, a, b, lean, hold="saw", path=None, nod=0.0, left=1.0, jut=0.0):
+    """hold: 사람 손에 든 것, path: 늘어난 팔이 지나는 자리(발끝 기준), nod: 고개, left: 주사기에 남은 약, jut: 등뼈가 더 솟은 만큼"""
     c = Page(*HALF, *HALF_FOOT)
     m = G.Man(None, G.plan(1.22, chest=8.6, waist=6.2), legs, lean, 0.05)
     (x, y), s, n = m.hip, m.shoulder, m.neck
-    torn_arm(c, (s[0] - 3, s[1] + 1), *b, 17, 19, [5.4, 5.8, 5.2, 6.4, 5.6, 4.4], HIDE, 6.8, 3)
+    if path:
+        whip(c, (s[0] - 3, s[1] + 1), path)
+    else:
+        torn_arm(c, (s[0] - 3, s[1] + 1), *b, 17, 19, [5.4, 5.8, 5.2, 6.4, 5.6, 4.4], HIDE, 6.8, 3)
     # 먼 쪽은 괴물 다리, 가까운 쪽은 사람 다리
     knee, ankle, t = m.legs[1]
     foot(c, ankle, t, HIDE2, 1.0)
@@ -384,6 +451,7 @@ def half_cell(G, legs, a, b, lean):
     lump = ring([(s[0] + 0.4, s[1] - 4.4), (s[0] - 6, s[1] - 6), (s[0] - 12, s[1] - 1), (mid(s, m.hip)[0] - 12.6, mid(s, m.hip)[1] - 1), (x - 10.4, y - 3), (x - 5, y + 3.6), (x - 0.4, y + 3), (x + 0.6, y - 5), (mid(s, m.hip)[0] + 1.0, mid(s, m.hip)[1])], 5)
     for q, l, t in ((0.0, 9, 2.62), (0.24, 10, 2.36), (0.48, 9, 2.12), (0.72, 7.5, 1.9)):  # 등을 뚫고 나온 뼈
         o = (mid(s, m.hip, q)[0] - 9.4, mid(s, m.hip, q)[1] - 1)
+        l += jut * 5.0
         e = polar(o, -t, l)
         u = polar((0, 0), -t + math.pi / 2, 2.0)
         c.shape([(o[0] + u[0], o[1] + u[1]), e, (o[0] - u[0], o[1] - u[1])], BONE, dark=[[o, e, (o[0] + u[0], o[1] + u[1])]])
@@ -406,7 +474,7 @@ def half_cell(G, legs, a, b, lean):
         c.dots([(q[0] - 1, q[1] + 1), (q[0], q[1] + 1)], "#5c1a22", 1)
         if k % 2:
             c.line([q, (q[0] + 2.4 + (k * 5 % 3), q[1] + (1 if k % 4 == 1 else -1))], "#a8222a", 1)
-    k = m.skull
+    k = (m.skull[0] + math.sin(nod) * 4.0, m.skull[1] + (1 - math.cos(nod)) * 6.0)
     c.shape([(n[0] - 3.4, n[1] - 4), (n[0] + 2.8, n[1] - 4), (n[0] + 3, n[1] + 1.4), (n[0] - 3.8, n[1] + 1.4)], Ink("#4a2c2a", "#5c2f3a", "#936655", "#936655"), dark=[[(n[0] - 5, n[1] - 5), (n[0] + 0.2, n[1] - 5), (n[0] + 0.2, n[1] + 2), (n[0] - 5, n[1] + 2)]], seam=False)
     c.stamp(HEAD2, FACE2, (k[0] - 7.6, k[1] - 9.4))
     # 톱을 쥔 사람 팔
@@ -415,7 +483,17 @@ def half_cell(G, legs, a, b, lean):
     w = polar(e, a[1], 9.5 * 1.22)
     t = polar(w, a[1], 1.6)
     c.limb([q, mid(q, e), e, w], [3.6, 3.1, 2.8, 2.3], COAT, 0.36, 1, 6)
-    saw(c, t, a[1])
+    if hold == "saw":
+        saw(c, t, a[1])
+    else:  # 톱은 허리에 걸어 둔다
+        pass
+    if hold == "scalpel":
+        for q in (-0.42, 0.0, 0.42):
+            scalpel(c, polar(t, a[1], 0.6), a[1] + q)
+    elif hold == "vial":
+        vial(c, polar(t, a[1], 1.0), a[1])
+    elif hold == "syringe":
+        syringe(c, t, a[1] + 1.35, left)
     g = c.limb([w, polar(w, a[1], 3)], [2.3, 2.4], GLOVE, 0.4, 0)
     for r in (-0.6, 0.6):
         f = polar(polar(w, a[1], 2.4), a[1] + math.pi / 2, r * 1.6)
@@ -442,21 +520,102 @@ def foot(c, ankle, a, ink, k=1.0, bone=BONE):
     c.shape([q(-2.2, -3), q(1.8, -3), q(5, -0.6), q(4.2, 2.3), q(-3.4, 2.3), q(-3.8, 0.4)], ink, dark=[[q(-4, 1.1), q(6, 1.1), q(6, 3), q(-4, 3)]])
 
 
-HALF, HALF_FOOT = (152, 112), (76, 108)  # 팔과 톱을 다 뻗어도 잘리지 않는 칸
+HALF, HALF_FOOT = (330, 136), (112, 132)  # 늘어난 팔을 다 뻗어도 잘리지 않는 칸
+
+
+HALF_SETS = {}
+
+
+def half_poses(G):
+    """한 칸 = (다리, 사람 팔, 괴물 팔, 숙임, 덧붙이는 것)"""
+    from apes import fall, film, snap
+    W = G.WALK
+    out = []
+    P = lambda legs, a, b, lean, nod=0.0, left=1.0, jut=0.0: dict(legs=legs, a=a, b=b, lean=lean, nod=nod, left=left, jut=jut)
+
+    def add(name, many, frames, **more):
+        HALF_SETS[name] = len(out)
+        if many:
+            HALF_SETS[many] = len(frames)
+        out.extend({**p, **more} for p in frames)
+    REST = [(0.2, 0.3), (-0.25, 0.25)]
+    WIDE = [(0.55, 0.55), (-0.5, 0.35)]
+    rest = P(REST, (0.4, 0.9), (-0.72, -0.3), 0.22)
+    ready = P([(0.4, 0.5), (-0.4, 0.4)], (2.7, 3.0), (-1.6, -2.2), 0.0)
+    slash = P([(0.7, 0.6), (-0.6, 0.3)], (1.3, 1.5), (1.0, 1.4), 0.45)
+    walk = []
+    for i in range(W):
+        ph = i / W * math.tau
+        walk.append(P(G.walk(i * 8 / W, 0.5, 0.8, 0.25), (0.4 + 0.15 * math.sin(ph), 0.9), (-0.72 + 0.12 * math.cos(ph), -0.3 + 0.1 * math.sin(ph)), 0.22 + 0.03 * math.sin(ph * 2), 0.1 * math.sin(ph * 2)))
+    add("walk", "", walk)
+    HALF_SETS["walk"] = W
+    end = dict(slash, a=(0.6, 0.5), b=(0.3, 0.8), lean=0.5)
+    add("attack", "", film((0, rest), (4, ready), (6, dict(ready, lean=-0.08)), (8, slash, fall), (10, end), (13, rest)))
+    # 메스: 가운 안에서 세 자루를 뽑아 어깨 너머로 당겼다가, 허리를 틀어 뿌린다
+    pull = P(REST, (-0.2, 1.5), (-0.5, 0.1), 0.14, 0.2)
+    cock = P([(0.35, 0.4), (-0.45, 0.35)], (2.3, 3.6), (0.7, 1.1), -0.12)
+    loose = P(WIDE, (1.75, 1.6), (-0.9, -1.3), 0.42)
+    after = P(WIDE, (0.7, 0.5), (-1.0, -0.9), 0.5, 0.2)
+    add("fan", "fans", film((0, rest), (3, pull), (4, pull), (8, cock), (10, dict(cock, lean=-0.18)), (12, loose, fall), (14, after), (17, rest)))
+    for p in out[-18:]:
+        p["hold"] = ""
+    for i in range(3, 12):
+        out[HALF_SETS["fan"] + i]["hold"] = "scalpel"
+    # 약병: 밑에서 위로 크게 던져 올린다
+    lob = P(WIDE, (2.4, 2.7), (-1.0, -0.7), -0.1, -0.2)
+    add("vial", "vials", film((0, rest), (3, pull), (4, pull), (8, P([(0.3, 0.4), (-0.4, 0.4)], (-0.9, -0.4), (0.8, 1.0), 0.3, 0.2)), (9, P([(0.3, 0.5), (-0.4, 0.45)], (-1.05, -0.6), (0.9, 1.1), 0.34, 0.2)), (12, lob, fall), (14, dict(lob, a=(2.8, 3.1))), (17, rest)))
+    for i, p in enumerate(out[-18:]):
+        p["hold"] = "vial" if 3 <= i < 12 else ""
+    # 늘어나는 팔: 몸 뒤로 감아올렸다가 바닥을 훑고, 끌어당긴다
+    curl = [(-26, -92), (-46, -80), (-50, -58), (-34, -50), (-24, -62)]
+    far = [(20, -40), (52, -13), (92, -7), (132, -8), (172, -12)]
+    over = [(22, -46), (54, -20), (86, -9), (112, -12), (134, -22)]
+    home = [(-8, -46), (-12, -36), (-16, -28), (-18, -22), (-20, -16)]
+    keys = [(0, home, rest), (6, curl, P([(0.45, 0.6), (-0.4, 0.5)], (0.9, 1.3), (0, 0), -0.14)), (9, [(x - 5, y - 4) for x, y in curl], P([(0.5, 0.8), (-0.4, 0.7)], (0.9, 1.3), (0, 0), -0.2)),
+            (12, far, P([(0.95, 1.0), (-0.65, 0.4)], (-0.5, 0.2), (0, 0), 0.6, 0.1), fall), (14, [(x * 1.03, y) for x, y in far], P([(0.95, 1.0), (-0.65, 0.4)], (-0.6, 0.1), (0, 0), 0.62, 0.1)),
+            (17, over, P([(0.8, 0.8), (-0.6, 0.4)], (0.0, 0.6), (0, 0), 0.45)), (21, home, rest)]
+    body = film(*[(i, p, *f) for i, _, p, *f in keys])
+    arm = film(*[(i, dict(path=tuple(q)), *f) for i, q, _, *f in keys])
+    add("whip", "whips", [{**p, "path": [tuple(q) for q in w["path"]]} for p, w in zip(body, arm)], hold="saw")
+    # 주사: 약을 꺼내 제 목에 꽂고 밀어 넣는다. 등뼈가 솟고 몸이 부푼다
+    up = P(REST, (1.7, 2.9), (0.3, 0.9), -0.05, -0.2)
+    stab = P(REST, (1.25, 3.5), (0.5, 1.2), 0.12, 0.3)
+    done = dict(stab, left=0.0, lean=0.2, b=(0.9, 1.7), jut=0.5)
+    burst = P(WIDE, (-0.7, -0.4), (-1.1, -1.6), -0.22, -0.4, 0.0, 1.0)
+    add("inject", "injects", film((0, rest), (3, pull), (4, pull), (8, up), (10, stab, fall), (11, stab), (17, done), (18, done), (21, burst, snap), (25, dict(burst, lean=-0.2)), (28, dict(rest, jut=0.6))))
+    for i, p in enumerate(out[-29:]):
+        p["hold"] = "syringe" if 3 <= i < 20 else ""
+        if 11 <= i < 21:  # 부들부들 떤다
+            p["lean"] += 0.035 * (1 if i % 2 else -1)
+            p["b"] = (p["b"][0] + 0.12 * (1 if i % 2 else -1), p["b"][1])
+    # 머리를 맞아 약을 놓치고 비틀거린다
+    ouch = P([(0.5, 0.4), (-0.15, 0.6)], (2.0, 2.5), (-1.3, -1.8), -0.42, -0.6)
+    bow = P([(0.3, 0.7), (-0.4, 0.6)], (0.9, 2.2), (0.2, 0.5), 0.5, 0.6)
+    add("reel", "reels", film((0, dict(ouch, lean=-0.2)), (2, ouch, snap), (6, bow), (10, dict(bow, lean=0.55)), (14, rest)), hold="")
+    run = []
+    for i in range(16):  # 돌진: 큰 팔로 땅을 긁으며 톱을 뒤로 끈다
+        ph = i / 16 * math.tau
+        run.append(P(G.walk(i / 2, 0.95, 1.5, 0.3), (-0.9 + 0.12 * math.sin(ph * 2), -1.2), (0.95 + 0.4 * math.sin(ph), 0.35 + 0.5 * math.sin(ph)), 0.62 + 0.04 * math.sin(ph * 2)))
+    add("run", "", run)
+    sink = P([(0.95, 1.5), (0.1, 1.4)], (-0.8, -0.9), (-0.9, -1.1), 0.6)
+    fly = P([(0.9, 1.4), (-0.3, 1.2)], (2.7, 3.1), (2.5, 3.0), 0.1)
+    drop_ = P([(0.75, 0.9), (-0.2, 1.0)], (2.2, 2.6), (2.2, 2.7), 0.35)
+    land = P([(1.05, 1.6), (-0.4, 1.4)], (0.9, 0.9), (1.0, 0.7), 0.75)
+    add("leap", "leaps", film((0, rest), (4, sink), (5, dict(sink, lean=0.66)), (8, fly, snap), (12, drop_), (14, land, fall), (16, dict(land, lean=0.82)), (20, rest)))
+    howl = dict(burst, jut=0.6)
+    add("roar", "roars", film((0, rest), (5, P([(0.4, 0.8), (-0.3, 0.7)], (0.8, 1.6), (0.3, 1.0), 0.5, 0.5)), (8, howl, snap), (15, dict(howl, lean=-0.16)), (19, rest)), hold="saw")
+    idle = []
+    for i in range(16):
+        q = math.sin(i / 16 * math.tau)
+        idle.append(P(REST, (0.4 + 0.05 * q, 0.9 + 0.04 * q), (-0.72 - 0.05 * q, -0.3 - 0.08 * math.sin(i / 16 * math.tau - 0.8)), 0.21 + 0.02 * q, 0.06 * math.sin(i / 16 * math.tau - 1.0), 1.0, 0.1 * q))
+    add("idle", "idles", idle)
+    HALF_SETS["lie"] = len(out) - 1
+    return out
 
 
 def half(G):
-    W = G.WALK
-    ready = ([(0.4, 0.5), (-0.4, 0.4)], (2.7, 3.0), (-1.6, -2.2), 0.0)
-    slash = ([(0.7, 0.6), (-0.6, 0.3)], (1.3, 1.5), (1.0, 1.4), 0.45)
-    rest = ([(0.2, 0.3), (-0.25, 0.25)], (0.4, 0.9), (-0.72, -0.3), 0.22)
-    poses = []
-    for i in range(W):
-        ph = i / W * math.tau
-        poses.append((G.walk(i * 8 / W, 0.5, 0.8, 0.25), (0.4 + 0.15 * math.sin(ph), 0.9), (-0.72 + 0.12 * math.cos(ph), -0.3 + 0.1 * math.sin(ph)), 0.22 + 0.03 * math.sin(ph * 2)))
-    poses += [p for p, _ in G.blow(rest, ready, slash)] + [([(0.12, 0.2), (-0.2, 0.05)], (0.5, 0.2), (-0.3, -0.5), 0.0)]
-    G.SETS["final2"] = {"walk": W, "gaits": 1, "kinds": 1, "cycles": [62.0], "attack": W, "wind": G.WIND, "hit": G.HIT_N, "lie": W + G.WIND + G.HIT_N}
-    made = G.many([(half_cell, (G, *p)) for p in poses])
+    made = G.many([(half_cell, (G, *[p.get(k, d) for k, d in (("legs", None), ("a", None), ("b", None), ("lean", 0), ("hold", "saw"), ("path", None), ("nod", 0.0), ("left", 1.0), ("jut", 0.0))])) for p in half_poses(G)])
+    G.SETS["final2"] = {**HALF_SETS, "gaits": 1, "kinds": 1, "cycles": [62.0], "wind": 7, "hit": 7}
     G.HIT["final2"] = [[h for _, h in made]]
     G.sheet([[im for im, _ in made]], "final2.png")
 

@@ -12,7 +12,9 @@ from PIL import Image
 
 import fight
 from armory import S
-from gen_sprites import JACKET, JEANS, ROLLS, SLEEVE, Look, coat_gear, gas_mask, hero_steps, kneeling, person, roll_frame
+import collapse
+import gen_sprites
+from gen_sprites import JACKET, JEANS, ROLLS, SLEEVE, Look, coat_gear, gas_mask, hero_steps, person, roll_frame
 from pixel import Mat, blotch
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -129,7 +131,7 @@ def main():
     for q in hero_steps():
         walk.append(cropped(changed(person(WORN, **q), person(BARE, **q)), 36, 69))
     walk += [cropped(changed(roll_frame(WORN, k / (ROLLS - 1)), roll_frame(BARE, k / (ROLLS - 1))), 36, 69) for k in range(ROLLS)]
-    walk += [cropped(changed(a, b), 36, 69) for a, b in zip(kneeling(WORN, 0.03), kneeling(BARE, 0.03))]
+    walk += [cropped(changed(a, b), 36, 69) for a, b in zip(*([collapse.draw(vars(gen_sprites), look, q) for q in collapse.fall(gen_sprites.HANG)] for look in (WORN, BARE)))]
     cells = [row for rows in done for row in rows]
     lists = {"vest": walk, "vest_fight": [r[0] for r in cells], "blood1_back": [r[1] for r in cells], "blood1_front": [r[2] for r in cells], "blood2_back": [r[3] for r in cells], "blood2_front": [r[4] for r in cells]}
     atlas = fight.Atlas(1024)

@@ -45,6 +45,11 @@ func list() -> Array:
 			elif z.state in ["pre_charge", "charge"]:
 				var p := z.charge_path()
 				out.append([PATH, Vector2(p[0], p[2]), p[1] - p[0], 1.0 - z.timer / z.state_len if z.state == "pre_charge" else 1.0, p[3], z.face])
+		if z.sheet() == "final2":
+			if z.state == "air":
+				out.append([HIT, z.leap_to, Zombie.LEAP_HIT, 1.0 - z.timer / z.state_len])
+			elif z.state == "whip" and z.timer > z.state_len * 0.32:
+				out.append([PATH, Vector2(z.x if z.face > 0 else z.x - Data.WHIP_REACH, z.d), Data.WHIP_REACH, clampf((1.0 - z.timer / z.state_len) / 0.53, 0.0, 1.0), Data.WHIP_LANE, z.face])
 		if z.state == "slam":
 			out.append([HIT, z.slam_at, Data.SLAM_RADIUS, 1.0 - z.timer / Data.SLAM_WAIT])
 		elif z.state == "hurled":
@@ -52,6 +57,8 @@ func list() -> Array:
 	for n in g.nades:
 		if n.has("foe") and n.foe > 0.0:
 			out.append([HIT, n.to, Data.BIRD_BLAST, 1.0 - n.t / Data.BIRD_FALL])
+	for v in g.vials:
+		out.append([HIT, v.to, Data.MIST_R, v.t])
 	for c in g.cars:
 		out.append([HIT, c.to, Data.CAR_BLAST, c.t])
 	for b in g.bombs:

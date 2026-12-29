@@ -46,15 +46,19 @@ def shade(m, ramp, flat=0.0):
 
 # 핏방울: 앞은 둥글고 뒤로 가늘게 끌린다
 yy, xx = np.mgrid[0:16, 0:16] - 7.5
-for s, (r, tail) in enumerate(((0.9, 3.0), (1.5, 5.5), (2.1, 7.5))):
+for s, (r, tail) in enumerate(((0.85, 2.6), (1.25, 5.0), (1.75, 7.6))):
     for a in range(16):
         t = a / 16 * math.tau
         u, v = xx * math.cos(t) + yy * math.sin(t), -xx * math.sin(t) + yy * math.cos(t)
-        u = u - tail * 0.3
-        wide = np.where(u > 0, r, r * np.clip(1 + u / tail, 0, 1) ** 0.8)
-        m = (np.where(u > 0, np.hypot(u, v), np.abs(v)) <= wide) & (u > -tail) & (wide > 0.28)
-        tone = np.where(u < -tail * 0.45, 1, 2)
-        tone = np.where((v < -0.3) & (np.abs(u) < r) & (r > 1.2), 3, tone)
+        u = u - tail * 0.32
+        q = np.clip(-u / tail, 0, 1)
+        wide = r * (1 - q) ** 1.5 + 0.42 * (q < 0.96)  # 꼬리는 빠르게 가늘어져 한 도트로 끌린다
+        m = np.where(u > 0, np.hypot(u, v) <= r + 0.25, (np.abs(v) <= wide) & (q < 1))
+        if s == 2:  # 끝에서 한 알이 떨어져 나간다
+            m &= ~((q > 0.62) & (q < 0.76))
+        lit = -yy * 0.9 - xx * 0.35 - (-(math.sin(t) * tail * 0.32) * 0.9 - math.cos(t) * tail * 0.32 * 0.35)
+        tone = np.where(q > 0.5, 1, np.where(lit > 0.5, 3, np.where(lit > -0.9, 2, 1)))
+        tone = np.where((np.hypot(u + 0.3, v) < 0.75) & (r > 1.5) & (lit > 0.2), 4, tone)
         put(a * 16, s * 16, m, tone, BLOOD)
 
 

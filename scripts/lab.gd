@@ -10,7 +10,7 @@ const BOSSES := {
 	"boss10": [10, 1, {"돌진": 1, "차 던지기": 2, "내려찍기": 3, "무리 부르기": 4}],
 	"boss20": [20, 1, {"돌진": 1, "드릴 낙하": 2, "불 끄기": 3, "땅파기": 4, "무리 부르기": 5}],
 	"final1": [30, 1, {}],
-	"final2": [30, 2, {"덮치기": 1, "돌진": 2}],
+	"final2": [30, 2, {"메스 던지기": 1, "팔 휩쓸기": 2, "약병": 3, "덮치기": 4, "주사": 6, "돌진": 8}],
 	"final3": [30, 3, {"돌진": 1, "땅 울리기": 2, "무리 부르기": 3}],
 }
 const PLACES := {"도시": 5, "지하철": 15, "병원": 25, "실험실": 30}
@@ -109,7 +109,7 @@ func idle() -> void:
 	g.focus_on = null
 	g.dark_t = 0.0
 	g.pickups.clear()
-	for list: Array in [g.pools, g.decoys, g.sentries, g.bombs, g.flyers, g.acids, g.nades, g.cars, g.shots, g.beams, g.waves, g.spits, g.bullets]:
+	for list: Array in [g.pools, g.decoys, g.sentries, g.bombs, g.flyers, g.acids, g.nades, g.cars, g.shots, g.beams, g.waves, g.spits, g.bullets, g.vials, g.mists]:
 		list.clear()
 	g.fx.reset()
 	g.hud.quiet()

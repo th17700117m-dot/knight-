@@ -67,7 +67,7 @@ func part(p: Vector2, v: Vector2, col: Color, size: float, life: float, opt := {
 
 ## 새 밤: 전날의 흔적을 모두 지운다
 func reset() -> void:
-	for list: Array in [parts, strikes, goos, drips, quakes, heaves, puffs, stomps, stones, brands, flakes, stains, scorches, coils, balls, hits, lights, rings, nums, ghosts, corpses, arrows, pieces, cracks, junk, flashes, brass]:
+	for list: Array in [parts, bursts, splats, strikes, goos, drips, quakes, heaves, puffs, stomps, stones, brands, flakes, stains, scorches, coils, balls, hits, lights, rings, nums, ghosts, corpses, arrows, pieces, cracks, junk, flashes, brass]:
 		list.clear()
 	rays.clear()
 	wounds.clear()
@@ -199,16 +199,11 @@ func corpse(z: Zombie, opt := {}) -> void:
 		c.lie = s.lie
 		c.vx = 0.0
 		c.thud = 0.32
-		if z.sheet() == "boss10":  # 앞으로 고꾸라진다
-			c.erase("dir")
-			c.seq = range(4).map(func(i): return [s.smash + i, z.face]) + [[s.lie, z.face]]
-			c.pace = 0.07
-			c.thud = 0.28
-		elif s.has("die"):  # 죽는 동작이 따로 있는 보스
+		if s.has("die"):  # 죽는 동작이 따로 있는 보스
 			c.erase("dir")
 			c.seq = range(int(s.dies)).map(func(i): return [s.die + i, z.face])
-			c.pace = 0.075
-			c.thud = 0.075 * (22.0 if z.sheet() == "boss20" else 18.0)
+			c.pace = 0.06 if z.sheet() == "boss10" else 0.075
+			c.thud = c.pace * {"boss20": 22.0, "boss10": 35.0}.get(z.sheet(), 18.0)
 	elif z.type == "bird":  # 구르며 떨어지거나, 한쪽 날개로 돌거나, 날던 힘으로 처박힌다
 		var kind: int = _fresh([0, 1, 2] if absf(c.vx) + absf(z.speed) > 40.0 else [0, 1])
 		c.beast = [BIRD_DEAD, z.row() * 3 + kind, 8, 6, Vector2(88, 88), Vector2(44, 50), 0.05]
@@ -373,22 +368,51 @@ func meat(at: Vector2, v: Vector2, d: float, n: int) -> void:
 func burst(at: Vector2, r: float) -> void:
 	var floor_y := Data.GROUND + at.y
 	var mid := Vector2(at.x, floor_y - 26.0)
-	rings.append({"p": Vector2(at.x, floor_y), "r": r, "life": 0.26, "max": 0.26, "c": Color("b01c24"), "flat": true})
-	bits.spurt(mid, 2, 1, 2 if r > 60.0 else 0)
-	bits.spurt(mid, 1, 1, 2 if r > 60.0 else 0)
+	var small := r < 50.0
+	bursts.append({"at": mid.round(), "t": 0.0, "look": randi() % 2, "flip": [-1, 1].pick_random(), "small": small})
+	if splats.size() >= 14:
+		splats.pop_front()
+	splats.append({"at": Vector2(at.x, floor_y).round(), "t": 0.0, "look": randi() % 3, "flip": [-1, 1].pick_random(), "small": small})
 	for i in int(r * 0.7):
 		var a := randf() * TAU
 		bits.drop(mid, Vector2(cos(a), sin(a) * 0.75 - 0.3) * randf_range(60.0, r * 4.5), [0, 1, 1, 2, 2].pick_random(), floor_y)
 	for i in int(r * 0.3):  # 살점과 뼛조각은 바닥에 튕겨 남는다
 		bits.bit(["meat", "meat", "bone", "cloth", "skin"][i % 5], mid, Vector2(randf_range(-1.0, 1.0) * r * 3.4, randf_range(-310.0, -80.0)), floor_y, [Color.WHITE, Color.WHITE, Color.WHITE, Color("b08a70"), Color("d0a088")][i % 5])
-	for i in int(r * 0.4):
-		var a := randf() * TAU
-		var far := sqrt(randf()) * r * 0.95
-		_stain(Vector2(at.x + cos(a) * far, floor_y + sin(a) * far * 0.45), Color(0.32, 0.03, 0.05, 0.7), Vector2(randf_range(4, 20), randf_range(2, 5)))
+
+
+const BURST := preload("res://art/burst.png")  ## tools/gen_burst.py
+const BURST_PACE := 0.05
+const SPLAT_TIME := 20.0
+var bursts: Array[Dictionary] = []  ## 부푼 몸이 터지는 그림
+var splats: Array[Dictionary] = []  ## 터진 자리의 얼룩
+
+
+func _draw_bursts() -> void:
+	for b in bursts:
+		draw_set_transform(b.at, 0.0, Vector2(b.flip, 1) * (0.75 if b.small else 1.0))
+		draw_texture_rect_region(BURST, Rect2(-88, -92, 176, 144), Rect2(mini(11, int(b.t / BURST_PACE)) * 176, b.look * 144, 176, 144))
+	draw_set_transform(Vector2.ZERO)
+
+
+## 바닥에 깔린다. 튀는 순간 가운데서 번져 나가고, 마르며 옅어진다
+func _draw_splats() -> void:
+	for b in splats:
+		if b.t < b.get("late", 0.0):
+			continue
+		var k := clampf((b.t - b.get("late", 0.0)) / b.get("slow", 0.16), 0.2, 1.0) * (0.75 if b.small else 1.0)
+		ground.draw_set_transform(b.at, 0.0, Vector2(b.flip * k, k))
+		var dry := clampf(b.t / 6.0, 0.0, 1.0)
+		ground.draw_texture_rect_region(BURST, Rect2(-88, -36, 176, 72), Rect2(b.look * 176, 288, 176, 72), Color(1.0 - 0.3 * dry, 1.0 - 0.35 * dry, 1.0 - 0.3 * dry, clampf((SPLAT_TIME - b.t) / 5.0, 0.0, 1.0)))
+	ground.draw_set_transform(Vector2.ZERO)
 
 
 func gore_player(p: Player) -> void:
-	blood(p.pivot(), Vector2.UP, 26, p.d)
+	var at := p.pivot() + Vector2(0, 8)
+	bits.spurt(at, 1, -p.face, 1)
+	blood(at, Vector2(-p.face, -0.7).normalized(), 9, p.d)
+	if splats.size() >= 14:
+		splats.pop_front()
+	splats.append({"at": Vector2(p.x + p.face * 4.0, Data.GROUND + p.d + 1.0).round(), "t": 0.0, "late": 1.9, "slow": 2.4, "look": randi() % 3, "flip": p.face, "small": true})
 
 
 ## 총에서 떨어져 바닥을 구르는 탄창이나 큰 탄피
@@ -645,6 +669,42 @@ const NADES := {"fire": 1, "decoy": 2, "ice": 3, "flash": 4, "bird": 12}
 ## 던진 물건이나 탄두 하나. 돌아가는 각도를 16방향으로 끊어 도트가 흐트러지지 않는다
 func thing(row: int, at: Vector2, angle: float, on: CanvasItem = self) -> void:
 	on.draw_texture_rect_region(THINGS, Rect2(at.round() - Vector2(24, 24), Vector2(48, 48)), Rect2(posmod(roundi(angle / TAU * 16.0), 16) * 48, row * 48, 48, 48))
+
+
+const HALF := preload("res://art/half.png")  ## tools/gen_half.py
+
+
+## 날아가는 메스와 끊어진 바람 자국
+func _scalpel(s: Dictionary) -> void:
+	var dir: Vector2 = s.v.normalized()
+	var past := minf(26.0, s.o.distance_to(s.p))
+	for i in range(10, int(past), 3):
+		var q: Vector2 = (s.p - dir * i).round()
+		draw_rect(Rect2(q, Vector2(2 if i < 17 else 1, 1)), [Color("c4ced6"), Color("8d98a4"), Color("5f6874")][mini(2, (i - 10) / 6)])
+	draw_texture_rect_region(HALF, Rect2(s.p.round() - Vector2(12, 12), Vector2(24, 24)), Rect2(posmod(roundi(dir.angle() / TAU * 16.0), 16) * 24, 0, 24, 24))
+
+
+## 약병이 깨진다: 유리 조각과 튀는 약
+func glass(at: Vector2) -> void:
+	var p := Vector2(at.x, Data.GROUND + at.y)
+	for i in 16:
+		part(p + Vector2(randf_range(-4, 4), -3), Vector2(randf_range(-120, 120), randf_range(-170, -40)), [Color("e8b878"), Color("b87838"), Color("c8d4d8"), Color("7a4a26")][i % 4], 1.0 + float(i % 5 == 0), randf_range(0.35, 0.8), {"grav": 520.0, "bounce": true, "floor": p.y + randf_range(-5, 7)})
+
+
+## 녹슨 빛 안개: 덩이마다 때를 달리해 피었다 진다. 몸을 반쯤 가린다
+func _draw_mists() -> void:
+	for m in g.mists:
+		for i in 9:
+			var life := 1.25 + 0.13 * (i * 5 % 4)
+			var t := fmod(m.t + life - 0.11 * i, life)
+			var born: float = m.t - t
+			if m.t < 0.11 * i or born > Data.MIST_TIME - life * 0.8:
+				continue
+			var n := int(born / life) * 3 + i
+			var a := float(n * 97 % 360) / 360.0 * TAU
+			var far := Data.MIST_R * (0.25 + 0.6 * float(n * 53 % 100) / 100.0)
+			var at := Vector2(m.at.x + cos(a) * far + t * 5.0 * (1 if n % 2 else -1), Data.GROUND + m.at.y + sin(a) * far * 0.36)
+			draw_texture_rect_region(HALF, Rect2(at.round() - Vector2(24, 28), Vector2(48, 40)), Rect2(mini(7, int(t / life * 8.0)) * 48, 48 + (n + m.look) % 4 * 40, 48, 40))
 
 
 ## 탄두 뒤로 피어 흩어지는 연기 덩이
@@ -910,6 +970,16 @@ func dust_ring(at: Vector2, r: float, n: int) -> void:
 		puffs.append({"p": at + out * 12.0, "v": out * r * randf_range(3.2, 4.6), "t": 0.0, "life": randf_range(0.4, 0.7), "r": randf_range(3.0, 6.5) * clampf(r / 80.0, 0.7, 1.3)})
 
 
+## 울부짖음에 발밑의 먼지가 바깥으로 밀려난다. 앞쪽이 더 세다
+func gust(at: Vector2, face: int, k := 1.0) -> void:
+	for i in 16:
+		var side := face if i % 4 != 0 else -face
+		var out := randf_range(90.0, 210.0) * k * (1.0 if side == face else 0.5)
+		puffs.append({"p": at + Vector2(side * randf_range(8.0, 30.0), randf_range(-8.0, 8.0)), "v": Vector2(side * out, randf_range(-14.0, 14.0)), "t": -randf_range(0.0, 0.12), "life": randf_range(0.45, 0.8), "r": randf_range(2.6, 5.2)})
+	for i in 9:
+		part(Vector2(at.x + face * randf_range(10.0, 50.0), Data.GROUND + at.y + randf_range(-6.0, 6.0)), Vector2(face * randf_range(60.0, 180.0), -randf_range(10.0, 50.0)), DIRT[i % 5], 1.0, randf_range(0.3, 0.55), {"grav": 220.0, "floor": Data.GROUND + at.y + randf_range(-6.0, 8.0)})
+
+
 func _quakes(dt: float) -> void:
 	for q in quakes:
 		q.t += dt
@@ -935,7 +1005,7 @@ func _draw_quakes() -> void:
 		if h.wait <= 0.0:
 			_slab_up(h.at, clampf(h.t / 0.42, 0.0, 0.99), int(h.wide) % 4, h.dir, ground)
 	for p in puffs:
-		_cloud(ground, p.p, int(p.life * 97.0) % 4, mini(7, int(p.t / p.life * 6.5) + (0 if p.r > 5.0 else 1)))
+		_cloud(ground, p.p, int(p.life * 97.0) % 4, clampi(int(p.t / p.life * 6.5) + (0 if p.r > 5.0 else 1), 0, 7))
 
 
 ## 불이 안 통하는 적: 불꽃이 튕기고 "면역"이 뜬다
@@ -1321,6 +1391,12 @@ func _stain(p: Vector2, col: Color, size: Vector2) -> void:
 
 
 func tick(dt: float) -> void:
+	for b in bursts:
+		b.t += dt
+	bursts = bursts.filter(func(b): return b.t < BURST_PACE * 12.0)
+	for b in splats:
+		b.t += dt
+	splats = splats.filter(func(b): return b.t < SPLAT_TIME)
 	_junk(dt)
 	_sparks(dt)
 	_wounds(dt)
@@ -1389,6 +1465,7 @@ func tick(dt: float) -> void:
 
 
 func _draw_ground() -> void:
+	_draw_splats()
 	_draw_quakes()
 	_draw_craters()
 	_draw_pools()
@@ -1443,7 +1520,6 @@ func _draw_ground() -> void:
 			Art.draw(ground, c.id + c.lost, c.row, step[0], at, step[1], 0.0, tint)
 		for n in c.get("nails", []):  # 시체에 박힌 채 남은 못
 			nail(ground, at + Vector2(n[0] * 7.0, minf(-6.0, -34.0 * (1.0 - c.t / 0.3))), n[1], n[2], tint)
-
 
 	for c in pieces:
 		if c.y >= Data.GROUND - c.rest:
@@ -1632,10 +1708,18 @@ func _draw() -> void:
 			_draw_slug(b)
 	for who in rays:
 		Ray.draw(self, rays[who], g.time_played, Vector2(g.cam_x - 330.0, g.cam_x + 330.0))
+	_draw_bursts()
+	for v in g.vials:
+		var at := Game.vial_at(v)
+		draw_texture_rect_region(HALF, Rect2(at.round() - Vector2(12, 12), Vector2(24, 24)), Rect2(posmod(int(v.t * 26.0), 16) * 24, 24, 24, 24))
 	for s in g.shots:
+		if s.has("blade"):
+			_scalpel(s)
+			continue
 		s.round = 4  # 의사의 총알은 붉다
 		_tracer(s, 0)
 	_draw_goo()
+	_draw_mists()
 	if not g.blade.is_empty():
 		Art.draw(self, "items", 0, Hitbox.ITEMS.find("knife2"), g.blade.p + Vector2.from_angle(g.blade.t * 16.0) * 2.0, 1, g.blade.t * 16.0)
 		draw_arc(g.blade.p, 11.0, g.blade.t * 30.0, g.blade.t * 30.0 + 2.6, 10, Color(0.9, 0.94, 1.0, 0.7), 2.0)

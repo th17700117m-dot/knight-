@@ -64,7 +64,7 @@ func flies() -> bool:
 
 
 func up() -> bool:
-	return id == "survivor" and state != "down"
+	return id == "survivor" and state != "down" and state != "rise"
 
 
 func center() -> Vector2:
@@ -87,8 +87,11 @@ func frame() -> int:
 		return s[act] + int(act_t * 9.0) % int(s[act + "s"])
 	if id != "survivor":
 		return posmod(int(anim / 8.0 * s.walk), s.walk) if moving else s.idle + int(breath * s.idles) % int(s.idles)
+	if state == "rise":  # 쓰러진 순서를 거꾸로 밟는다
+		return s.kneel + clampi(int((1.0 - down_t / Data.ALLY_RISE) * s.kneels), 0, s.kneels - 1)
 	if state == "down":
-		return s.kneel + clampi(int(down_t / 0.5 * s.kneels), 0, s.kneels - 1)
+		var n := int(down_t * 16.0)
+		return s.kneel + n if n < s.kneels else s.gasp + int((down_t - s.kneels / 16.0) * 5.0) % int(s.gasps)
 	return posmod(int(anim / 8.0 * s.walk), s.walk) if moving else s.idle + int(breath * s.idles) % int(s.idles)
 
 
@@ -96,7 +99,7 @@ func tick(dt: float, g: Game) -> void:
 	cd = maxf(0.0, cd - dt)
 	flash = maxf(0.0, flash - dt)
 	breath = fmod(breath + dt / Data.BREATH, 1.0)
-	down_t = down_t + dt if state == "down" else 0.0
+	down_t = down_t + dt if state == "down" or state == "rise" else 0.0
 	iframe = maxf(0.0, iframe - dt)
 	swing = maxf(0.0, swing - dt)
 	swung += dt
@@ -442,7 +445,9 @@ func _limp(dt: float, g: Game) -> void:
 
 
 func _survivor(dt: float, g: Game) -> void:
-	if state == "down":
+	if state == "rise" and down_t >= Data.ALLY_RISE:
+		state = "idle"
+	if not up():
 		moving = false
 		return
 	_limp(dt, g)

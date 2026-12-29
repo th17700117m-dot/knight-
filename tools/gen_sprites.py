@@ -20,6 +20,7 @@ import doctor
 from sculpt import Beast, tinted
 import giants
 import birds
+import collapse
 import friends
 import weapons
 from pixel import ART, K, TABLE, Canvas, Mat, blotch, noise, over, pack, ramp, rgb, sheet, write_table
@@ -159,6 +160,7 @@ def walk(i, stride=0.5, lift=0.75, base=0.12):
     return legs
 
 
+SPINE = []  # 주인공이 서고 걷고 뛰는 칸마다 어깨 x, y, 골반 x, y
 HANDS = {}  # 무기를 쥘 앞손: 그림마다 줄마다 칸별 (x, y, 무기 각도). 각도는 오른쪽이 0, 아래가 양수
 EYES = {}  # 불이 꺼져도 보이는 눈: 칸마다 [가까운 눈, 먼 눈]
 SETS = {}  # 그림마다 동작별 칸 차례. zombie.gd 의 frame() 이 읽는다
@@ -640,22 +642,17 @@ def hero_steps():
     return out
 
 
-def kneeling(look, lean, n=8):
-    """힘이 빠져 무릎을 꿇기까지"""
-    a, b = (STAND, lean, 0.0, [(0.3, 0.5), (0.1, 0.3)]), (KNEEL, 0.42, 0.45, [(0.75, 1.0), (0.35, 0.5)])
-    out = []
-    for i in range(n):
-        t = i / (n - 1)
-        legs, le, head, arms = mix(a, b, t * t * (3 - 2 * t))
-        out.append(person(look, legs, le, head_lean=head, arms=arms))
-    return out
+HANG = [(0.3, 0.5), (0.1, 0.3)]  # 총을 놓친 두 팔
 
 
 def hero():
     look = Look(JACKET, SLEEVE, JEANS, gas_mask, coat=True, extra=coat_gear)
     row = [person(look, **q) for q in hero_steps()]
-    SETS["hero"] = {"walk": STEP, "run": STEP, "idle": STEP * 2, "idles": BREATH, "jump": len(row) - 6, "jumps": 6, "roll": len(row), "rolls": ROLLS, "kneel": len(row) + ROLLS, "kneels": 8}
-    row += [roll_frame(look, k / (ROLLS - 1)) for k in range(ROLLS)] + kneeling(look, 0.03)
+    SETS["hero"] = {"walk": STEP, "run": STEP, "idle": STEP * 2, "idles": BREATH, "jump": len(row) - 6, "jumps": 6, "roll": len(row), "rolls": ROLLS, "kneel": len(row) + ROLLS, "kneels": 44}
+    row += [roll_frame(look, k / (ROLLS - 1)) for k in range(ROLLS)] + [collapse.draw(globals(), look, q) for q in collapse.fall(HANG)]
+    for q in hero_steps():  # 등에 멘 것이 붙는 자리: 어깨와 골반
+        m = Man(None, plan(torso=BASE["torso"] + q.get("rise", 0.0)), q["legs"], q["lean"], 0.0)
+        SPINE.append((*m.shoulder, *m.hip))
     sheet([row], "hero.png")
 
 
@@ -737,8 +734,9 @@ def survivor():
         far = 0.34 * math.sin(p) if i < STEP else 0.03 * w
         near = 0.05 * math.sin(p) if i < STEP else 0.0
         bare.append(person(COP, arms=[(-0.42 + near - 0.02 * w, 0.62 + near), (0.12 + far, 0.34 + far * 1.2)], **q))
-    SETS["survivor"] = {"walk": STEP, "idle": STEP, "idles": BREATH, "kneel": len(row), "kneels": 8, "bare": len(row) + 8}
-    sheet([row + kneeling(COP, 0.05) + bare], "survivor.png")
+    SETS["survivor"] = {"walk": STEP, "idle": STEP, "idles": BREATH, "kneel": len(row), "kneels": 29, "gasp": len(row) + 29, "gasps": collapse.BREATHS, "bare": len(row) + 29 + collapse.BREATHS}
+    down = [collapse.draw(globals(), COP, q) for q in collapse.poses(HANG) + collapse.kneel_loop(HANG)]
+    sheet([row + down + bare], "survivor.png")
 
 
 ROLLS = 16
@@ -2333,7 +2331,8 @@ def write_hits():
     out += ["const PARTS := {", *parts, "}",
             "## 동작마다 몇 번째 칸부터인지. cycles: 걸음새 한 바퀴에 나아가는 거리(px)", "const SETS := {"]
     out += ['\t"%s": {%s},' % (name, ", ".join('"%s": %s' % (k, v) for k, v in s.items())) for name, s in SETS.items()]
-    out += ["}", "## 좀비가 무기를 쥔 손: 줄마다, 칸마다 (x, y, 각도)", "const HANDS := {"]
+    out += ["}", "## 주인공의 칸마다 [어깨 x, y, 골반 x, y]", "const SPINE := [%s]" % ", ".join("Vector4(%.1f, %.1f, %.1f, %.1f)" % q for q in SPINE),
+            "## 좀비가 무기를 쥔 손: 줄마다, 칸마다 (x, y, 각도)", "const HANDS := {"]
     for name, rows in ((n, HANDS[n]) for n in ("walker", "walker_g2", "armor", "fused", "monkey")):
         out.append('\t"%s": [' % name)
         for frames in rows:

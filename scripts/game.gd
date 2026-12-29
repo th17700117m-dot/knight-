@@ -103,6 +103,8 @@ var focus_at := 0.0
 var next_cut := false  ## 연속 베기: 다음 근접 공격이 더 세다
 var heal_room := 0.0  ## 처치 회복을 지금 더 받을 수 있는 양
 var dark_t := 0.0  ## 불이 꺼진 시간
+var vials: Array[Dictionary] = []  ## 반쪽이 던진 약병 {from, d0, to, t, dmg}
+var mists: Array[Dictionary] = []  ## 약병이 깨져 깔린 안개 {at, t, dmg, look, wait}
 var shots: Array[Dictionary] = []  ## 적이 쏜 총알
 var beams: Array[Dictionary] = []
 var curses: Array[String] = []
@@ -125,6 +127,8 @@ var cam_kick := Vector2.ZERO
 var cam_x := 320.0
 
 var fx: Fx
+var howl: Howl
+var bar_marks: Bars
 var backdrop := Backdrop.new()
 const EYE_Y := 172.0  ## 화면 한가운데의 높이. 아래 칸이 바닥을 가리지 않을 만큼만 내려 본다
 var camera: Camera2D
@@ -148,8 +152,12 @@ func _ready() -> void:
 	add_child(fx.marks.wave)
 	add_child(actors)
 	add_child(fx)
+	bar_marks = Bars.new(self)
+	add_child(bar_marks)
 	add_child(fx.glow)
 	add_child(fx.marks.air)
+	howl = Howl.new(self)
+	add_child(howl)
 	add_child(backdrop.rain)
 	camera = Camera2D.new()
 	camera.position = Vector2(cam_x, EYE_Y)
@@ -300,7 +308,7 @@ func start_night() -> void:
 	aiming = -1
 	# 전날의 시체, 피, 파편, 날아가던 것이 다음 밤에 남지 않게 한다
 	fx.reset()
-	for list: Array in [pools, decoys, sentries, bombs, flyers, acids, nades, cars, shots, beams, waves]:
+	for list: Array in [pools, decoys, sentries, bombs, flyers, acids, nades, cars, shots, beams, waves, vials, mists]:
 		list.clear()
 	guard = int(perk_n("guard"))
 	safe_t = 0.0
@@ -313,7 +321,10 @@ func start_night() -> void:
 	heal_room = Data.KILL_HEAL_ROOM
 	player.opening = Data.OPENING_SHOTS
 	marked = null
+	var fell := pet != null and pet.id == pet_id and pet.state == "down"
 	pet = Pet.make(pet_id, player) if pet_id != "" else null
+	if fell:
+		pet.state = "rise"
 	bar_max = Data.BAR_HP / Data.PIECES * Data.hp_mult(night)
 	bars.clear()
 	mines.clear()
@@ -427,6 +438,8 @@ func _world(dt: float) -> void:
 	_pickups(dt)
 	zombies = zombies.filter(func(z): return not z.dead)
 	fx.tick(dt)
+	howl.tick(dt)
+	bar_marks.tick(dt)
 	Sfx.crowd(dt, self)
 	if phase == "fight" and to_spawn <= 0 and zombies.is_empty() and rest_t <= 0.0 and (lab == null or lab.night_on):
 		if plan.is_empty():
@@ -1012,6 +1025,8 @@ func _clear_night() -> void:
 	nades = nades.filter(func(n): return not n.has("foe"))
 	cars.clear()
 	shots.clear()
+	vials.clear()
+	mists.clear()
 	dark_t = 0.0
 	waves.clear()
 	for p in pickups:
@@ -2371,7 +2386,10 @@ func damage_zombie(z: Zombie, dmg: float, knock: float, at: Vector2, opt := {}) 
 		dmg *= 1.3
 	if z.opened < 0.0:
 		z.opened = time_played
+	if z.bar_t <= 0.0:
+		z.bar_lost = z.hp
 	z.hp -= dmg
+	z.bar_t = Bars.SHOW
 	if z.hp < z.max_hp * Data.EXEC_BELOW[int(perk("exec"))] and not z.is_boss():
 		z.hp = 0.0
 	if opt.has("fling") and z.hp < z.max_hp * Data.FLING_LINE and not z.is_boss():
@@ -2575,7 +2593,7 @@ func hurt_player(dmg: float, from_x: float, by: Zombie = null, above := false) -
 	if player.hp <= 0.0:
 		player.hp = 0.0
 		phase = "dying"
-		phase_t = 2.6
+		phase_t = Data.DYING
 		shake(12.0)
 		fx.gore_player(player)
 		Sfx.play("lose", 1.0, 0.0)
@@ -2779,6 +2797,31 @@ func _spits(dt: float) -> void:
 	spits = spits.filter(func(s): return not s.has("gone"))
 
 
+## 약병은 포물선으로 날아가 깨지고, 그 자리에 독한 안개가 남는다
+func _mists(dt: float) -> void:
+	for v in vials:
+		v.t += dt / Data.VIAL_TIME
+		if v.t >= 1.0:
+			mists.append({"at": v.to, "t": 0.0, "dmg": v.dmg, "look": randi() % 4, "wait": 0.0})
+			fx.glass(v.to)
+			Sfx.play("acid", 0.7)
+	vials = vials.filter(func(v): return v.t < 1.0)
+	for m in mists:
+		m.t += dt
+		m.wait -= dt
+		if m.t > 0.35 and m.t < Data.MIST_TIME - 0.5 and m.wait <= 0.0 and phase == "fight" and floor_dist(m.at, player.x, player.d) < Data.MIST_R:
+			m.wait = 0.6
+			if player.iframe <= 0.0:
+				hurt_player(m.dmg * 0.22, m.at.x)
+	mists = mists.filter(func(m): return m.t < Data.MIST_TIME)
+
+
+static func vial_at(v: Dictionary) -> Vector2:
+	var a := Vector2(v.from.x, v.from.y + v.d0)
+	var b := Vector2(v.to.x, Data.GROUND + v.to.y - 2.0)
+	return a.lerp(b, v.t) - Vector2(0, sin(v.t * PI) * 74.0)
+
+
 ## 날아가는 침이 부딪힌 바리케이드 조각
 func _bar_near(s: Dictionary) -> Dictionary:
 	for b in bars:
@@ -2894,6 +2937,7 @@ func _projectiles(dt: float) -> void:
 			fx.spark(Vector2(Data.WALL_X + 2.0, next.y))
 		s.p = next
 	shots = shots.filter(func(s): return s.life > 0.0 and s.p.x > Data.WALL_X)
+	_mists(dt)
 	for b in beams:
 		b.life -= dt
 	beams = beams.filter(func(b): return b.life > 0.0)
