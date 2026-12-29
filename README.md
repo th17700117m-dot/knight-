@@ -12,6 +12,10 @@
 - 시작 연출과 메뉴, 아이콘: `python3 tools/gen_menu.py`, `python3 tools/gen_intro_sfx.py`
 - 그림이나 소리를 바꾼 뒤: `godot --headless --import`
 
-들어 있는 것: 총 12종, 근접 무기 8종, 장비 8종, 펫 4종, 액티브 3종, 조합 6종, 특수한 밤 3종, 위험한 거래 4종, 보스 3마리, 장소 3곳, 난이도 10단계.
+들어 있는 것: 총 12종과 근접 무기 8종(각각 진화 하나씩), 장비 8종, 동료 4종, 상점 물건 60종, 조합 18종, 계약 6종, 특수한 밤 3종, 보스 3마리, 장소 3곳과 마지막 지하 실험실. 30일이 챕터 1 "구조 신호"다.
+
+밤 음악은 저장소에 없다. 실행 파일 옆 `music/` 폴더에 mp3를 넣으면 마지막 웨이브와 보스전에 나온다.
+
+주인공이나 근접 무기의 그림을 바꾸면 `tools/fight.py`, `tools/wear.py`도 돌린다.
 
 글꼴은 [Galmuri](https://github.com/quiple/galmuri) (SIL OFL 1.1, `fonts/OFL.md`).
