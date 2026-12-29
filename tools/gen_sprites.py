@@ -1669,18 +1669,9 @@ def brutes():
 FUSE = {"walk": 24, "attack": 24, "wind": 18, "hit": 10, "swell": 52, "swells": 20, "hurt": 72, "hurts": 6}
 
 
-class Part:
-    """덩어리에 붙은 한 사람의 옷차림"""
-
-    def __init__(self, seed, skin, shirt, pants, hair=None, extra=None, hat=None, boot="#2a2426", slim=False):
-        self.s = dict(seed=seed, skin=skin, shirt=shirt, pants=pants, hair=hair, boot=boot)
-        self.extra, self.hat, self.p = extra, hat, SLIM if slim else plan()
-
-
 def fused_frame(parts, i):
-    """여러 명이 엉겨 붙은 덩어리 한 장. 돌려주는 손은 던질 좀비를 쥔 자리다"""
+    """덩어리 한 장의 자세. 그림은 giants.py. 돌려주는 손은 던질 좀비를 쥔 자리다"""
     F = FUSE
-    c = Canvas(200, 150, 90, 146)
     q = i / F["walk"] * math.tau if i < F["walk"] else 0.0
     wind = swift(min(1.0, (i - F["attack"]) / (F["wind"] - 1))) if F["attack"] <= i < F["attack"] + F["wind"] else 0.0
     k = i - F["attack"] - F["wind"]
@@ -1693,94 +1684,7 @@ def fused_frame(parts, i):
     big = 1.0 + 0.2 * swell
     bob = 1.3 * math.sin(q * 2)
     o = (shake - 3.0 * ache - 4.0 * wind + 6.0 * fling, -43.0 + bob - 5.0 * swell + 1.5 * fling)
-    flesh = Mat("#8c5a5c", layers(rotten(0.34), torn(FLESH, 0.24), folds(3)), seed=401)
-    pale = Mat("#8f8874", layers(rotten(0.3), stains(0.2)), seed=402)
-    raw = Mat("#7a2630", layers(folds(1.8, -1.0), stains(0.4)), seed=403)
-    bone = Mat("#d8ccae", stains(0.12))
-    skins = [Mat(p.s["skin"], rotten(0.24), seed=p.s["seed"]) for p in parts]
-    trousers = [Mat(p.s["pants"], layers(folds(4), torn(Mat(p.s["skin"]).ramp, 0.2)), seed=p.s["seed"] + 3) for p in parts]
-    boots = [Mat(p.s["boot"], seed=p.s["seed"] + 4) for p in parts]
-
-    def leg(x0, ph, j, far):
-        a = q * 1.0 + ph
-        x = x0 + 5.5 * math.cos(a) * (1.0 if i < F["walk"] else 0.0)
-        lift = max(0.0, math.sin(a)) * 4.0 if i < F["walk"] else 0.0
-        hip = (o[0] + x0 * 0.72, o[1] + 12)
-        foot = (x, -2.6 - lift)
-        mid = ((hip[0] + foot[0]) / 2 + 4.5, (hip[1] + foot[1]) / 2 - 1.5 - lift * 0.4)
-        c.limb(hip, mid, 5.6, 3.9, trousers[j])
-        c.limb(mid, foot, 3.8, 2.5, trousers[j])
-        c.limb((foot[0] - 1.4, foot[1] + 0.4), (foot[0] + 5.6, foot[1] + 1.0), 2.4, 1.9, boots[j])
-
-    def rider(j, at, ang, arms, head_lean=0.2, near=True, scale=1.0):
-        """덩어리에서 돋아난 윗몸"""
-        p = parts[j]
-        pl = {key: tuple(v * scale for v in x) if isinstance(x, tuple) else x * scale for key, x in p.p.items()}
-        m = Man(c, pl, STAND, 0.0, head_lean)
-        c.turned = (math.cos(ang), math.sin(ang), m.hip[0], m.hip[1], o[0] + at[0] * big, o[1] + at[1] * big)
-        s = p.s
-        shirt = Mat(s["shirt"], layers(folds(5), torn(Mat(s["skin"]).ramp, 0.22)), seed=s["seed"] + 1)
-        sl = Mat(s["shirt"], torn(Mat(s["skin"]).ramp, 0.25), seed=s["seed"] + 2)
-        if len(arms) > 1:
-            m.arm(*arms[1], sl, skins[j], skins[j], 0.8, claw=True)
-        m.body(shirt)
-        if p.extra:
-            p.extra(m, s["seed"], 0)
-        m.head(skins[j], s["hair"])
-        undead_face(c, *m.skull, *pl["head"], jaw=True)
-        if p.hat:
-            p.hat(m, s["seed"], 0)
-        if arms:
-            m.arm(*arms[0], sl, skins[j], skins[j], -0.6, claw=True)
-        c.turned = None
-        c.limb((o[0] + at[0] * big - 1, o[1] + at[1] * big), (o[0] + at[0] * big + 1, o[1] + at[1] * big + 2), 7.0 * scale, 6.4 * scale, raw)  # 이어 붙은 자리
-    w = 0.12 * math.sin(q) + 0.3 * swell * math.sin(i * 1.9)
-    w2 = 0.14 * math.cos(q + 0.8) + 0.3 * swell * math.cos(i * 2.3)
-    leg(-24, 0.3, 2, True)
-    leg(-6, 2.4, 3, True)
-    leg(14, 4.4, 0, True)
-    # 뒤쪽에 매달린 사람과 위로 솟은 사람
-    rider(2, (-17, -4), -1.15 + w - 0.15 * wind, [(0.5 + w2, 0.2), (-0.7 + w, -1.0)], -0.3)
-    rider(1, (-6, -13), -0.18 + w2 * 0.8 - 0.3 * wind + 0.35 * fling - 0.4 * ache, [(2.3 + w, 2.9 + w2), (1.6 - w, 2.4)], 0.1)
-    # 살덩이
-    c.limb((o[0] - 12 * big, o[1] + 5), (o[0] + 10 * big, o[1] + 4), 13.0 * big, 14.0 * big, flesh)
-    c.limb((o[0] - 4, o[1] - 9 * big), (o[0] + 8, o[1] - 5 * big), 11.5 * big, 11 * big, pale)
-    # 서로 다른 방향으로 짓눌려 붙은 몸통들. 옷이 찢어진 채 살에 묻혀 있다
-    for j, x0, y0, x1, y1, r0, r1 in ((4, -23, 10, -11, -4, 7.0, 8.0), (3, 20, 9, 9, -6, 6.6, 7.6), (1, -10, 14, 7, 13, 7.4, 6.8), (2, -13, -9, 2, -15, 6.6, 6.0)):
-        sh = Mat(parts[j].s["shirt"], layers(folds(4), torn(FLESH, 0.3), stains(0.3)), seed=410 + j)
-        c.limb((o[0] + x0 * big, o[1] + y0 * big), (o[0] + x1 * big, o[1] + y1 * big), r0 * big, r1 * big, sh)
-        c.line((o[0] + x0 * big, o[1] + (y0 + 4) * big), (o[0] + x1 * big, o[1] + (y1 + 4) * big), "#5a141c", 0.8)
-    for j, x0, y0, a_, n in ((3, -2, 6, 1.9, 11), (4, -15, -2, 2.6, 10), (2, 12, 2, -0.5, 9)):  # 살에서 삐져나온 손
-        p0 = (o[0] + x0 * big, o[1] + y0 * big)
-        p1 = polar(p0, a_ + 0.2 * w, n)
-        c.limb(p0, p1, 2.3, 1.8, skins[j])
-        side_hand(c, p1, a_ + 0.2 * w, 2.6, skins[j], 0.2, False)
-    for k2 in range(5):  # 살 속에 파묻힌 갈비뼈
-        yy = o[1] - 5 + k2 * 3.4
-        c.limb((o[0] - 20 * big + k2 * 0.8, yy + 1.8), (o[0] - 9 * big, yy), 1.1, 0.9, bone)
-    for a, n in ((-2.5, 1.0), (-2.9, 0.8), (2.6, 0.7)):  # 살을 뚫고 나온 뼈
-        e = (o[0] + math.sin(a) * 17 * big, o[1] - 4 + math.cos(a) * 15 * big)
-        c.limb(e, (e[0] + math.sin(a) * 9 * n, e[1] + math.cos(a) * 9 * n), 1.9, 0.5, bone)
-    leg(-15, 3.6, 4, False)
-    leg(5, 1.2, 1, False)
-    leg(20, 5.4, 2, False)
-    # 살에 파묻힌 얼굴 둘
-    for j, fx, fy, ang in ((4, -8, 3, -0.5), (3, 9, 10, 0.5)):
-        m = Man(c, plan(), STAND)
-        c.turned = (math.cos(ang), math.sin(ang), m.skull[0], m.skull[1], o[0] + fx * big, o[1] + fy * big)
-        x, y = m.skull
-        c.limb((x - 0.6, y), (x + 0.4, y + 1.4), 5.4, 4.6, raw)
-        c.limb((x + 0.4, y - 0.6), (x + 1.0, y + 1.2), 4.2, 3.6, skins[j])
-        undead_face(c, x, y, 4.2, 5.0)
-        for b in range(4):
-            c.line((x - 4.5 + b * 0.8, y - 4 + b * 2.6), (x - 1.5, y - 2 + b * 1.6), "#b8485a", 0.7)
-        c.turned = None
-    for k2 in range(7):  # 갈라진 틈에서 새는 빛은 부풀수록 진해진다
-        a = k2 * 0.9 + 0.4
-        x, y = o[0] + math.sin(a) * 13 * big, o[1] + 2 + math.cos(a) * 9 * big
-        c.line((x, y), (x + math.sin(a * 3) * 4, y + 4), "#ff6a4a" if swell > 0.25 + 0.08 * k2 else "#4a1018", 0.8 + swell)
-    rider(0, (13, -4), 0.55 + w * 0.7 - 0.4 * wind + 0.5 * fling - 0.25 * ache, [(1.0 + w2, 1.4 + w), (0.4 - w, 0.9)], -0.2)
-    # 던지는 팔: 세 사람의 팔이 이어진 긴 팔
+    # 던지는 팔의 관절
     a0 = 0.5 + 0.12 * math.sin(q + 1.0)
     a1 = 0.95 + 0.1 * math.sin(q + 0.4)
     long = 1.0
@@ -1790,29 +1694,23 @@ def fused_frame(parts, i):
     e = polar(s, a0, 17 * long)
     e2 = polar(e, (a0 + a1) / 2, 15 * long)
     h = polar(e2, a1, 13 * long)
-    c.limb(s, e, 6.4, 4.6, flesh)
-    c.limb(e, e2, 4.8, 3.9, Mat(parts[1].s["shirt"], torn(FLESH, 0.4), seed=405))
-    c.limb(e2, h, 3.8, 3.2, pale)
-    for x in (e, e2):  # 이음매에 감긴 손가락
-        c.limb((x[0] - 1, x[1]), (x[0] + 1, x[1]), 4.7, 4.5, raw)
-        for b in range(3):
-            c.line((x[0] - 3 + b * 2, x[1] - 3), (x[0] - 2.4 + b * 2.2, x[1] + 3), "#c8b898", 0.8)
-    side_hand(c, h, a1, 5.0, pale, 0.45 if fling > 0.5 else 0.0)
+    im = giants.fused(i, F, parts, lambda slim, lean: Man(None, SLIM if slim else plan(), STAND, 0.0, lean), q, wind, fling, swell, ache, o, (s, e, e2, h, a1))
     top = o[1] - 24 * big
     hits = [box(o[0] + 18, o[1] - 40, o[0] + 42, o[1] - 10), box(o[0] - 32 * big, top, o[0] + 27 * big, o[1] + 16), box(-30, o[1] + 16, 30, 0)]
     grip = polar(h, a1, 6)
-    return c.image(), hits, (round(grip[0], 1), round(grip[1], 1), round(math.pi / 2 - a1, 2))
+    return im, hits, (round(grip[0], 1), round(grip[1], 1), round(math.pi / 2 - a1, 2))
 
 
 def fused():
+    Part = giants.Part
     g = ("#7d8a70", "#8a8c78", "#93907e", "#8c9a90", "#96917e")
     looks = [
-        [Part(501, g[0], "#d0ccc0", "#34363f", short_hair("#2b2422"), tie), Part(502, g[2], "#a8606a", "#3a4a66", long_hair("#a07a44"), slim=True), Part(503, g[1], "#46527a", "#2e3038", None, None, hoodie("#46527a")),
-         Part(504, g[3], "#6d4a48", "#3b4258", patchy("#3a3028")), Part(505, g[4], "#5c6b58", "#4a3f36", ponytail("#2a2024"))],
-        [Part(511, g[2], "#d4d6d0", "#4c5a62", short_hair("#8a8a90")), Part(512, g[3], "#8fa6a2", g[3], patchy("#5a5048"), boot=g[3]), Part(513, g[0], "#6e9a94", "#6e9a94", bob("#5a2c24"), slim=True),
-         Part(514, g[1], "#8fa6a2", g[1], None, boot=g[1]), Part(515, g[4], "#d0ccc4", "#c4c4c0", long_hair("#4a3226"), boot="#b0b0ac")],
-        [Part(521, g[0], "#5c6240", "#4c5236", None, army_vest, army_helmet), Part(522, g[2], "#2e3850", "#262c3a", None, riot_vest, riot_helmet), Part(523, g[1], "#5c6240", "#4c5236", short_hair("#2b2422"), army_vest),
-         Part(524, g[3], "#2e3850", "#262c3a", short_hair("#4a3428")), Part(525, g[4], "#6a6f48", "#4c5236", patchy("#3a3028"))]]
+        [Part(g[0], "#c4c0b2", "#3a3d49", ("short", "#3a302c"), "tie"), Part(g[2], "#a8606a", "#435678", ("long", "#a07a44"), slim=True), Part(g[1], "#46527a", "#3a3c48", None, None, "hood"),
+         Part(g[3], "#7a5450", "#424a63", ("patchy", "#4a3c30")), Part(g[4], "#5c6b58", "#5a4c40", ("pony", "#3a2c30"))],
+        [Part(g[2], "#c2c4bc", "#566670", ("short", "#8a8a90")), Part(g[3], "#8fa6a2", "#87a09c", ("patchy", "#5a5048"), boot=g[3]), Part(g[0], "#6e9a94", "#628c86", ("bob", "#6a3428"), slim=True),
+         Part(g[1], "#8fa6a2", "#87a09c", None, boot=g[1]), Part(g[4], "#bcb8ae", "#b0b0aa", ("long", "#5a3e2e"), boot="#8e8e88")],
+        [Part(g[0], "#5c6240", "#4c5236", None, "vest", "army"), Part(g[2], "#3a4664", "#303850", None, "vest", "riot"), Part(g[1], "#5c6240", "#4c5236", ("short", "#3a302c"), "vest"),
+         Part(g[3], "#3a4664", "#303850", ("short", "#5a4030")), Part(g[4], "#6a6f48", "#4c5236", ("patchy", "#4a3c30"))]]
     n = FUSE["hurt"] + FUSE["hurts"]
     made = many([(fused_frame, (look, i)) for look in looks for i in range(n)])
     rows = [made[r * n:(r + 1) * n] for r in range(3)]
