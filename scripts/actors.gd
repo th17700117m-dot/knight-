@@ -703,9 +703,7 @@ func _zombie_body(z: Zombie) -> void:
 		_car_in_hands(z)
 	if z.loot > 0:  # 훔친 돈다발을 꼭 쥐고 뛴다
 		var hand := z.hand()
-		_box(hand.x - 4, hand.y - 3, 9, 6, Color("1c4a2a"))
-		_box(hand.x - 3, hand.y - 2, 7, 4, Color("5fae6c"))
-		_box(hand.x, hand.y - 2, 2, 4, Color("a8e0a8"))
+		Spray.prop(self, "cash", Vector2(hand.x - 5.0, hand.y - 3.0).round())
 	if id == "final1" and z.state != "roll" and z.state != "morph":
 		if z.state == "aim":  # 곧 쏠 줄. 내 빨간 점과 헷갈리지 않게 주황색이다
 			draw_line(z.gun_at(), z.gun_at() + Vector2.from_angle(z.aim) * 460.0, Color(1.0, 0.65, 0.15, 0.6), 1.0, true)

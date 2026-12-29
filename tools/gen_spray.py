@@ -352,11 +352,13 @@ PROPS = {
     "shell": ["..KKKKKKKK..", ".KrRRRRKyYK.", ".KrRRRRKyYK.", ".KdrrrrKoyK.", "..KKKKKKKK.."],
     "box": [".KKKKKKKKK.", "KLLLLLLLLLK", "KLgggKgggGK", "KgggKyKggGK", "KggKyoyKgGK", "KgggKyKggGK", "KgggGKGGGGK", "KGGGGGGGGGK", ".KKKKKKKKK."],
     "mag": [".KKKKK.", "KoyoyoK", "KwsssdK", "KwsdsdK", "KwsssdK", "KwsdsdK", "KwsssdK", "KwsdsdK", "KwsssdK", "KdddddK", ".KKKKK."],
+    "cash": ["..KKKKKKKK.", ".KLgLggLgLK", "KLGGwGGwGGK", "KgGwLwwLwGK", "KgGGwGGwGGK", "KgdgdgdgdK.", ".KKKKKKKK.."],
     "holster": [".KKKKKK.", ".KbBbbK.", "KKKKKKKK", "KBbbbbdK", "KBBbbbdK", "KyyyoooK", "KBbbbbdK", "KBbbbbdK", "KKKKKKKK", "KBbbbddK", ".KBbbdK.", ".KBbbdK.", "..KKKK.."],
 }
 INK = {"K": "#120e14", "r": "#8a2420", "R": "#c03c30", "d": "#4a2420", "y": "#e0bc60", "Y": "#f6e2a0", "o": "#a07c34", "L": "#8c946a", "g": "#626a48", "G": "#454c34",
        "w": "#8c92a2", "s": "#5a6070", "b": "#5e3e26", "B": "#87603c"}
 INK_AID = {**INK, "w": "#f2ece0", "L": "#c8bca8", "R": "#d83a34", "r": "#f4f0e6"}
+INK_CASH = {**INK, "L": "#a8e0a8", "g": "#5fae6c", "G": "#2f7a42", "d": "#1c4a2a", "w": "#c8f0c0"}
 INK2 = {**INK, "d": "#363c4a"}
 
 for s in range(2, 7):
@@ -393,7 +395,7 @@ for i, (name, rows) in enumerate(PROPS.items()):
     for y, row in enumerate(rows):
         for x, c in enumerate(row):
             if c != ".":
-                page[644 + y, i * 16 + x] = [*rgb((INK2 if name == "mag" else INK_AID if name in ("cross", "tape") else INK)[c]), 255]
+                page[644 + y, i * 16 + x] = [*rgb((INK2 if name == "mag" else INK_CASH if name == "cash" else INK_AID if name in ("cross", "tape") else INK)[c]), 255]
 Image.fromarray(page).save("art/spray.png")
 o = Image.new("RGBA", (W, H), (70, 74, 84, 255))
 o.alpha_composite(Image.fromarray(page))

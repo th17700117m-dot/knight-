@@ -3,7 +3,7 @@ class_name Spray
 
 const SHEET := preload("res://art/spray.png")
 enum { SLUG, PELLET, NAIL, SPIKE, ARROW, WARHEAD, THRUST, THRUST_ICE, SCALPEL, JET, JET_BLUE }
-const PROPS := ["cross", "tape", "shell", "box", "mag", "holster"]
+const PROPS := ["cross", "tape", "shell", "box", "mag", "cash", "holster"]
 const STAR_TIME := 0.2
 
 

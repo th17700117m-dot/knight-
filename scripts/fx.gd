@@ -854,19 +854,36 @@ func _draw_goo() -> void:
 func _bead(p: Vector2, v: Vector2, r: float) -> void:
 	var dir := v.normalized() if v != Vector2.ZERO else Vector2.DOWN
 	var long := 1.0 + minf(2.4, v.length() / 90.0)
-	_tear(p, dir, r + 0.8, long, Color("260c3a"))
-	_tear(p, dir, r, long, ACID[1])
-	if r > 0.9:
-		_tear(p + Vector2(-0.25, -0.35) * r, dir, r * 0.45, long * 0.8, ACID[0])
+	_tear(p, dir, r, long)
 
 
-## 앞은 둥글고 뒤로 갈수록 뾰족한 방울
-func _tear(p: Vector2, dir: Vector2, r: float, long: float, c: Color) -> void:
-	var side := dir.orthogonal()
-	var pts := PackedVector2Array([p - dir * r * long])
-	for a: float in [-1.75, -1.05, -0.35, 0.35, 1.05, 1.75]:
-		pts.append(p + dir * cos(a) * r + side * sin(a) * r)
-	draw_colored_polygon(pts, c)
+## 앞은 둥글고 뒤로 갈수록 뾰족한 방울을 도트로 찍는다. 어두운 테, 몸, 윗면의 빛 세 겹이다
+func _tear(p: Vector2, dir: Vector2, r: float, long: float) -> void:
+	var mid := p.round()
+	var back := (r + 1.0) * long
+	var far := ceili(back + 1.0)
+	for y in range(-far, far + 1):
+		var x := -far
+		while x <= far:
+			var tone := _drop_tone(Vector2(x, y), dir, r, back)
+			var end := x + 1
+			while end <= far and _drop_tone(Vector2(end, y), dir, r, back) == tone:
+				end += 1
+			if tone > 0:
+				draw_rect(Rect2(mid.x + x, mid.y + y, end - x, 1), [Color("260c3a"), ACID[1], ACID[0], Color("f0d8ff")][tone - 1])
+			x = end
+
+
+static func _drop_tone(q: Vector2, dir: Vector2, r: float, back: float) -> int:
+	var u := q.dot(dir)
+	var v := absf(q.dot(dir.orthogonal()))
+	var room := sqrt(maxf(0.0, (r + 1.0) * (r + 1.0) - u * u)) if u >= 0.0 else (r + 1.0) * (1.0 + u / maxf(back, 0.01))
+	if v > room or room <= 0.0:
+		return 0
+	if room - v < 1.0 or u > r:
+		return 1
+	var lit := q.distance_to(Vector2(-0.3, -0.4) * r)
+	return 4 if r > 2.0 and lit < r * 0.24 else 3 if lit < r * 0.62 else 2
 
 
 ## 앞으로 뱉은 침: 입에서 이어지는 한 줄기가 가늘어지다 방울로 끊어진다
