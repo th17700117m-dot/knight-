@@ -8,7 +8,7 @@ from PIL import Image
 
 from pixel import blotch
 
-W, H = 640, 792
+W, H = 640, 824
 page = np.zeros((H, W, 4), np.uint8)
 rgb = lambda c: np.array([int(c[i:i + 2], 16) for i in (1, 3, 5)], np.uint8)
 GREY = ["#5a5a5a", "#a4a4a4", "#d8d8d8", "#ffffff"]
@@ -157,6 +157,26 @@ def flare(k):
     if k < 3:
         rim = [25, 21, 9][k] * (1 + 0.16 * np.cos(a * 7 + 1) + 0.1 * np.cos(a * 13))
         t = np.where(d < rim, 3, np.where((d < rim + 2.4) & (t < 3), 2, np.where((d < rim + 4) & (t < 2), 1, t)))
+    return t
+
+
+def burning(k):
+    """공중에서 타는 조명탄: 흰 심지에서 붉은 불꽃이 갈라져 이글거린다. 32x32 여섯 칸"""
+    r = np.random.default_rng(20 + k)
+    x, y = grid(32, 32)
+    x, y = x - 16, y - 16
+    d, a = np.hypot(x, y), np.arctan2(y, x)
+    t = np.full(x.shape, -1)
+    turn = k * 0.7
+    rim = 6.4 + 1.6 * np.cos(a * 6 + turn) + 1.2 * np.cos(a * 11 - turn * 2) + 1.4 * np.clip(-y, 0, 6) / 6
+    for i, (size, tone) in enumerate(((1.0, 0), (0.78, 1), (0.52, 2), (0.3, 3))):
+        t = np.where(d < rim * size, tone, t)
+    for i in range(7):
+        way = i / 7 * math.tau + r.uniform(-0.3, 0.3)
+        far = r.uniform(9, 15)
+        u, v = x * math.cos(way) + y * math.sin(way), -x * math.sin(way) + y * math.cos(way)
+        m = (u > 6) & (u < far) & (np.abs(v) < 0.7) & (np.floor(u) % 4 != i % 4)
+        t = np.where(m & (t < 0), np.where(u < 10, 2, 1), t)
     return t
 
 
@@ -327,6 +347,8 @@ def brand(size, k):
 
 
 PROPS = {
+    "cross": ["..KKK..", "..KRK..", "KKKRKKK", "KRRRRRK", "KKKRKKK", "..KRK..", "..KKK.."],
+    "tape": [".KKKKKKK.", "KwwLwLwwK", "KwwwRwwwK", "KwLRRRLwK", "KwwwRwwwK", "KwwLwLwwK", ".KKKKKKK."],
     "shell": ["..KKKKKKKK..", ".KrRRRRKyYK.", ".KrRRRRKyYK.", ".KdrrrrKoyK.", "..KKKKKKKK.."],
     "box": [".KKKKKKKKK.", "KLLLLLLLLLK", "KLgggKgggGK", "KgggKyKggGK", "KggKyoyKgGK", "KgggKyKggGK", "KgggGKGGGGK", "KGGGGGGGGGK", ".KKKKKKKKK."],
     "mag": [".KKKKK.", "KoyoyoK", "KwsssdK", "KwsdsdK", "KwsssdK", "KwsdsdK", "KwsssdK", "KwsdsdK", "KwsssdK", "KdddddK", ".KKKKK."],
@@ -334,6 +356,7 @@ PROPS = {
 }
 INK = {"K": "#120e14", "r": "#8a2420", "R": "#c03c30", "d": "#4a2420", "y": "#e0bc60", "Y": "#f6e2a0", "o": "#a07c34", "L": "#8c946a", "g": "#626a48", "G": "#454c34",
        "w": "#8c92a2", "s": "#5a6070", "b": "#5e3e26", "B": "#87603c"}
+INK_AID = {**INK, "w": "#f2ece0", "L": "#c8bca8", "R": "#d83a34", "r": "#f4f0e6"}
 INK2 = {**INK, "d": "#363c4a"}
 
 for s in range(2, 7):
@@ -348,6 +371,8 @@ for kind, ramp in enumerate(TAILS):
 for look in range(2):
     for k in range(6):
         put((look * 6 + k) * 48, 152, star(look, k), ["#b8481c", "#f08a28", "#ffd060", "#fffbe8"])
+for k in range(6):
+    put(k * 32, 792, burning(k), ["#7c1410", "#e03a20", "#ffa060", "#fff4e0"])
 for k in range(5):
     put(k * 128, 664, flare(k), ["#6f7a86", "#c0ccd4", "#f2f0d8", "#ffffff"])
 for k in range(8):
@@ -368,7 +393,7 @@ for i, (name, rows) in enumerate(PROPS.items()):
     for y, row in enumerate(rows):
         for x, c in enumerate(row):
             if c != ".":
-                page[644 + y, i * 16 + x] = [*rgb((INK2 if name == "mag" else INK)[c]), 255]
+                page[644 + y, i * 16 + x] = [*rgb((INK2 if name == "mag" else INK_AID if name in ("cross", "tape") else INK)[c]), 255]
 Image.fromarray(page).save("art/spray.png")
 o = Image.new("RGBA", (W, H), (70, 74, 84, 255))
 o.alpha_composite(Image.fromarray(page))

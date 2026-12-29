@@ -830,11 +830,12 @@ func _use(id: String) -> void:
 		"flare":
 			flare_t = count
 			flare_power = power
-			fx.light(Vector2(player.x + 80.0, 130.0), 520.0, Color(1.0, 0.35, 0.25, 0.8), flare_t)
+			fx.light_flare(player, flare_t)
 			Sfx.play("rpg", 0.5)
 		"stim":
 			stim_t = count
 			stim_power = power
+			fx.rush(player)
 			Sfx.play("ready")
 		"stance":
 			stance_t = count
@@ -843,6 +844,7 @@ func _use(id: String) -> void:
 			Sfx.play("clank")
 		"aid":
 			heal(max_hp() * power)
+			fx.patch(player)
 			fx.word(player.pivot() - Vector2(0, 24), "+%d%%" % roundi(max_hp() * power), Color("7fe08a"))
 			Sfx.play("buy")
 		"molotov":

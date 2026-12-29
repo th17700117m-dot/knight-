@@ -3,7 +3,7 @@ class_name Spray
 
 const SHEET := preload("res://art/spray.png")
 enum { SLUG, PELLET, NAIL, SPIKE, ARROW, WARHEAD, THRUST, THRUST_ICE, SCALPEL, JET, JET_BLUE }
-const PROPS := ["shell", "box", "mag", "holster"]
+const PROPS := ["cross", "tape", "shell", "box", "mag", "holster"]
 const STAR_TIME := 0.2
 
 
@@ -76,6 +76,11 @@ static func junk(c: CanvasItem, kind: int, at: Vector2, angle: float, col: Color
 ## 광선에 녹은 자국. k: 0 끓는다 ~ 1 식었다
 static func brand(c: CanvasItem, at: Vector2, big: bool, k: float, a: float) -> void:
 	c.draw_texture_rect_region(SHEET, Rect2(at.round() - Vector2(24, 8), Vector2(48, 16)), Rect2(clampi(int(k * 5.0), 0, 4) * 48, 612 + (16 if big else 0), 48, 16), Color(1, 1, 1, a))
+
+
+## 공중에서 타는 조명탄
+static func burning(c: CanvasItem, at: Vector2, now: float) -> void:
+	c.draw_texture_rect_region(SHEET, Rect2(at.round() - Vector2(16, 16), Vector2(32, 32)), Rect2(posmod(int(now * 16.0), 6) * 32, 792, 32, 32))
 
 
 static func prop(c: CanvasItem, id: String, at: Vector2, tint := Color.WHITE) -> void:

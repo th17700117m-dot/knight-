@@ -69,6 +69,8 @@ func part(p: Vector2, v: Vector2, col: Color, size: float, life: float, opt := {
 func reset() -> void:
 	for list: Array in [parts, bursts, splats, strikes, goos, drips, quakes, heaves, puffs, stomps, stones, brands, frosts, flakes, stains, scorches, coils, balls, hits, lights, rings, nums, ghosts, corpses, arrows, pieces, cracks, junk, flashes, brass]:
 		list.clear()
+	aids.clear()
+	flare = {}
 	rays.clear()
 	wounds.clear()
 	jets.clear()
@@ -1315,6 +1317,70 @@ func _draw_frosts() -> void:
 	ground.draw_set_transform(Vector2.ZERO)
 
 
+## 조명탄: 하늘로 솟아 붉게 타며 천천히 내려온다. 불똥이 떨어지고 연기가 남는다
+var flare := {}  ## {p, x, t, life, d}
+
+
+func light_flare(p: Player, sec: float) -> void:
+	flare = {"p": p.pivot() + Vector2(p.face * 6.0, -34.0), "x": p.x + p.face * 70.0, "t": 0.0, "life": sec}
+
+
+func _flare_tick(dt: float) -> void:
+	if flare.is_empty():
+		return
+	flare.t += dt
+	var t: float = flare.t
+	if t >= flare.life:
+		flare = {}
+		return
+	var from: Vector2 = flare.p
+	if t < 0.5:
+		var k := 1.0 - pow(1.0 - t / 0.5, 2.0)
+		flare.at = Vector2(lerpf(from.x, flare.x, k), lerpf(from.y, 62.0, k))
+		part(flare.at, Vector2(randf_range(-10, 10), randf_range(4, 24)), [Color("ffb070"), Color("e03a20"), Color("fff0d0")].pick_random(), 1.0, randf_range(0.25, 0.5), {"grav": 60.0})
+	else:
+		flare.at = Vector2(flare.x + sin(t * 1.1) * 9.0, 62.0 + 34.0 * (t - 0.5) / maxf(0.5, flare.life - 0.5))
+		if randf() < dt * 26.0:  # 떨어지는 불똥
+			part(flare.at + Vector2(randf_range(-3, 3), 4), Vector2(randf_range(-16, 16), randf_range(10, 40)), [Color("fff0d0"), Color("ffa060"), Color("e03a20")].pick_random(), 1.0, randf_range(0.5, 1.2), {"grav": 90.0})
+	if randf() < dt * 16.0:
+		part(flare.at + Vector2(randf_range(-3, 3), -6), Vector2(randf_range(-6, 10), randf_range(-26, -12)), Color(0.62, 0.38, 0.36, 0.5), randf_range(3, 6), randf_range(0.7, 1.5), {"grav": -8.0, "drag": 0.6})
+	if randf() < dt * 14.0 and t > 0.4:  # 붉은 빛이 일렁인다
+		light(flare.at + Vector2(0, 60), 300.0, Color(1.0, 0.3, 0.2, randf_range(0.06, 0.11) * minf(1.0, flare.life - t)), 0.3)
+
+
+## 자극제: 주사를 놓은 순간 열이 퍼지고, 도는 동안 몸에서 붉은 김이 오른다
+func rush(p: Player) -> void:
+	rings.append({"p": Vector2(p.x, Data.GROUND + p.d), "r": 34.0, "life": 0.35, "max": 0.35, "c": Color("ff6a48"), "flat": true})
+	for i in 40:
+		_steam(p)
+
+
+func _steam(p: Player) -> void:
+	var c: Color = [Color("ff5a3c"), Color("d8281c"), Color("ffb070")].pick_random()
+	part(Vector2(p.x + randf_range(-9, 9), p.y + p.d - randf_range(6, 56)), Vector2(p.vx * 0.2 + randf_range(-6, 6), randf_range(-62, -26)), c, [1.0, 1.0, 2.0].pick_random(), randf_range(0.3, 0.75), {"grav": -30.0})
+
+
+## 응급 처치: 붕대가 풀리고 붉은 십자가 떠오른다
+func patch(p: Player) -> void:
+	aids.append({"p": p.pivot() + Vector2(0, -2), "t": 0.0})
+	for i in 14:
+		part(p.pivot() + Vector2(randf_range(-9, 9), randf_range(-14, 18)), Vector2(randf_range(-22, 22), randf_range(-60, -18)), [Color("f2ece0"), Color("d83a34"), Color("c8bca8")][i % 3], 1.0 + float(i % 4 == 0), randf_range(0.4, 0.8), {"grav": 60.0})
+
+
+var aids: Array[Dictionary] = []
+
+
+func _draw_aids() -> void:
+	for a in aids:
+		var k: float = a.t / 0.9
+		if k < 0.45:
+			Spray.prop(self, "tape", (a.p + Vector2(-4, -3 - k * 10.0)).round())
+		for i in 5:
+			var q := k * 1.5 - i * 0.12
+			if q > 0.0 and q < 1.0:
+				Spray.prop(self, "cross", (a.p + Vector2([-13, 9, -3, 14, -17][i] - 3.0 + sin(q * 5.0 + i) * 2.0, [6, 0, -8, 12, 16][i] - 30.0 * q)).round(), Color(1, 1, 1, 1.0 if q < 0.7 else 0.5))
+
+
 ## 전기 충격: 몸에서 사방으로 번개가 뻗고 바닥을 타고 고리가 퍼진다
 func pulse(p: Player, r: float) -> void:
 	var foot := Vector2(p.x, Data.GROUND + p.d)
@@ -1421,6 +1487,12 @@ func tick(dt: float) -> void:
 		b.t += dt
 	for f in frosts:
 		f.t += dt
+	for a in aids:
+		a.t += dt
+	aids = aids.filter(func(a): return a.t < 0.9)
+	_flare_tick(dt)
+	if g.stim_t > 0.0 and randf() < dt * 60.0:
+		_steam(g.player)
 	frosts = frosts.filter(func(f): return f.t < FROST_TIME)
 	splats = splats.filter(func(b): return b.t < SPLAT_TIME)
 	_junk(dt)
@@ -1717,6 +1789,9 @@ func _draw() -> void:
 	for who in rays:
 		Ray.draw(self, rays[who], g.time_played, Vector2(g.cam_x - 330.0, g.cam_x + 330.0))
 	_draw_bursts()
+	_draw_aids()
+	if flare.has("at"):
+		Spray.burning(self, flare.at, g.time_played)
 	for v in g.vials:
 		var at := Game.vial_at(v)
 		draw_texture_rect_region(HALF, Rect2(at.round() - Vector2(12, 12), Vector2(24, 24)), Rect2(posmod(int(v.t * 26.0), 16) * 24, 24, 24, 24))
