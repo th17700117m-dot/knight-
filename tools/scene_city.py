@@ -253,9 +253,13 @@ class Block:
                 s.rect(gx + b, fy + 25 + k, gw - b * 1.5, 1, "#33363e")
             s.poly([(gx + gw * 0.25, fy + 72), (gx + gw * 0.34, fy + 52), (gx + gw * 0.5, fy + 57), (gx + gw * 0.66, fy + 49), (gx + gw * 0.76, fy + 72)], "#080a0f")
             s.line(gx + gw * 0.34, fy + 52, gx + gw * 0.5, fy + 57, "#9a9ea6")
-            s.text(gx + 6, fy + 27, r.choice(["살려줘", "안에 있음", "도망쳐", "30일"]), "#a02c28")
-            for k in range(3):
-                s.rect(gx + 8 + k * 11, fy + 38, 1, r.randint(4, 16), "#7a2220")
+            # 앞에 선 가로등 기둥 오른쪽, 뚫린 구멍 위
+            s.text(gx + 46, fy + 22, "병원", "#a02c28")
+            s.text(gx + 46, fy + 35, "가지", "#a02c28")
+            s.text(gx + 72, fy + 35, "마", "#a02c28")
+            r.random()  # 뒤에 오는 가게들이 바뀌지 않게 난수 줄기를 맞춘다
+            for at in ((49, 45), (66, 45), (79, 45)):
+                s.rect(gx + at[0], fy + at[1], 1, r.randint(4, 16), "#7a2220")
         elif kind == 3:  # 판자로 막은 가게
             for k in range(0, gw, 9):
                 wood = shade("#66503a", r.uniform(0.65, 1.1))

@@ -143,3 +143,7 @@ if __name__ == "__main__":
     drips = [at(0.22 + i * 0.07, sweep(0.09, 420 - i * 40, 160) * env(0.09, 40) * 0.35) for i in range(6)]
     save("burst", mix(sweep(0.4, 150, 32) * env(0.4, 9) * 1.3, slap * 0.8, gush * 0.8, *drips), 0.8)
     save("rifle", gun(0.32, 1.0, 18, 230, 42, 0.42, 5), 0.68)  # 기관단총보다 낮고 묵직하게
+    # 안 되는 것을 눌렀을 때: 조금 낮은 "삑!"
+    x = t(0.13)
+    beep = sum(np.sin(2 * np.pi * 370 * k * x) / k ** 1.5 for k in (1, 2, 3, 5)) * np.minimum(1, x * 900) * np.minimum(1, (0.13 - x) * 160)
+    save("nope", beep, 0.24)

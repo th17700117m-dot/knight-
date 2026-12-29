@@ -1,7 +1,7 @@
 class_name MenuScene
 extends DotView
 ## 메뉴 뒤의 움직이는 그림: 비 오는 폐허의 밤, 옥상에 선 주인공의 뒷모습과 멀리 걷는 무리.
-## 겹마다 조금씩 다르게 흔들려 깊이가 난다. 그림은 tools/gen_menu.py
+## 건물과 땅은 가만히 있고 비, 구름, 불, 연기, 무리, 코트 자락만 움직인다. 그림은 tools/gen_menu.py
 
 const SKY := preload("res://art/menu_sky.png")
 const CLOUD1 := preload("res://art/menu_cloud1.png")
@@ -114,8 +114,6 @@ func _out(i: int, slow: float) -> bool:
 
 func paint() -> void:
 	var f := _flash()
-	var sway := sin(time * 0.17) + 0.35 * sin(time * 0.41)
-	var by := func(k: float) -> Vector2: return Vector2(roundf(sway * k), 0)
 	pen.draw_texture(SKY, CORNER, _lit(f * 1.5))
 	_cloud(CLOUD1, 3.0, _lit(f * 2.0))
 	_cloud(CLOUD2, 7.0, _lit(f * 1.2))
@@ -126,37 +124,34 @@ func paint() -> void:
 			pen.draw_line(path[i], path[i + 1], Color(0.95, 1.0, 1.0, f), 1.0)
 			if i % 5 == 3:
 				pen.draw_line(path[i], path[i] + Vector2(13 if i % 2 else -14, 17), Color(0.72, 0.85, 0.9, f * 0.7), 1.0)
-	pen.draw_texture(FAR, CORNER + by.call(-8.0), _lit(f * 1.1))
+	pen.draw_texture(FAR, CORNER, _lit(f * 1.1))
 	if fmod(time, 2.4) < 0.9:  # 송신탑의 경고등
-		pen.draw_rect(Rect2(Vector2(236, 51) + by.call(-8.0), Vector2(2, 2)), Color("d83a2a"))
+		pen.draw_rect(Rect2(Vector2(236, 51), Vector2(2, 2)), Color("d83a2a"))
 	_mist(212.0, 26.0, Color("3d3c33"), 5.0)
 	_smoke(0.72, 1)
-	var m: Vector2 = by.call(-5.0)
-	pen.draw_texture(MID, CORNER + m, _lit(f * 0.8))
+	pen.draw_texture(MID, CORNER, _lit(f * 0.8))
 	for i in WINDOWS.size():
 		if _out(i, 5.0):
-			pen.draw_rect(Rect2(WINDOWS[i].position + m, WINDOWS[i].size), Color("10171a"))
+			pen.draw_rect(Rect2(WINDOWS[i].position, WINDOWS[i].size), Color("10171a"))
 	for i in SIGNS.size():
 		if _out(i + 3, 4.0):
-			pen.draw_rect(Rect2(SIGNS[i].position + m, SIGNS[i].size), Color(0.03, 0.04, 0.05, 0.7))
-	var s: Vector2 = by.call(-2.0)
-	pen.draw_texture(STREET, CORNER + s, _lit(f * 0.7))
-	_lamp(s)
+			pen.draw_rect(Rect2(SIGNS[i].position, SIGNS[i].size), Color(0.03, 0.04, 0.05, 0.7))
+	pen.draw_texture(STREET, CORNER, _lit(f * 0.7))
+	_lamp()
 	for i in FIRES.size():
-		_glow(Vector2(FIRES[i].x, FIRES[i].y) + s, FIRES[i].z, i)
+		_glow(Vector2(FIRES[i].x, FIRES[i].y), FIRES[i].z, i)
 	for w in crowd:
 		if w.y < 262.0:
-			_walker(w, s, f)
+			_walker(w, f)
 	for i in FIRES.size():
-		_flame(Vector2(FIRES[i].x, FIRES[i].y) + s, FIRES[i].z, i)
+		_flame(Vector2(FIRES[i].x, FIRES[i].y), FIRES[i].z, i)
 	for w in crowd:
 		if w.y >= 262.0:
-			_walker(w, s, f)
+			_walker(w, f)
 	_smoke(1.0, 0)
 	_mist(274.0, 18.0, Color("343a38"), -9.0)
 	_rain(0.0, 0.45)
-	var r: Vector2 = by.call(2.0)
-	pen.draw_texture(ROOF, CORNER + r, _lit(f * 0.6))
+	pen.draw_texture(ROOF, CORNER, _lit(f * 0.6))
 	for q in rings:
 		var w := 1.0 + roundf(q.z * 14.0)
 		var c := Color(0.62, 0.70, 0.72, 0.5 * (1.0 - q.z / 0.28))
@@ -165,16 +160,16 @@ func paint() -> void:
 		if q.z < 0.09:
 			pen.draw_rect(Rect2(roundf(q.x), roundf(q.y) - 3, 1, 2), c)
 	# 주인공
-	pen.draw_rect(Rect2(Vector2(262, 316) + r, Vector2(58, 3)), Color(0.02, 0.03, 0.03, 0.75))
+	pen.draw_rect(Rect2(Vector2(262, 316), Vector2(58, 3)), Color(0.02, 0.03, 0.03, 0.75))
 	var cell := Rect2(Vector2(int(gait) % HERO_FRAMES * HERO_SIZE.x, 0), HERO_SIZE)
-	pen.draw_texture_rect_region(HERO, Rect2(HERO_AT + r, HERO_SIZE), cell, _lit(f * 0.35))
+	pen.draw_texture_rect_region(HERO, Rect2(HERO_AT, HERO_SIZE), cell, _lit(f * 0.35))
 	if f > 0.05:
-		pen.draw_texture_rect_region(RIM, Rect2(HERO_AT + r, HERO_SIZE), cell, Color(1, 1, 1, f * 0.9))
+		pen.draw_texture_rect_region(RIM, Rect2(HERO_AT, HERO_SIZE), cell, Color(1, 1, 1, f * 0.9))
 	for i in 9:  # 어깨와 머리에 튀는 빗방울
 		var t := int(time * 14.0) + i * 5
 		if t % 3 == 0:
 			var at: Vector2 = [Vector2(-27, 55), Vector2(-20, 51), Vector2(24, 53), Vector2(28, 57), Vector2(-5, 11), Vector2(6, 12), Vector2(-34, 80), Vector2(37, 82), Vector2(13, 48)][i]
-			pen.draw_rect(Rect2(Vector2(290, 92) + r + at + Vector2(t % 4 - 2, -(t % 2)), Vector2(1, 1)), Color(0.72, 0.8, 0.8, 0.7))
+			pen.draw_rect(Rect2(Vector2(290, 92) + at + Vector2(t % 4 - 2, -(t % 2)), Vector2(1, 1)), Color(0.72, 0.8, 0.8, 0.7))
 	_rain(0.45, 1.01)
 	pen.draw_texture(VEIL, CORNER)
 
@@ -239,10 +234,10 @@ func _flame(at: Vector2, k: float, i: int) -> void:
 
 
 ## 하나 남은 가로등. 가끔 꺼졌다 켜진다
-func _lamp(s: Vector2) -> void:
+func _lamp() -> void:
 	if _out(1, 3.0):
 		return
-	var at := LAMP + s
+	var at := LAMP
 	pen.draw_rect(Rect2(at + Vector2(-3, -1), Vector2(6, 2)), Color("f0d49a"))
 	for n in 3:
 		var w := 7.0 + n * 6.0
@@ -250,13 +245,13 @@ func _lamp(s: Vector2) -> void:
 	pen.draw_rect(Rect2(at + Vector2(-17, 57), Vector2(34, 3)), Color(0.94, 0.8, 0.5, 0.10))
 
 
-func _walker(w: Dictionary, s: Vector2, f: float) -> void:
+func _walker(w: Dictionary, f: float) -> void:
 	var near: float = (w.y - 257.0) / 31.0
 	var tone := lerpf(0.66, 0.92, near) + f * 0.5
 	for fire in FIRES:  # 불 가까이에서는 붉게 비친다
 		if absf(w.x - fire.x) < 42.0:
 			tone += 0.35 * (1.0 - absf(w.x - fire.x) / 42.0)
-	var at := (Vector2(w.x, w.y) + s).round()
+	var at := Vector2(w.x, w.y).round()
 	pen.draw_rect(Rect2(at + Vector2(-4, 0), Vector2(9, 1)), Color(0.02, 0.03, 0.03, 0.6))
 	pen.draw_texture_rect_region(WALKERS, Rect2(at - Vector2(7, 16), Vector2(16 * w.dir, 18)), Rect2(int(w.step) % 8 * 16, w.kind * 18, 16, 18), Color(tone, tone * 0.98, tone * 0.95))
 

@@ -700,7 +700,8 @@ func wall_ahead(z: Zombie, side: int, to_x: float) -> Dictionary:
 	var near := 100.0
 	for b in bars:
 		var ahead: float = (b.x - z.x) * side
-		if ahead > -2.0 and ahead < near and (to_x - b.x) * side > 0.0 and absf(b.d - z.d) < Data.CELL.y + 4.0:
+		# 나란히 선 조각이면 몸 앞에 더 가까운 줄을 고른다. 아니면 두 조각 사이로 새어 나간다
+		if ahead > -2.0 and (ahead < near - 0.5 or not best.is_empty() and absf(ahead - near) <= 0.5 and absf(b.d - z.d) < absf(best.d - z.d)) and (to_x - b.x) * side > 0.0 and absf(b.d - z.d) < Data.CELL.y + 4.0:
 			near = ahead
 			best = b
 	return best
@@ -1086,8 +1087,10 @@ func _load_run(r: Dictionary) -> void:
 			ranks[a.id] = clampi(int(a.get("level", 1)) - 1, 0, 5)
 	for i in offers.size():  # 이제 진열에 안 나오는 물건이 옛 저장에 있으면 다시 뽑는다
 		var o := offers[i]
-		if o.get("kind", "") in ["weapon", "melee", "gear", "pet"] or Data.RENAMED.has(o.get("id", "")) or o.get("kind", "") == "perk" and (Data.PERKS[o.id].has("off") or Data.PERKS[o.id].get("tier", o.tier) != o.tier) or o.get("kind", "") == "active" and int(o.tier) != next_tier(o.id):
+		if o.get("kind", "") in ["weapon", "melee", "gear", "pet"] or Data.RENAMED.has(o.get("id", "")) or o.get("kind", "") == "perk" and (Data.PERKS[o.id].has("off") or is_skill(o.id) and not useful(o.id)) or o.get("kind", "") == "active" and int(o.tier) != next_tier(o.id):
 			offers[i] = _roll_offer(offers.map(func(q): return q.get("id", "")))
+		elif o.get("kind", "") == "perk" and is_skill(o.id):  # 등급과 값은 지금 규칙으로
+			offers[i] = _offer(o.id, 0)
 	for id in weapons:
 		player.ammo[id] = mag_size(id)
 	player.weapon = r.weapon
@@ -1288,7 +1291,7 @@ func weapon_stats(kind: String, id: String) -> Array:
 	if w.has("ramp"):
 		out[1].append_array(["최대", "%s" % snappedf(rate * steady_rate() * (1.0 + w.ramp), 0.1)])
 	if kind == "melee":
-		return out + [["공격 범위", w.reach, w.reach, melee_reach(w), 0, ""], ["최대 적중", w.hits, w.hits, w.hits, 0, "명"]]
+		return out + [["공격 범위", w.reach / Data.METER, w.reach / Data.METER, melee_reach(w) / Data.METER, 1, "m"], ["동시 타격", w.hits, w.hits, w.hits, 0, "마리"]]
 	out.append(["치명타 확률", 0.0, crit_chance(true, false) * 100.0, crit_chance() * 100.0, 0, "%"])
 	out.append(["냉각" if w.has("heat") else "장전", w.reload, w.reload * reload_mult(true, false), w.reload * reload_mult(), 2, "초/발" if w.has("shell") else "초"])
 	var crit := ["치명타", "x%s" % snappedf(crit_mult(), 0.01)]  # 줄이 모자라 마지막 줄에 같이 적는다
@@ -1487,18 +1490,26 @@ func give_ally(kind: String, id: String) -> bool:
 	return true
 
 
-## 목록에 쓰는 등급. 옛 저장엔 산 등급이 없어서, 스킬은 원래 등급으로 능력치는 일반으로 본다
+## 목록에 쓰는 등급. 스킬은 원래 등급에서 한 단계마다 하나씩 오른다. 옛 저장엔 능력치를 산 등급이 없어서 일반으로 본다
 func rank(id: String) -> int:
-	var it: Dictionary = Data.PERKS[id] if Data.PERKS.has(id) else Data.ACTIVES[id]
-	return int(ranks.get(id, it.get("tier", 0)))
+	if is_skill(id):
+		return int(Data.PERKS[id].tier) + maxi(int(perk(id)) - 1, 0)
+	return int(ranks.get(id, 0))
+
+
+## 단계가 있는 패시브 스킬인가. 능력치와 액티브는 아니다
+func is_skill(id: String) -> bool:
+	return Data.PERKS.has(id) and Data.PERKS[id].has("tier")
 
 
 func has_active(id: String) -> bool:
 	return actives.any(func(a): return a.id == id)
 
 
-## 액티브는 일반부터 한 등급씩만 오른다. 신화 다음은 6(안 나옴)
+## 다음에 살 등급. 액티브는 일반부터, 스킬은 원래 등급부터 한 등급씩만 오른다. 신화 다음은 6(안 나옴)
 func next_tier(id: String) -> int:
+	if is_skill(id):
+		return int(Data.PERKS[id].tier) + int(perk(id))
 	return rank(id) + 1 if has_active(id) else 0
 
 
@@ -1561,15 +1572,14 @@ func _linked_offer() -> Dictionary:
 			pool.append_array([missing[0], missing[0]])
 	# 스킬은 오늘 뜰 수 있는 등급까지만
 	var top := Data.tier_chances(night).map(func(c): return c >= 2.0).rfind(true)
-	pool = pool.filter(func(id): return useful(id) and (next_tier(id) <= tier if Data.ACTIVES.has(id) else int(Data.PERKS[id].get("tier", 0)) <= top))
+	pool = pool.filter(func(id): return useful(id) and (next_tier(id) <= tier if Data.ACTIVES.has(id) else not is_skill(id) or next_tier(id) <= top))
 	return _offer(pool.pick_random(), tier) if pool.size() else {}
 
 
 func _offer(id: String, tier: int) -> Dictionary:
-	if Data.ACTIVES.has(id):
-		return {"kind": "active", "id": id, "tier": next_tier(id), "price": Data.TIER_PRICE[next_tier(id)]}
-	tier = int(Data.PERKS[id].get("tier", tier))
-	return {"kind": "perk", "id": id, "tier": tier, "price": Data.TIER_PRICE[tier]}
+	if Data.ACTIVES.has(id) or is_skill(id):
+		tier = next_tier(id)
+	return {"kind": "active" if Data.ACTIVES.has(id) else "perk", "id": id, "tier": tier, "price": Data.TIER_PRICE[tier]}
 
 
 ## 진열에는 능력치, 스킬, 액티브만 나온다. 물건은 왼쪽 목록에서 직접 산다
@@ -1582,7 +1592,7 @@ func _roll_offer(used: Array) -> Dictionary:
 		if list.size():
 			return _offer(list.pick_random(), tier)
 	var room := Data.PERKS.keys().filter(open)
-	var skills := room.filter(func(id): return Data.PERKS[id].get("tier", -1) == tier)
+	var skills := room.filter(func(id): return is_skill(id) and next_tier(id) == tier)
 	var plain := room.filter(func(id): return not Data.PERKS[id].has("tier"))
 	if skills.is_empty() and plain.is_empty():
 		return {}
@@ -2774,8 +2784,7 @@ func _drop_cash(z: Zombie, total: int, pieces: int) -> void:
 
 func _pickups(dt: float) -> void:
 	for c in pickups:
-		if not resting() or c.age < Data.CASH_LIFE - 6.0 or c.age >= Data.CASH_LIFE or c.pull:  # 쉬는 동안에는 바닥의 돈이 안 사라진다
-			c.age += dt
+		c.age += dt
 		var to := Vector3(player.x - c.p.x, player.y - 26.0 - c.p.y, player.d - c.d)
 		if c.age > 0.35 and c.age < Data.CASH_LIFE and to.length() < (Data.CROW_PICKUP if pet_id == "crow" else Data.PICKUP_RANGE):
 			c.pull = true  # 한 번 끌려오기 시작한 돈은 안 사라진다

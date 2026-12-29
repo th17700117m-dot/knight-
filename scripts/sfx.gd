@@ -3,7 +3,7 @@ extends Node
 ## 좀비 소리는 마리마다 내지 않고 crowd()가 종류마다 차례를 돌린다. 그래서 80마리여도 겹치는 수가 같다.
 
 const IDS := ["pistol", "smg", "shotgun", "rifle", "sniper", "lmg", "bow", "flame", "laser", "reload", "ready",
-	"hit", "head", "die", "explode", "coin", "gold", "buy", "deny", "hurt", "dash", "jump",
+	"hit", "head", "die", "explode", "coin", "gold", "buy", "deny", "nope", "hurt", "dash", "jump",
 	"spit", "roar", "stomp", "night", "win", "lose", "click", "turret", "swing", "saw", "tesla", "breaker", "rpg", "radio", "clank", "acid", "evolve", "burst",
 	"shield", "heart", "gasp", "step_road1", "step_road2", "step_road3", "step_subway1", "step_subway2", "step_subway3", "step_ward1", "step_ward2", "step_ward3",
 	"intro_radio", "intro_water", "intro_step"]

@@ -14,9 +14,10 @@ var stats := {}
 var best_night := 0
 var wins := 0
 var runs := 0
-var volume := 0.7
+var volume := 0.5
 var music := 0.5  ## 음악 크기. 효과음과 따로다
 var fps := 60
+const REV := 1  ## 설정 파일의 판. 저장된 FPS를 한 번 60으로 되돌릴 때 올린다
 const MODES := ["전체화면", "전체화면(창)", "창모드"]
 const WINDOW := 2
 var mode := WINDOW  ## 화면 모드 (MODES의 몇 번째)
@@ -96,7 +97,7 @@ func load_settings() -> void:
 	var read := func(key: String, base):
 		var v = c.get_value("settings", key, base) if ok else old.get(key, base)
 		return v if v is float or v is int else base
-	volume = clampf(float(read.call("volume", 0.7)), 0.0, 1.0)
+	volume = clampf(float(read.call("volume", 0.5)), 0.0, 1.0)
 	var was_full: bool = not ok and old.has("full") and old.full == true
 	music = clampf(float(read.call("music", 0.5)), 0.0, 1.0)
 	mode = clampi(int(read.call("mode", 0 if was_full else WINDOW)), 0, WINDOW)
@@ -104,7 +105,9 @@ func load_settings() -> void:
 	fps = int(read.call("fps", 60))
 	if not FPS.has(fps):
 		fps = 60
-	if not ok:
+	# 전에 저장된 240이 이어져도 새 버전을 처음 켤 때 한 번은 60으로 시작한다. 그 뒤에 고른 값은 남는다
+	if int(c.get_value("settings", "rev", 0)) < REV:
+		fps = 60
 		save_settings()
 
 
@@ -112,6 +115,7 @@ func save_settings() -> void:
 	var c := ConfigFile.new()
 	for key in ["volume", "music", "mode", "screen", "fps"]:
 		c.set_value("settings", key, get(key))
+	c.set_value("settings", "rev", REV)
 	c.set_value("display", "window/size/mode", [4, 3, 0][mode])  # 전체화면, 전체화면(창), 창
 	c.set_value("display", "window/size/window_width_override", SCREENS[screen].x)
 	c.set_value("display", "window/size/window_height_override", SCREENS[screen].y)

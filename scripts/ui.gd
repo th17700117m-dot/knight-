@@ -73,6 +73,8 @@ static func button(parent: Node, r: Rect2, text: String, on_press: Callable, col
 	var red := col == RED or col == BLOOD
 	var over := box(Color("4a2226") if red else Color("454b54"), col, pad) as Plate
 	over.smear = r.size.x >= 60.0
+	if text != "":
+		over.room = (r.size.x - (SMALL if small else BOLD).get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10 if small else 12).x) / 2.0 - 1.0
 	b.add_theme_stylebox_override("normal", box(Color("34181b") if red else Color("2f343a"), Color("7a2c30") if red else Color("5c636d"), pad))
 	b.add_theme_stylebox_override("hover", over)
 	b.add_theme_stylebox_override("pressed", box(Color("16181b"), col, pad))
@@ -80,6 +82,9 @@ static func button(parent: Node, r: Rect2, text: String, on_press: Callable, col
 	b.text = text
 	b.disabled = not enabled
 	b.pressed.connect(on_press)
+	b.gui_input.connect(func(e: InputEvent):
+		if b.disabled and e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			Pointer.nope())
 	parent.add_child(b)
 	b.position = r.position
 	b.size = r.size

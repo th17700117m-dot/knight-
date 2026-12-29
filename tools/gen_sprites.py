@@ -799,7 +799,7 @@ def many(jobs):
 
 def zombie_rows(variants, path, size=(72, 72), origin=(36, 69), low=False, gaits=1, losses=(), **style):
     """losses: 팔을 잃거나 가드를 올린 그림. [이름 뒤에 붙는 글자, 바뀌는 것].
-    팔이 하나도 없는 몸(_a0)을 밑에 깔고 나머지는 거기에 겹칠 팔만 담는다"""
+    서 있는 그림은 팔이 하나도 없는 몸(_a0)을 밑에 깔고 나머지는 거기에 겹칠 팔만 담는다"""
     name = path[:-4]
     looks = [{**style, **v} for v in variants]
     keep = name in ("walker", "armor")
@@ -835,7 +835,8 @@ def zombie_rows(variants, path, size=(72, 72), origin=(36, 69), low=False, gaits
         mine = {k: v for k, v in groups.items() if k.startswith("_low") == (part == "_low")}
         if not mine:
             continue
-        base = mine.get(part + "_a0")
+        # 엎드린 자세는 팔이 있고 없고에 따라 몸 높이가 달라서 겹치면 몸이 둘로 보인다. 통째로 담는다
+        base = mine.get("_a0") if part == "" else None
         out = {}
         for key, rows in mine.items():
             if base and key != part + "_a0":
@@ -967,7 +968,7 @@ def low_poses(s, name):
     fall = keyed([(0.22, [(0.75, 1.25), (-0.1, 0.75)], [(1.3, 1.7), (0.9, 1.5)], 0.3, 0),
                   (0.62, [(0.95, 2.0), (0.35, 1.6)], [(1.7, 1.9), (1.4, 1.8)], 0.55, -2),
                   (1.12, [(0.4, 1.0), (0.1, 0.75)], [(1.75, 2.0), (1.5, 1.9)], 0.85, -6),
-                  (1.55, trail, [(2.3, 2.6), (2.0, 2.5)], 1.05, -10)], FALL_N)
+                  (1.55, trail, [(2.95, 3.2), (2.75, 3.05)], 1.05, -10)], FALL_N)  # 두 팔을 앞으로 뻗고 바닥에 붙는다
     # 뒤로 젖혀져 등으로 떨어지고, 다리가 들렸다가 내려앉는다
     back = keyed([(-0.12, [(0.35, 0.3), (-0.45, 0.3)], [(1.0, 1.6), (0.7, 1.3)], -0.45, 0),
                   (-0.5, [(0.55, 0.6), (-0.2, 0.5)], [(1.9, 2.3), (1.6, 2.1)], -0.8, 0),

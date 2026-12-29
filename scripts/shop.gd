@@ -11,6 +11,7 @@ const PER_PAGE := 4
 var tab := 0
 var page := 0
 var arming := false  ## 생존자에게 무기를 주는 창이 열려 있다
+var peek := -1  ## 성능을 보여 줄 줄. 시프트를 누른 채 마우스를 올린, 이미 산 무기 하나뿐이다
 var found := ""  ## 방금 알아낸 조합
 
 
@@ -43,11 +44,15 @@ func _try(ok: bool, gold := false) -> void:
 			found = Data.SYNERGIES[id].name
 			gold = true
 		g.save_run()
-	Sfx.play(("gold" if gold else "buy") if ok else "deny", 1.0, 0.0)
+	if ok:
+		Sfx.play("gold" if gold else "buy", 1.0, 0.0)
+	else:
+		Pointer.nope()
 	refresh()
 
 
 func refresh() -> void:
+	peek = looked(root.get_local_mouse_position(), Input.is_key_pressed(KEY_SHIFT))
 	Ui.clear(root)
 	room.fit(g)
 	room.visible = true
@@ -66,7 +71,7 @@ func refresh() -> void:
 	var list: Array = TABS[tab][2]
 	var pages := ceili(list.size() / float(PER_PAGE))
 	for i in mini(PER_PAGE, list.size() - page * PER_PAGE):
-		_row(49 + i * 70, TABS[tab][1], list[page * PER_PAGE + i])
+		_row(49 + i * 70, TABS[tab][1], list[page * PER_PAGE + i], i == peek)
 	if pages > 1:
 		Slab.lay(root, Rect2(196, 334, 118, 18), 0.6)
 		Ui.arrow(root, Rect2(196, 333, 24, 19), -1, _turn.bind(tab, posmod(page - 1, pages)))
@@ -214,7 +219,23 @@ func _odds() -> void:
 			Data.TIER_COLORS[i] if c[i] > 0.0 else Color("5e636b"), Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
-func _row(y: int, kind: String, id: String) -> void:
+## 마우스가 올라간 무기 줄 번호. 없으면 -1
+func pointed(mouse: Vector2) -> int:
+	if arming or TABS[tab][1] not in ["weapon", "melee"]:
+		return -1
+	for i in mini(PER_PAGE, TABS[tab][2].size() - page * PER_PAGE):
+		if Rect2(10, 49 + i * 70, 304, 66).has_point(mouse):
+			return i
+	return -1
+
+
+## 성능을 보여 줄 줄 번호. 산 무기만 보여 준다. 없으면 -1
+func looked(mouse: Vector2, shift: bool) -> int:
+	var i := pointed(mouse) if shift else -1
+	return i if i >= 0 and g.owns(TABS[tab][1], TABS[tab][2][page * PER_PAGE + i]) else -1
+
+
+func _row(y: int, kind: String, id: String, stats := false) -> void:
 	var have := g.owns(kind, id)
 	var evo := g.evo_open(kind, id)
 	id = g.current(kind, id)
@@ -224,7 +245,6 @@ func _row(y: int, kind: String, id: String) -> void:
 	var used := have and (g.slots.has(id) if kind == "weapon" else g.melee_id == id if kind == "melee" else g.pet_id == id if kind == "pet" else false)
 	Slab.lay(root, Rect2(10, y, 304, 66), 0.42 if have else 0.58, Ui.HOT if used else Color("9aa1ab") if have else Color(0, 0, 0, 0))
 	Slab.lay(root, Rect2(86, y + 2, 226, 62), 0.4)
-	var stats := Input.is_key_pressed(KEY_SHIFT) and kind in ["weapon", "melee"]
 	if stats:
 		_stats(Vector2(88, y + 3), g.weapon_stats(kind, id))
 	else:
@@ -310,7 +330,7 @@ func _evo(y: int, kind: String, id: String) -> void:
 
 func _evolve(kind: String, id: String, gold: bool) -> void:
 	if not g.evolve(kind, id, gold):
-		Sfx.play("deny")
+		Pointer.nope()
 		return
 	g.save_run()
 	refresh()
@@ -321,7 +341,7 @@ func _evolve(kind: String, id: String, gold: bool) -> void:
 	add_child(show)
 
 
-## 시프트를 누르고 있는 동안: 무기의 실제 성능. 최종값 = 기본 + 골드 스탯(노랑) + 상점(하늘색)
+## 시프트를 누르고 마우스를 올린 무기의 실제 성능. 최종값 = 기본 + 골드 스탯(노랑) + 상점(하늘색)
 func _stats(at: Vector2, rows: Array) -> void:
 	for s in rows:
 		var fine := pow(10.0, s[4])
@@ -330,6 +350,9 @@ func _stats(at: Vector2, rows: Array) -> void:
 		var b := roundf(s[2] * fine)
 		var c := roundf(s[3] * fine)
 		var line := [[s[0] + " ", Ui.DIM], [_num(c / fine) + s[5], Ui.TEXT]]
+		if s[0] == "동시 타격" and c >= Data.NO_LIMIT:
+			line.pop_back()
+			_endless(at + Vector2(_width(line[0][0]) + 1.0, 4.0))
 		if a != b or b != c:
 			line.append([" = " + _num(a / fine), Ui.TEXT])
 			for it in [[b - a, Ui.GOLD], [c - b, Color("73ccff")]]:
@@ -342,13 +365,39 @@ func _stats(at: Vector2, rows: Array) -> void:
 		at.y += 12
 
 
+## 뫼비우스의 띠. 글씨체에 없는 글자라 도트로 찍는다
+func _endless(at: Vector2) -> void:
+	const BAND := ["..##.....##..", ".#..#...#..#.", "#....#.#....#", "#.....#.....#", "#....#.#....#", ".#..#...#..#.", "..##.....##.."]
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.position = at
+	root.add_child(c)
+	c.draw.connect(func():
+		for y in BAND.size():
+			for x in BAND[y].length():
+				if BAND[y][x] == "#":
+					c.draw_rect(Rect2(x, y, 1, 1), Ui.TEXT))
+
+
 static func _num(v: float) -> String:
 	return str(snappedf(v, 0.01)).trim_suffix(".0")
 
 
 func _input(e: InputEvent) -> void:
-	if visible and e is InputEventKey and e.keycode == KEY_SHIFT and not e.echo:
-		refresh.call_deferred()
+	if not visible or not room.visible:  # 도감을 보는 중에는 다시 그리지 않는다
+		return
+	var shift: bool = e is InputEventKey and e.keycode == KEY_SHIFT and not e.echo
+	if shift and e.pressed:  # 안 산 무기 위에서는 누를 때 한 번만 "삑"
+		var at := root.get_local_mouse_position()
+		if pointed(at) >= 0 and looked(at, true) < 0:
+			Pointer.nope()
+	if shift or e is InputEventMouseMotion:
+		_look.call_deferred()
+
+
+func _look() -> void:
+	if room.visible and looked(root.get_local_mouse_position(), Input.is_key_pressed(KEY_SHIFT)) != peek:
+		refresh()
 
 
 ## 앞의 물건을 아직 안 사서 잠긴 표시
@@ -450,11 +499,11 @@ func _owned() -> void:
 	var skills := []
 	var stats := []
 	for a in g.actives:
-		skills.append(["%s %s" % [Data.ACTIVES[a.id].name, Data.TIERS[g.rank(a.id)]], Data.TIER_COLORS[g.rank(a.id)]])
+		skills.append(["%s (%s)" % [Data.ACTIVES[a.id].name, Data.TIERS[g.rank(a.id)]], Data.TIER_COLORS[g.rank(a.id)]])
 	for id in g.perks:
 		var it: Dictionary = Data.PERKS[id]
 		if it.has("tier"):
-			skills.append(["%s %d단계" % [it.name, g.perk(id)], Data.TIER_COLORS[g.rank(id)]])
+			skills.append(["%s (%s)" % [it.name, Data.TIERS[g.rank(id)]], Data.TIER_COLORS[g.rank(id)]])
 		else:
 			stats.append([it.desc % roundi(it.show * g.perk(id)), Data.TIER_COLORS[g.rank(id)]])
 	var y := 224

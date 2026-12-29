@@ -127,6 +127,7 @@ def mouth(s, vowels, width=1.0, tilt=0.0):
     return spectral(s, gain)
 
 
+EU, EUK = [375, 1330, 2350, 3350], [310, 1680, 2080, 3250]  # 으, 기역 받침 앞의 으
 UH, OH, AH, EH, MM = [520, 1080, 2450, 3400], [430, 820, 2400, 3300], [720, 1180, 2550, 3500], [540, 1650, 2500, 3500], [270, 900, 2200, 3100]
 
 
@@ -377,22 +378,31 @@ def masked(s):
     return band(s, 110, 1150, 2) + band(s, 330, 520, 2) * 0.8 + band(s, 1700, 2600, 2) * 0.12
 
 
+def eugh(d, pitch, rough, big=1.0):
+    """짧은 "윽!": 목을 닫았다가 터뜨린 '으'가 바로 '기역' 받침으로 끊긴다. 숨 꼬리나 울림이 없다"""
+    f = pitch
+    # 받침 기역으로 갈수록 둘째와 셋째 공명이 서로 모인다
+    s = cords(curve(d, (0, f * 1.02), (0.18, f * 1.30), (0.55, f * 1.12), (1, f * 0.86)), rough, 0.12)
+    s = mouth(s, [(0, size(EU, big)), (0.6, size(EU, big)), (1, size(EUK, big))], 1.0)
+    x = t(d)
+    s = s * np.clip(x / 0.006, 0, 1) * np.clip((d - x) / 0.014, 0, 1) * (0.72 + 0.28 * np.exp(-((x / d - 0.25) / 0.3) ** 2))
+    s = s / (np.abs(s).max() + 1e-9)
+    # 방독면은 살짝만. 말소리가 뭉개지지 않을 만큼
+    s = band(s, 120, 3300, 2) + band(s, 380, 560, 2) * 0.25
+    catch = band(noise(0.016), 700, 2600, 1) * hit(0.016, 260) * 0.35  # 목이 열리는 순간
+    return mix(s, catch)
+
+
 def groan(i):
-    """주인공의 작은 신음 넷"""
-    d, f, lips = [(0.24, 150, [(0, UH), (1, MM)]), (0.3, 138, [(0, AH), (1, UH)]), (0.2, 165, [(0, EH), (1, MM)]), (0.34, 128, [(0, OH), (1, MM)])][i]
-    s = throat(d, [(0, f), (0.2, f * 1.12), (1, f * 0.76)], lips, 0.35, 0.5, 0.012, d * 0.6, 1.2)
-    air = band(noise(0.14), 500, 2200, 2) * hump(0.14, 0.02, 0.1) * 0.2
-    thud = sweep(0.09, 130, 60) * hit(0.09, 45) * 0.5
-    return mix(masked(s), thud, at(d * 0.75, air))
+    """주인공이 맞을 때의 "윽!" 넷. 높이와 길이가 조금씩 다르다"""
+    d, f, rough = [(0.150, 142, 0.32), (0.165, 132, 0.40), (0.135, 152, 0.28), (0.175, 137, 0.36)][i]
+    return eugh(d, f, rough)
 
 
 def agony(i):
-    """주인공의 큰 신음 셋"""
-    d, f, lips = [(0.62, 168, [(0, AH), (0.4, AH), (1, UH)]), (0.75, 150, [(0, OH), (0.3, AH), (1, MM)]), (0.55, 182, [(0, EH), (0.4, AH), (1, UH)])][i]
-    s = throat(d, [(0, f * 0.95), (0.15, f * 1.22), (0.5, f * 1.02), (1, f * 0.68)], lips, 0.6, 0.6, 0.015, d * 0.55, 1.25)
-    air = band(noise(0.3), 500, 2400, 2) * hump(0.3, 0.05, 0.2) * 0.22
-    thud = sweep(0.14, 130, 48) * hit(0.14, 28) * 0.8
-    return mix(masked(s), thud, at(d * 0.8, air))
+    """크게 맞을 때의 "윽!" 셋. 같은 한마디지만 더 세고 거칠다"""
+    d, f, rough = [(0.200, 158, 0.55), (0.215, 148, 0.62), (0.190, 166, 0.50)][i]
+    return eugh(d, f, rough)
 
 
 def shield():
@@ -442,7 +452,7 @@ MADE = {
     "spitter": (spitter, 3, -19), "armor": (armor, 3, -20), "firemask": (firemask, 2, -21), "brute": (brute, 2, -16), "brutestep": (brutestep, 2, -15),
     "fused": (fused, 3, -18), "monkey": (monkey, 3, -20), "beat": (lambda i: beat(), 1, -14), "ape": (ape, 2, -14),
     "pigeon": (pigeon, 2, -22), "crow": (crow, 2, -23), "eagle": (eagle, 2, -19), "beep": (lambda i: beep(), 1, -17),
-    "groan": (groan, 4, -17), "agony": (agony, 3, -15), "shield": (lambda i: shield(), 1, -17), "heart": (lambda i: heart(), 1, -15),
+    "groan": (groan, 4, -16), "agony": (agony, 3, -14), "shield": (lambda i: shield(), 1, -17), "heart": (lambda i: heart(), 1, -15),
     "gasp": (lambda i: gasp(), 1, -24), "step_road": (step_road, 3, -23), "step_subway": (step_subway, 3, -23), "step_ward": (step_ward, 3, -23),
 }
 

@@ -11,6 +11,7 @@ var fade := ColorRect.new()  ## 메뉴가 밝아지는 동안의 검은 막
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(Pointer.new())
 	ui.layer = 50
 	add_child(ui)
 	root.size = Vector2(640, 360)

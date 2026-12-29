@@ -4,7 +4,8 @@ extends StyleBox
 
 var base := Color("24282d")
 var edge := Color("565c66")
-var smear := false  ## 왼쪽에 핏자국이 묻는다 (마우스를 올렸을 때)
+var smear := false  ## 왼쪽에 피 묻은 손자국이 찍힌다 (마우스를 올렸을 때)
+var room := 99.0  ## 글자 앞의 빈 폭
 var gore := false  ## 구석에 옅은 피
 var a := 1.0
 
@@ -22,7 +23,7 @@ static func make(bg: Color, border: Color, pad := 4.0) -> Plate:
 
 
 func _draw(to: RID, rect: Rect2) -> void:
-	paint(to, rect, base, edge, smear, gore)
+	paint(to, rect, base, edge, smear, gore, room)
 
 
 ## 깎인 모서리의 크기. 작은 칸은 조금만, 큰 창은 크게 깎는다
@@ -50,7 +51,7 @@ static func outline(to: RID, pts: PackedVector2Array, col: Color, width := 1.0) 
 	RenderingServer.canvas_item_add_polyline(to, loop, PackedColorArray([col]), width, true)
 
 
-static func paint(to: RID, r: Rect2, bg: Color, line: Color, wet := false, blood := false) -> void:
+static func paint(to: RID, r: Rect2, bg: Color, line: Color, wet := false, blood := false, room := 99.0) -> void:
 	var c := cut(r)
 	var pts := shape(r, c)
 	var alpha := bg.a
@@ -64,7 +65,7 @@ static func paint(to: RID, r: Rect2, bg: Color, line: Color, wet := false, blood
 		RenderingServer.canvas_item_add_line(to, r.position + Vector2(c + 0.5, 1.4), Vector2(r.end.x - c * 0.45, r.position.y + 1.4), Color(1, 1, 1, 0.11 * alpha), 0.8)
 		RenderingServer.canvas_item_add_line(to, Vector2(r.position.x + c * 0.5, r.end.y - 1.4), Vector2(r.end.x - c, r.end.y - 1.4), Color(0, 0, 0, 0.35 * alpha), 0.8)
 	if wet:
-		_smear(to, r)
+		_smear(to, r, room)
 	outline(to, pts, Color(0.02, 0.02, 0.03, 0.9 * alpha), 2.0)
 	outline(to, pts, Color(line, line.a * alpha), 1.0)
 
@@ -106,16 +107,17 @@ static func _wear(to: RID, r: Rect2, c: float, alpha: float, blood: bool) -> voi
 				RenderingServer.canvas_item_add_circle(to, p, rng.randf_range(0.4, 2.6 - far * 0.04), Color(0.36, 0.03, 0.05, 0.34 * alpha))
 
 
-## 손가락으로 문지른 핏자국
-static func _smear(to: RID, r: Rect2) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(r.position.y * 13.0 + r.size.x)
-	var tall := r.size.y - 5.0
-	for i in 4:
-		var y := r.position.y + 3.0 + tall * (i + 0.4) / 4.0
-		var long := rng.randf_range(0.55, 1.0) * minf(26.0, r.size.x * 0.2)
-		var x := r.position.x + 2.5 + cut(r) * (0.7 if i == 0 else 0.1)
-		for k in 4:
-			var q := k / 4.0
-			RenderingServer.canvas_item_add_line(to, Vector2(x + long * q, y + sin(q * 3.0) * 0.6), Vector2(x + long * (q + 0.27), y + sin((q + 0.27) * 3.0) * 0.6),
-				Color(0.62, 0.05, 0.07, 0.8 * (1.0 - q)), tall / 5.2 * (1.0 - 0.35 * q), true)
+const HANDS := preload("res://art/smear.png")
+const HAND := Vector2(13, 28)  ## 손자국 하나의 크기. 한 도트가 반 칸이다
+
+
+## 왼쪽 끝을 짚은 피 묻은 손자국. room은 글자 앞의 빈 폭이라, 좁으면 손이 판 밖으로 밀려나 글자를 가리지 않는다
+static func _smear(to: RID, r: Rect2, room: float) -> void:
+	var at := Vector2(r.position.x + minf(4.0, room - HAND.x), r.position.y + clampf((r.size.y - 25.0) * 0.4, -3.0, 5.0)).round()
+	var which := posmod(int(r.size.x * 3.0 + r.size.y), 3)
+	var inside := shape(r.grow(-1.0), cut(r))
+	for part in Geometry2D.intersect_polygons(inside, PackedVector2Array([at, at + Vector2(HAND.x, 0), at + HAND, at + Vector2(0, HAND.y)])):
+		var uv := PackedVector2Array()
+		for p in part:
+			uv.append(Vector2((which + (p.x - at.x) / HAND.x) / 3.0, (p.y - at.y) / HAND.y))
+		RenderingServer.canvas_item_add_polygon(to, part, PackedColorArray([Color.WHITE]), uv, HANDS.get_rid())

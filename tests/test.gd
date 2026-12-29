@@ -322,7 +322,19 @@ fps=")
 	f.store_string('{"gold": 115, "volume": 0.5, "fps": 240, "mode": 2, "screen": 3}')
 	f.close()
 	Save.load_settings()
-	check(Save.fps == 240 and Save.mode == 2 and Save.screen == 3 and is_equal_approx(Save.volume, 0.5), "옛 버전의 설정을 이어받는다")
+	check(Save.fps == 60 and Save.mode == 2 and Save.screen == 3 and is_equal_approx(Save.volume, 0.5), "옛 버전의 설정을 이어받되 FPS는 60으로 시작한다")
+	# 먼저 받은 v0.5가 240을 적어 둔 설정 파일
+	var old_cfg := ConfigFile.new()
+	for pair in [["volume", 0.4], ["music", 0.6], ["mode", 1], ["screen", 2], ["fps", 240]]:
+		old_cfg.set_value("settings", pair[0], pair[1])
+	old_cfg.save(Save.settings_path)
+	Save.load_settings()
+	check(Save.fps == 60 and Save.mode == 1 and Save.screen == 2 and is_equal_approx(Save.volume, 0.4) and is_equal_approx(Save.music, 0.6), "저장된 240도 한 번은 60으로 시작하고 나머지는 그대로다")
+	Save.fps = 240
+	Save.save_settings()
+	Save.fps = 60
+	Save.load_settings()
+	check(Save.fps == 240, "그 뒤에 직접 고른 240은 남는다")
 	Save.mode = was[0]
 	Save.screen = was[1]
 	Save.fps = was[2]
@@ -893,6 +905,13 @@ func _v3_rules() -> void:
 	k.kit.barricade = 3
 	for n in 3:
 		k.place("barricade", Vector2(Data.BAR_X, (n * 2 + 1) * Data.CELL.y))
+	# 두 조각의 경계에서도 더 가까운 줄이 막는다
+	var edge := k.add_zombie("walker", Data.BAR_X + 40.0)
+	for at in range(0, int(Data.DEPTH) + 1):
+		edge.d = at
+		var bar := k.wall_ahead(edge, -1, k.player.x)
+		check(not bar.is_empty() and absf(bar.d - at) <= Data.CELL.y + 1.0, "빈틈없는 바리케이드는 어디서나 막는다 (%d)" % at)
+	k.zombies.clear()
 	var boss := k.add_zombie("boss", 600.0)
 	for i in 60 * 8:
 		k.tick(1.0 / 60.0)
@@ -1179,7 +1198,7 @@ func _cash_rules() -> void:
 	z.dead = true
 	for i in int((Data.CASH_LIFE - 0.2) * 60):
 		g._pickups(1.0 / 60.0)
-	check(g.pickups.size() == 1 and g.dollars == 0, "12초까지는 바닥에 있다")
+	check(g.pickups.size() == 1 and g.dollars == 0, "8초까지는 바닥에 있다")
 	g.player.x = 1480.0
 	g._pickups(1.0 / 60.0)
 	for i in 60:
@@ -1505,7 +1524,70 @@ func _skill_rules() -> void:
 		for i in range(1, 6):
 			check(a.power[i] > a.power[i - 1] and a.count[i] >= a.count[i - 1] and a.cd[i] < a.cd[i - 1], id + " 등급이 높으면 더 세다")
 	check(Data.active_desc("grenade", 0) == "조준한 넓은 범위에 수류탄 3개, 피해 100%" and Data.active_desc("grenade", 2, 1).contains("3 → 4개, 피해 130 → 150%"), "카드에 지금과 다음 수치가 나온다")
+	check(Data.active_desc("decoy", 0).contains("5.2m 안") and Data.active_desc("flash", 1, 0).contains("2.5 → 2.8m"), "거리는 미터로 적는다")
+	check(Data.PERKS.near.desc.begins_with("가까운 적에게 총기 피해") and Data.perk_desc("shove", 0, 0) == "총기 넉백 +100%", "스킬 설명은 짧게")
 	check(Data.perk_desc("exec", 2, 0).contains("체력이 3%") and Data.perk_desc("exec", 2, 1).contains("3 → 5%"), "스킬 카드의 단계별 수치")
+	# 시프트 성능표는 마우스를 올린 무기 한 줄만
+	var shelf := Shop.new()
+	shelf.g = new_game()
+	check(shelf.looked(Vector2(100, 130), true) == -1, "안 산 총은 시프트를 눌러도 성능이 안 뜬다")
+	shelf.g._gain("weapon", "smg")
+	check(shelf.looked(Vector2(100, 130), true) == 1, "산 총은 뜬다")
+	check(shelf.looked(Vector2(100, 60), true) == 0 and shelf.looked(Vector2(100, 60), false) == -1, "시프트를 누르고 올린 줄만")
+	check(shelf.looked(Vector2(400, 60), true) == -1 and shelf.looked(Vector2(100, 117), true) == -1, "줄 밖과 줄 사이에서는 안 뜬다")
+	shelf.tab = 2
+	check(shelf.looked(Vector2(100, 60), true) == -1, "장비에는 성능표가 없다")
+	shelf.tab = 1
+	check(shelf.looked(Vector2(100, 60), true) == -1, "안 산 근접 무기도 안 뜬다")
+	shelf.g._gain("melee", Data.MELEE_ORDER[0])
+	check(shelf.looked(Vector2(100, 60), true) == 0, "산 근접 무기는 뜬다")
+	shelf.g.free()
+	shelf.room.free()
+	shelf.root.free()
+	shelf.free()
+	# 안 되는 버튼: 누르면 한 번 울리고, 눌러도 아무 일이 없다
+	var beeps := Pointer.count
+	var pressed := [0]
+	for on in [false, true]:
+		var knob := Ui.button(self, Rect2(0, 0, 40, 20), "", func(): pressed[0] += 1, Ui.TEXT, on)
+		var tap := InputEventMouseButton.new()
+		tap.button_index = MOUSE_BUTTON_LEFT
+		tap.pressed = true
+		knob.gui_input.emit(tap)
+		knob.free()
+	check(Pointer.count == beeps + 1 and pressed[0] == 0, "막힌 버튼만 삑 소리가 난다")
+	check(Pointer.sway(0.0) == 0.0 and absf(Pointer.sway(0.3)) > 1.0 and range(33).all(func(i): return absf(Pointer.sway(i / 100.0)) <= Pointer.REACH), "포인터는 좌우로 짧게 떨고 멈춘다")
+	# 엎드린 일반 좀비: 팔 있는 그림이 통째로 담겨 몸이 두 번 그려지지 않는다
+	for id in ["walker_low", "walker_low_a1", "walker_low_a0"]:
+		check(Art.info(id).under == "", id + " 밑에 다른 몸을 깔지 않는다")
+	# 달력의 날짜는 칸마다 하나씩
+	check(PauseMap.date(8).x < PauseMap.date(9).x and PauseMap.date(8).y > PauseMap.date(7).y - 4.0 and PauseMap.date(30).y > PauseMap.date(22).y, "달력 자리")
+	# 패시브 스킬도 단계마다 한 등급씩 오르고, 신화를 넘는 스킬은 없다
+	var up := new_game()
+	up.night = 29
+	for id in Data.PERKS:
+		if not up.is_skill(id):
+			continue
+		for step in int(Data.PERKS[id].max):
+			var want: int = int(Data.PERKS[id].tier) + step
+			var o := up._offer(id, 0)
+			check(want < Data.TIERS.size() and o.kind == "perk" and o.tier == want and o.price == Data.TIER_PRICE[want], "%s %d단계는 %d등급" % [id, step + 1, want])
+			up._gain("perk", id, o.tier)
+			check(up.rank(id) == want, "%s 목록 색도 %d등급" % [id, want])
+	up.free()
+	up = new_game()
+	up.night = 29
+	up._gain("perk", "aimed", 1)
+	var tiers := {}
+	for i in 4000:
+		var o := up._roll_offer([])
+		if o.get("id", "") == "aimed":
+			tiers[o.tier] = true
+		o = up._linked_offer()
+		if o.get("id", "") == "aimed":
+			tiers[o.tier] = true
+	check(tiers.keys() == [2], "정밀 사격을 가지면 희귀로만 뜬다")
+	up.free()
 	# 액티브는 한 등급씩만
 	var q := new_game()
 	q.night = 29
@@ -2755,13 +2837,12 @@ func _wave_rules() -> void:
 	check(g.wave == 1 and g.plan.size() == 1 and g.to_spawn + g.zombies.size() == Data.waves(1, Data.night_count(1))[0], "첫 웨이브가 온다")
 	g.to_spawn = 0
 	g.zombies.clear()
-	g.pickups.append({"p": Vector2(1200, 200), "d": 20.0, "v": Vector2.ZERO, "cash": 5, "pull": false, "age": Data.CASH_LIFE - 5.9})
+	g.pickups.append({"p": Vector2(1200, 200), "d": 20.0, "v": Vector2.ZERO, "cash": 5, "pull": false, "age": 1.0})
 	g.tick(1.0 / 60.0)
 	check(g.resting() and g.phase == "fight", "웨이브를 다 잡으면 쉰다")
-	var old: float = g.pickups[0].age
 	for i in int(Data.WAVE_REST - 1.0) * 60:
 		g.tick(1.0 / 60.0)
-	check(g.resting() and is_equal_approx(g.pickups[0].age, old), "쉬는 동안 돈이 안 사라진다")
+	check(g.resting() and g.pickups.is_empty(), "쉬는 동안에도 안 주운 돈은 사라진다")
 	# 쉬는 동안엔 바로, 싸울 땐 1초 멈춰서 놓는다
 	g.kit = {"mine": 3, "wire": 3, "barricade": 3}
 	var p := g.player
@@ -2840,10 +2921,10 @@ func _sound_rules() -> void:
 	var over := false
 	var heard := {}
 	Sfx.due.clear()
-	for i in 1800:
+	for i in 5400:  # 드문 새까지 차례가 돌아오게 넉넉히 듣는다
 		var before := Sfx.spoke
 		Sfx.crowd(1.0 / 60.0, g)
-		starts += int(Sfx.spoke != before)
+		starts += int(Sfx.spoke != before and i < 1800)
 		most = maxi(most, Sfx.voices.reduce(func(n, s): return n + int(not s.alert and s.until > Sfx.clock), 0))
 		for kind: String in Sfx.VOICES:
 			var n: int = Sfx.talking(kind)

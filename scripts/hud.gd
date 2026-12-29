@@ -6,6 +6,8 @@ var g: Game
 var view := Control.new()
 var hurt := 0.0
 var hp_lag := 1.0
+var hp_seen := 1.0
+var hp_wait := 0.0
 var ban_title := ""
 var ban_sub := ""
 var ban_t := 0.0
@@ -151,7 +153,13 @@ func _process(dt: float) -> void:
 	shot_rest = g.player.rest
 	pop *= exp(-11.0 * dt)
 	toast_t = maxf(0.0, toast_t - dt)
-	hp_lag = move_toward(hp_lag, g.player.hp / g.max_hp(), dt * 0.5)
+	var hp_now := g.player.hp / g.max_hp()
+	if hp_now < hp_seen:
+		hp_wait = 0.3
+	hp_seen = hp_now
+	hp_wait = maxf(0.0, hp_wait - dt)
+	if hp_wait <= 0.0 or hp_lag < hp_now:  # 깎인 만큼이 잠깐 밝게 남았다가 줄어든다
+		hp_lag = move_toward(hp_lag, hp_now, dt * 0.6)
 	visible = g.phase != "shop"
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if g.phase in ["fight", "clear", "dying", "final"] and not get_tree().paused else Input.MOUSE_MODE_VISIBLE
 	_update_sight()
@@ -359,29 +367,47 @@ func _lean(r: Rect2, from: float, to: float) -> PackedVector2Array:
 	return PackedVector2Array([Vector2(x0 + s, r.position.y), Vector2(x1 + s, r.position.y), Vector2(x1, r.end.y), Vector2(x0, r.end.y)])
 
 
-## 체력: 양끝이 비스듬한 쇠틀. 잃은 만큼은 밝게 남았다가 줄어든다. 최대 체력이 늘면 틀도 조금 길어진다
+const FRAME := preload("res://art/hp_frame.png")
+const BLOOD := preload("res://art/hp_blood.png")
+const DOT := 8.0  ## 두 그림은 논리 한 칸이 8점이다
+const FULL_WINDOW := 152.0  ## 쇠틀 그림에서 피가 차는 창의 폭
+const FLOW := 64.0  ## 피 무늬가 되풀이되는 폭
+
+
+## 체력: 양끝이 비스듬한 낡은 쇠틀 안에 피가 차 있다. 잃은 만큼은 밝게 남았다가 줄어든다. 최대 체력이 늘면 틀도 조금 길어진다
 func _health(k: float, low: bool) -> void:
-	var to := view.get_canvas_item()
-	var r := Rect2(12, 11, 126.0 * clampf(g.max_hp() / float(Data.PLAYER.hp), 0.85, 1.2), 11)
-	var frame := _lean(r.grow_individual(3.2, 2, 3.2, 2), 0.0, 1.0)
-	Plate.fill(to, frame, r, Color("3a3f46"), Color("1a1c20"))
-	Plate.outline(to, frame, Color(0.02, 0.02, 0.03, 0.9), 2.0)
-	Plate.outline(to, frame, Color("666d77"), 0.8)
-	Plate.fill(to, _lean(r, 0, 1), r, Color("120b0e"), Color("1d1114"))
+	var wide := roundf(126.0 * clampf(g.max_hp() / float(Data.PLAYER.hp), 0.85, 1.2))
+	var at := Vector2(8, 6)
+	# 창은 아랫변이 틀의 아랫변에서 4칸 위라, 그만큼 오른쪽으로 기울어 시작한다
+	var r := Rect2(at + Vector2(5, 4), Vector2(wide + 5.5, 11))
+	view.draw_colored_polygon(_lean(r.grow(0.5), 0, 1), Color("0d0709"))
 	if hp_lag > k:
-		view.draw_colored_polygon(_lean(r, maxf(0.0, k), hp_lag), Color("ffe2b0"))
+		var lost := maxf(0.0, k)
+		view.draw_colored_polygon(_lean(r, lost, hp_lag), Color("e8a860"))
+		var half := _lean(Rect2(r.position + Vector2(2.5, 0), Vector2(r.size.x - 2.5, 6)), lost, hp_lag)
+		view.draw_colored_polygon(half, Color("ffe6b4"))
 	if k > 0.004:
-		var beat := wounds.beat if low else 0.0
-		var glow := Color("ff7a6a") * beat * 0.35
-		Plate.fill(to, _lean(r, 0, k), r, Color("e8505a") + glow, Color("8e1626") + glow)
-		var top := _lean(Rect2(r.position + Vector2(r.size.y * 0.36, 1), Vector2(r.size.x - r.size.y * 0.36, 2)), 0, k)
-		view.draw_colored_polygon(top, Color(1, 0.75, 0.72, 0.45))
+		var pts := _lean(r, 0, k)
+		var shift := roundf(fmod(Time.get_ticks_msec() * 0.004, FLOW) * 2.0) / 2.0
+		var uv := PackedVector2Array()
+		for p in pts:
+			uv.append(Vector2((p.x - r.position.x + FLOW - shift) * DOT / BLOOD.get_width(), (p.y - r.position.y) / 11.0))
+		var beat := wounds.beat * 0.55 if low else 0.0
+		view.draw_colored_polygon(pts, Color(1.0 + beat, 1.0 + beat * 0.6, 1.0 + beat * 0.6), uv, BLOOD)
+		if k < 0.995:  # 피가 찬 끝
+			view.draw_line(pts[1], pts[2], Color("ff9a86"), 1.0)
 	for i in range(1, 10):
-		var at := _lean(r, 0.0, i / 10.0)
-		view.draw_line(at[1].lerp(at[2], 0.45 if i != 5 else 0.0), at[2], Color(0, 0, 0, 0.5), 0.7)
-	for v: Vector4 in [Vector4(20, 0.4, 28, -0.6), Vector4(61, 11.5, 70, 10.4), Vector4(102, 0.5, 107, 2.0), Vector4(88, 11.6, 92, 9.8)]:  # 긁힌 자국
-		view.draw_line(r.position + Vector2(v.x, v.y), r.position + Vector2(v.z, v.w), Color(0.85, 0.88, 0.94, 0.3), 0.6)
-	_text(Vector2(r.end.x + 9, 22), g.hp_text(), Ui.RED if low else Ui.TEXT, Ui.BOLD)
+		var tick := _lean(r, 0.0, i / 10.0)
+		view.draw_line(tick[1].lerp(tick[2], 0.6 if i != 5 else 0.0), tick[2], Color(0.05, 0.01, 0.02, 0.6), 1.0)
+	# 쇠틀 그림은 가장 긴 폭으로 그려 두고 가운데를 잘라 맞춘다
+	var cut := FULL_WINDOW - wide
+	var left := 60.0
+	view.draw_texture_rect_region(FRAME, Rect2(at, Vector2(left, 19)), Rect2(0, 0, left * DOT, 19 * DOT))
+	var rest := FRAME.get_width() / DOT - left - cut
+	view.draw_texture_rect_region(FRAME, Rect2(at + Vector2(left, 0), Vector2(rest, 19)), Rect2((left + cut) * DOT, 0, rest * DOT, 19 * DOT))
+	var text := g.hp_text()
+	var mid := at.x + 3.0 + wide + 4.0 + 19.0 + 5.0
+	_text(Vector2(roundf(mid - Ui.BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x / 2.0), at.y + 15), text, Ui.RED if low else Ui.TEXT, Ui.BOLD)
 	for i in g.guard:  # 보호막이 남은 수
 		view.draw_colored_polygon(_lean(Rect2(9.5 + i * 11, 26, 10, 3), 0, 1), Data.GUARD_COLORS[mini(g.guard, 4) - 1])
 
