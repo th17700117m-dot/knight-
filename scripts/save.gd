@@ -26,6 +26,7 @@ var recovered := false  ## 저장이 깨져서 예비 저장을 읽었다
 var seen_final := false  ## 마지막 밤의 연출을 본 적이 있는가. 두 번째부터 건너뛸 수 있다
 var codex := []  ## 한 번이라도 만들어 본 조합
 var beasts := {}  ## 좀비 도감: 이름 -> {"n": 처치 수, "looks": 잡아 본 모습들}
+var kept := {}  ## 연습장에 들어오기 전의 기록
 var run := {}  ## 상점에서 멈춘 판. 비어 있으면 이어할 판이 없다
 
 
@@ -179,7 +180,24 @@ func load_game() -> void:
 			stats[id] = clampi(int(s.get(id, 0)), 0, Data.STATS[id].max)
 
 
+## 연습장에 있는 동안은 아무것도 저장하지 않고, 나가면 골드와 기록이 들어오기 전으로 돌아간다
+func enter_lab() -> void:
+	kept = {"gold": gold, "stats": stats.duplicate(), "best_night": best_night, "wins": wins, "runs": runs, "run": run, "codex": codex.duplicate(),
+		"beasts": beasts.duplicate(true), "seen_final": seen_final}
+	gold = 9999
+	run = {}
+	seen_final = true
+
+
+func leave_lab() -> void:
+	for key in kept:
+		set(key, kept[key])
+	kept = {}
+
+
 func save_game() -> void:
+	if not kept.is_empty():
+		return
 	# 임시 파일에 다 쓰고 제대로 써졌는지 읽어 본 뒤에만 바꿔치기한다. 바로 전 저장은 .bak으로 남는다
 	var tmp := path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)

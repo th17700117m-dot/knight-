@@ -65,6 +65,7 @@ var tint := randf()
 var dead := false
 var entered := false
 var attack_no := 0
+var pin := 0  ## 연습장에서 되풀이시키는 보스 기술. 0이면 원래 차례대로
 var leg_dmg := 0.0
 var down := 0.0  ## 0보다 크면 넘어져 있다
 var fall_dir := 1
@@ -1415,7 +1416,7 @@ func _half(dist: float, dt: float, g: Game) -> float:
 				set_state("pre_slash", 0.3)
 				return 0.0
 			if cooldown <= 0.0:
-				attack_no += 1
+				attack_no = pin if pin > 0 else attack_no + 1
 				if attack_no % 2 == 0:
 					set_state("pre_charge", 0.45)
 				else:
@@ -1504,7 +1505,7 @@ func _boss(dist: float, dt: float, g: Game) -> float:
 				Sfx.cry(self)
 				g.shake(7.0)
 			if cooldown <= 0.0 and entered:
-				attack_no += 1
+				attack_no = pin if pin > 0 else attack_no + 1
 				if not ape:
 					Sfx.play("roar", 0.8)
 				if ape:

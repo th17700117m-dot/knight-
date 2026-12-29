@@ -59,6 +59,10 @@ var hand := 0  ## 쌍권총에서 이번에 쏠 손
 var count := 0  ## 유탄 소총: 유탄까지 쏜 수
 var volley := 0  ## 다연장 로켓: 이어서 나갈 로켓 수
 var held := 0.0  ## 왼쪽 단추를 누르고 있은 시간
+var tapped := false  ## 이번에 누른 동안 보통 공격이 나갔는가
+var tap_t := 0.0  ## 쉬는 틈에 짧게 누른 것이 아직 살아 있는 시간
+var owed := 0.0  ## 쉬는 틈에 놓아서 아직 못 내보낸 모으기
+var lit := 0.0  ## 게이지가 다음 색으로 넘어가며 번쩍이는 시간
 var charge := 0.0  ## 모은 정도: 0에서 1까지
 var full := false  ## 다 모은 소리를 한 번만 내려고
 var combo := false  ## 할버드의 다음 공격이 휘두르기인가
@@ -269,7 +273,9 @@ func tick(dt: float, g: Game) -> void:
 			_laser(g, w)
 		else:
 			_gun(dt, g, w)
-	if melee_out and inp.fire and not running and melee_cd <= 0.0 and spin_t <= 0.0 and slam == Vector2.ZERO and not g.melee().has("ward") and g.blade.is_empty() and (held <= Data.TAP or not g.melee().has("charge")):
+	if melee_out and (inp.fire or tap_t > 0.0) and owed <= 0.0 and not running and melee_cd <= 0.0 and spin_t <= 0.0 and slam == Vector2.ZERO and not g.melee().has("ward") and g.blade.is_empty() and (held <= Data.TAP or not g.melee().has("charge")):
+		tapped = true
+		tap_t = 0.0
 		melee_cd = minf(0.0, melee_cd) + float(g.melee().cd) / g.melee_rate()
 		swept = g.melee().has("combo") and combo
 		combo = not swept
@@ -298,32 +304,56 @@ func rack() -> float:
 	return clampf(1.0 - (shot_t - rack_wait(w)) / Holds.RACK, 0.0, 1.0) if shot_t > rack_wait(w) else 0.0
 
 
-## 꾹 누르기. 짧게 누르면 보통 공격이고, 더 누르고 있으면 모았다가 놓을 때 나간다
+## 꾹 누르기. 누르는 순간 보통 공격이 나가고, 그대로 누르고 있으면 모았다가 놓을 때 나간다
 func _charge(dt: float, g: Game) -> void:
 	var c: Dictionary = (g.melee() if melee_out else Data.WEAPONS[weapon]).get("charge", {})
+	lit = maxf(0.0, lit - dt)
 	if c.is_empty() or running or dash_t > 0.0 or spin_t > 0.0 or melee_out and not g.blade.is_empty() or (not melee_out and (reload_t > 0.0 or int(ammo[weapon]) <= 0)):
-		held = 0.0
+		# 장전이나 구르기가 끝날 때까지 누르고 있었으면 바로 모으기 시작한다
+		held = Data.TAP if g.input.fire and not c.is_empty() else 0.0
+		tapped = true
 		charge = 0.0
+		owed = 0.0
+		tap_t = 0.0
 		return
+	tap_t = maxf(0.0, tap_t - dt)
+	if owed > 0.0 and _free():  # 쉬는 틈에 놓았으면 틈이 끝나자마자 나간다
+		charge = owed
+		owed = 0.0
+		_release(g, c)
+		charge = 0.0
 	if not g.input.fire:
-		if charge > 0.0:
-			_release(g, c)
+		if held > Data.CLICK and charge > 0.0:
+			if _free():
+				_release(g, c)
+			else:
+				owed = charge
+		elif held > 0.0 and not tapped:
+			tap_t = Data.TAP_KEEP
 		held = 0.0
 		charge = 0.0
 		full = false
+		tapped = false
 		return
 	held += dt
-	var wait := Data.TAP
-	if held <= wait:
+	if held <= Data.TAP:
 		return
-	var k := (held - wait) / float(c.time)
+	var k := held / float(c.time)
 	if c.has("sweet"):
 		if k > 1.0 + Data.SWEET_HOLD / float(c.time):
 			k = 0.75
+	var was := grade() if charge > 0.0 else 0
 	charge = clampf(k, 0.01, 1.0)
+	if grade() > was:
+		lit = 0.14
 	if charge >= 1.0 and not full:
 		full = true
 		Sfx.play("ready")
+
+
+## 모은 것을 지금 내보낼 수 있는가
+func _free() -> bool:
+	return strike_t < 0.0 if melee_out else fire_cd <= 0.0
 
 
 ## 게이지 색: 0 빨강, 1 주황, 2 초록
@@ -333,8 +363,7 @@ func grade() -> int:
 
 func _release(g: Game, c: Dictionary) -> void:
 	if not melee_out:
-		if fire_cd <= 0.0:
-			_shoot(g, Data.WEAPONS[weapon], charge)
+		_shoot(g, Data.WEAPONS[weapon], charge)
 		return
 	var best: float = Data.CHARGE_POWER[grade()]
 	swing = Data.SWING
@@ -439,10 +468,12 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 		loads = 0
 		start_reload(g)
 		return
-	if not g.input.fire and volley == 0:
+	if not g.input.fire and volley == 0 and tap_t <= 0.0:
 		return
-	if fire_cd > 0.0 or w.has("charge") and held > Data.TAP:
+	if fire_cd > 0.0 or w.has("charge") and (held > Data.TAP or owed > 0.0):
 		return
+	tapped = true
+	tap_t = 0.0
 	_shoot(g, w)
 
 

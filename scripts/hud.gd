@@ -8,6 +8,9 @@ var hurt := 0.0
 var hp_lag := 1.0
 var hp_seen := 1.0
 var hp_wait := 0.0
+var boss_lag := 1.0
+var boss_seen := 1.0
+var boss_wait := 0.0
 var ban_title := ""
 var ban_sub := ""
 var ban_t := 0.0
@@ -21,6 +24,7 @@ var lamp_t := 0.0  ## 수술등이 막 켜져 화면이 번쩍이는 동안
 var radio_text := ""
 var radio_t := 0.0
 var radio_next: Array[String] = []
+var ink := BloodInk.new("")
 const BANNER_TIME := 4.6
 const WAVE_TIME := 2.4
 const CHAPTER_TIME := 3.4
@@ -163,6 +167,13 @@ func _process(dt: float) -> void:
 	hp_wait = maxf(0.0, hp_wait - dt)
 	if hp_wait <= 0.0 or hp_lag < hp_now:  # 깎인 만큼이 잠깐 밝게 남았다가 줄어든다
 		hp_lag = move_toward(hp_lag, hp_now, dt * 0.6)
+	var boss_now: float = g.boss.hp / g.boss.max_hp if g.boss else 1.0
+	if boss_now < boss_seen:
+		boss_wait = 0.25
+	boss_seen = boss_now
+	boss_wait = maxf(0.0, boss_wait - dt)
+	if boss_wait <= 0.0 or boss_lag < boss_now:
+		boss_lag = boss_now if boss_lag < boss_now else move_toward(boss_lag, boss_now, dt * 0.35)
 	visible = g.phase != "shop"
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if g.phase in ["fight", "clear", "dying", "final"] and not get_tree().paused else Input.MOUSE_MODE_VISIBLE
 	_update_sight()
@@ -208,23 +219,15 @@ func _paint() -> void:
 	if g.resting():
 		Ui.outlined(view, Vector2(320, 48), "다음 웨이브까지 %d" % ceili(g.rest_t) if g.wave > 0 else "첫 웨이브까지 %d" % ceili(g.rest_t), Ui.TEXT, Ui.BOLD, 12)
 	if g.boss:
-		var bar := Rect2(200, 29, 240, 7)
-		var edge := _lean(bar.grow_individual(2.6, 1.5, 2.6, 1.5), 0, 1)
-		view.draw_colored_polygon(edge, Color("17191d"))
-		Plate.outline(view.get_canvas_item(), edge, Color("666d77"), 0.8)
-		if g.boss.hp > 0.0:
-			Plate.fill(view.get_canvas_item(), _lean(bar, 0, g.boss.hp / g.boss.max_hp), bar, Color("c0303c"), Color("5e0c1a"))
-		Ui.outlined(view, Vector2(320, 24), Data.FINAL_NAMES[g.boss.stage - 1] if g.boss.type == "final" else Data.BOSS_NAMES.get(g.night, ""), Color("f0c8c4"), Ui.BOLD, 12)
-
-	if g.boss and g.boss.type == "final":
-		for i in [1, 2]:
-			view.draw_rect(Rect2(200 + i * 80, 28.5, 1, 8), Color("f0c8c4"))
+		_boss_bar(g.boss)
 	if g.streak >= Data.STREAK_STEP:
 		_text(Vector2(630, 70), "연속 처치 %d  달러 +%d%%" % [g.streak, roundi(g.streak_bonus() * 100)], Ui.CASH, Ui.FONT, 12, true)
 
 	view.draw_set_transform(Vector2.ZERO)
 	if g.resting():
 		_key_hint("Tab", "바로 시작 (%d)" % ceili(g.rest_t))
+	elif g.lab != null and g.phase == "fight":
+		_key_hint("Tab", "연습장")
 	_belt()
 	if g.marked != null:
 		_mark(g.marked)
@@ -308,7 +311,6 @@ func _update_sight() -> void:
 	m.set_shader_parameter("tint", Color(0.2, 0.22, 0.26, 0.95) if fog else Color(0.0, 0.0, 0.01, 0.96))
 
 
-## 무전 글자. 날이 갈수록 붉어지고, 25일부터는 가장자리가 번지고, 30일에는 피가 흘러 떨어진다
 ## 남은 날은 열흘 전부터 조금씩 붉어지고 마지막 날은 핏빛이다
 func _dday_color(text: String) -> Color:
 	if not text.begins_with("D-"):
@@ -317,42 +319,19 @@ func _dday_color(text: String) -> Color:
 	return Ui.TEXT.lerp(Color("d01828"), clampf((11.0 - left) / 11.0, 0.0, 1.0))
 
 
+## 무전 글자. 날이 갈수록 붉어지고, 30일에는 피로 쓴 글자가 되어 흘러내린다
 func _radio() -> void:
-	var shown := radio_text.left(int((radio_all - radio_t) * 18.0))
+	var gone := radio_all - radio_t
+	var shown := radio_text.left(int(gone * 18.0))
 	var a := minf(1.0, radio_t)
+	if g.night >= Data.LAST_NIGHT:
+		if ink.text != radio_text:
+			ink = BloodInk.new(radio_text)
+		ink.draw(view, Vector2(320, 84), shown.length(), gone - radio_text.length() / 18.0 - 0.3, a, g.boss.stage if g.boss != null else 1)
+		return
 	var turn := clampf((g.night - 6) / 19.0, 0.0, 1.0)
 	var col := Color("dcdce4").lerp(Color("ff8a80"), minf(1.0, turn * 2.0)).lerp(Color("e83438"), maxf(0.0, turn * 2.0 - 1.0))
-	var at := Vector2(320, 84)
-	var wide := Ui.FONT.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-	var last := g.night >= Data.LAST_NIGHT
-	if g.night >= 25:
-		for o in [Vector2(2, 1), Vector2(-2, 1), Vector2(0, 2), Vector2(1, -2), Vector2(-1, 3)]:
-			view.draw_string(Ui.FONT, at - Vector2(wide / 2.0, 0) + o, shown, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.5, 0.0, 0.03, 0.4 * a))
-	if last:
-		at += Vector2(randf_range(-0.5, 0.5), randf_range(-0.5, 0.5))
-	Ui.outlined(view, at, shown, Color(col, a), Ui.FONT, 12)
-	if not last:
-		return
-	# 글자마다 피가 맺혀 길게 흐르다가 방울져 떨어진다
-	var more: int = g.boss.stage if g.boss != null else 1
-	var gone := radio_all - radio_t
-	var step := 11.0 - more * 2.5
-	for i in int(wide / step):
-		var seed_x := fposmod(sin(i * 91.7) * 437.5, 1.0)
-		var seed_t := fposmod(sin(i * 37.3) * 951.1, 1.0)
-		var x := roundf(320.0 - wide / 2.0 + (i + seed_x) * step)
-		var t := gone - 0.4 - (i * step) / 180.0 - seed_t * 1.2
-		if t <= 0.0:
-			continue
-		var long := minf(t * (5.0 + 6.0 * seed_x), 5.0 + 15.0 * seed_t * (0.7 + 0.3 * more))
-		var blood := Color(0.62, 0.02, 0.05, a)
-		view.draw_rect(Rect2(x, 85, 1, long), blood)
-		view.draw_rect(Rect2(x - 0.5, 84.0 + long, 2, 2.5), blood)
-		view.draw_rect(Rect2(x, 84.0 + long, 0.7, 1), Color(1.0, 0.45, 0.45, 0.8 * a))
-		var beat := fmod(t + seed_x * 2.0, 1.4 + seed_t)
-		if t > 1.4 and beat < 0.75:
-			var y := 87.0 + long + 190.0 * beat * beat
-			view.draw_rect(Rect2(x - 0.5, y, 2, 3), Color(blood, a * (1.0 - beat / 0.75)))
+	Ui.outlined(view, Vector2(320, 84), shown, Color(col, a), Ui.FONT, 12)
 
 
 ## 어둠 속에선 놈의 눈만 빛난다
@@ -413,6 +392,39 @@ func _health(k: float, low: bool) -> void:
 	_text(Vector2(roundf(mid - Ui.BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x / 2.0), at.y + 15), text, Ui.RED if low else Ui.TEXT, Ui.BOLD)
 	for i in g.guard:  # 보호막이 남은 수
 		view.draw_colored_polygon(_lean(Rect2(9.5 + i * 11, 26, 10, 3), 0, 1), Data.GUARD_COLORS[mini(g.guard, 4) - 1])
+
+
+const BOSS_WIDE := 264.0
+const BOSS_FRAME := [preload("res://art/boss_frame.png"), preload("res://art/boss_frame3.png")]
+const BOSS_BROKEN := [preload("res://art/boss_broken1.png"), preload("res://art/boss_broken2.png")]
+
+
+## 보스 체력. 주인공 것과 같은 쇠틀이고, 의사는 세 구간으로 나뉘어 단계가 끝난 구간이 깨진다
+func _boss_bar(z: Zombie) -> void:
+	var at := Vector2(320.0 - roundf((BOSS_WIDE + 15.0) / 2.0), 27)
+	var k := maxf(0.0, z.hp / z.max_hp)
+	var r := Rect2(at + Vector2(5, 4), Vector2(BOSS_WIDE + 5.5, 11))
+	view.draw_colored_polygon(_lean(r.grow(0.5), 0, 1), Color("0d0709"))
+	if boss_lag > k:
+		view.draw_colored_polygon(_lean(r, k, boss_lag), Color("e8a860"))
+		view.draw_colored_polygon(_lean(Rect2(r.position + Vector2(2.5, 0), Vector2(r.size.x - 2.5, 6)), k, boss_lag), Color("ffe6b4"))
+	if k > 0.002:
+		var pts := _lean(r, 0, k)
+		var shift := roundf(fmod(Time.get_ticks_msec() * 0.004, FLOW) * 2.0) / 2.0
+		var uv := PackedVector2Array()
+		for p in pts:
+			uv.append(Vector2((p.x - r.position.x + FLOW - shift) * DOT / BLOOD.get_width(), (p.y - r.position.y) / 11.0))
+		view.draw_colored_polygon(pts, Color(0.86, 0.8, 0.84), uv, BLOOD)
+		if k < 0.997:
+			view.draw_line(pts[1], pts[2], Color("ff9a86"), 1.0)
+	var phases := z.type == "final"
+	var frame: Texture2D = BOSS_FRAME[int(phases)]
+	var size := frame.get_size() / DOT
+	view.draw_texture_rect(frame, Rect2(at, size), false)
+	if phases:
+		for i in z.stage - 1:
+			view.draw_texture_rect(BOSS_BROKEN[i], Rect2(at, size), false)
+	Ui.outlined(view, Vector2(320, 23), Data.FINAL_NAMES[z.stage - 1] if phases else Data.BOSS_NAMES.get(g.night, ""), Color("f0c8c4"), Ui.BOLD, 12)
 
 
 const BELT := 329.0  ## 아래 칸들의 윗변

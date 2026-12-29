@@ -41,7 +41,7 @@ func _ready() -> void:
 	Save.load_game()
 	# ONLY=_evo_rules,_wave_rules 처럼 고르면 그것만 돌린다. 여러 개를 나눠 한꺼번에 돌릴 때 쓴다
 	var only := OS.get_environment("ONLY")
-	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_sound_rules", "_full_runs", "_bestiary_rules", "_intro_rules", "_detail_rules", "_laser_rules", "_wound_rules", "_frame_rules", "_feel_rules"]:
+	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_sound_rules", "_full_runs", "_bestiary_rules", "_intro_rules", "_detail_rules", "_laser_rules", "_wound_rules", "_frame_rules", "_feel_rules", "_hold_rules", "_lab_rules"]:
 		if only == "" or only.split(",").has(rule):
 			call(rule)
 	for spare in ["", ".bak", ".tmp", ".broken"]:
@@ -2704,6 +2704,7 @@ func _evo_rules() -> void:
 					p.draw_melee(g)
 				else:
 					p.equip(g.current(kind, id), g)
+				seed(hash(id))  # 두 무기를 같은 운으로 견준다
 				g.input.fire = true
 				for i in 420:
 					p.iframe = 1.0
@@ -3210,3 +3211,206 @@ func _feel_rules() -> void:
 			check(pose[4] == "" or Hitbox.DROPS.has(pose[4]), id + " 손에 든 탄두")
 	check(is_equal_approx(Holds.gun_pose("rpg", 0.2, 1.0, 1.0)[1], 0.2), "장전이 끝나면 다시 겨눈다")
 	g.free()
+
+
+## 꾹 누르기: 짧게 누르면 보통 공격, 길게 누르면 모으기. 쉬는 틈에 놓아도 씹히지 않는다
+func _hold_rules() -> void:
+	var dt := 1.0 / 60.0
+	for id in ["tesla2", "knife2", "bat2", "axe2", "katana2"]:
+		var gun: bool = id == "tesla2"
+		var fresh := func() -> Game:
+			var g := new_game()
+			g.night = 3
+			g.phase = "fight"
+			_quiet(g)
+			if gun:
+				g.weapons.append(id)
+				g.set_slot(0, id)
+				g.player.weapon = id
+				g.player.ammo[id] = g.mag_size(id)
+			else:
+				g.melees.append(id)
+				g.melee_id = id
+				g.player.melee_out = true
+			g.input.aim = Vector2(500, 190)
+			return g
+		var run := func(g: Game, sec: float, fire: bool) -> void:
+			for i in int(round(sec / dt)):
+				g.input.fire = fire
+				g.tick(dt)
+		var info: Dictionary = (Data.WEAPONS if gun else Data.MELEE)[id]
+		var g: Game = fresh.call()
+		run.call(g, 0.1, true)
+		check(g.player.charge == 0.0, id + ": 0.1초에는 게이지가 안 뜬다")
+		run.call(g, 0.05, true)
+		check(g.player.charge > 0.0, id + ": 0.15초면 게이지가 뜬다")
+		run.call(g, info.charge.time - 0.15 + 0.03, true)
+		check(g.player.grade() == 2, id + ": 누른 순간부터 센 시간에 다 찬다")
+		g.queue_free()
+		# 0.18초씩 연달아 눌러도 모은 공격이 섞이지 않는다
+		g = fresh.call()
+		var odd := 0
+		for i in 12:
+			run.call(g, 0.18, true)
+			run.call(g, 0.05, false)
+			odd += int(not g.player.strike.is_empty() or not g.blade.is_empty() or g.player.spin_t > 0.0 or g.player.owed > 0.0)
+		check(odd == 0, id + ": 연달아 누르면 보통 공격만 나간다")
+		g.queue_free()
+		# 장전이나 구르기 내내 누르고 있었으면 바로 이어서 모은다
+		g = fresh.call()
+		g.gear.append("roll")
+		run.call(g, 0.3, true)
+		g.input.dash = true
+		run.call(g, dt, true)
+		check(g.player.dash_t > 0.0 and g.player.charge == 0.0, id + ": 구르면 모으기가 풀린다")
+		run.call(g, Data.PLAYER.dash_time + 0.05, true)
+		check(g.player.charge > 0.0, id + ": 구른 뒤 누르고 있으면 바로 모인다")
+		g.queue_free()
+	# 쏘고 쉬는 틈에 놓아도 틈이 끝나면 나간다
+	var g := new_game()
+	g.night = 3
+	g.phase = "fight"
+	_quiet(g)
+	g.weapons.append("tesla2")
+	g.set_slot(0, "tesla2")
+	g.player.weapon = "tesla2"
+	g.player.ammo["tesla2"] = 30
+	g.input.aim = Vector2(500, 190)
+	g.input.fire = true
+	for i in 30:
+		g.tick(dt)
+	g.player.fire_cd = 0.2
+	var before := int(g.player.ammo["tesla2"])
+	g.input.fire = false
+	g.tick(dt)
+	check(int(g.player.ammo["tesla2"]) == before and g.player.owed > 0.0, "쉬는 틈에 놓은 것을 기억한다")
+	for i in 15:
+		g.tick(dt)
+	check(int(g.player.ammo["tesla2"]) < before and g.player.owed == 0.0, "틈이 끝나면 나간다")
+	# 짧게 누른 것도 마찬가지다
+	before = int(g.player.ammo["tesla2"])
+	g.player.fire_cd = 0.2
+	g.input.fire = true
+	for i in 3:
+		g.tick(dt)
+	g.input.fire = false
+	for i in 15:
+		g.tick(dt)
+	check(int(g.player.ammo["tesla2"]) == before - 1, "쉬는 틈에 짧게 누른 것도 한 발 나간다")
+	g.queue_free()
+
+
+## 연습장: 고른 것이 그대로 듣고, 나가면 기록이 그대로다
+func _lab_rules() -> void:
+	Save.gold = 37
+	Save.codex = []
+	Save.beasts = {}
+	Save.run = {"night": 7, "mark": true}
+	Save.seen_final = false
+	Save.save_game()
+	var file := FileAccess.get_file_as_string(Save.path)
+	Save.enter_lab()
+	var g := new_game(true)
+	var l := Lab.new()
+	l.g = g
+	g.lab = l
+	g.add_child(l)
+	l.idle()
+	var dt := 1.0 / 60.0
+	for t in Lab.TABS.size():
+		l.tab = t
+		l.refresh()
+	for i in 200:
+		g.tick(dt)
+	check(g.phase == "fight" and not l.night_on, "좀비가 없어도 밤이 끝나지 않는다")
+	for id: String in Data.WEAPONS:
+		l.slot = 0
+		l._take(id) if g.slots[0] != id else null
+		check(g.slots[0] == id and g.player.weapon == id and int(g.player.ammo[id]) == g.mag_size(id), "연습장 총: " + id)
+		g.input.aim = Vector2(500, 190)
+		for i in 60:
+			g.input.fire = i % 40 < 30
+			g.tick(dt)
+	for id: String in Data.MELEE:
+		l._blade(id)
+		check(g.melee_id == id and g.player.melee_out, "연습장 근접 무기: " + id)
+		for i in 60:
+			g.input.fire = i % 40 < 30
+			g.tick(dt)
+	g.input.fire = false
+	for kind in ["능력치", "패시브", "액티브", "계약"]:
+		var from: Dictionary = {"액티브": Data.ACTIVES, "계약": Data.CURSES}.get(kind, Data.PERKS)
+		for id: String in from:
+			if from == Data.PERKS and (from[id].has("off") or from[id].has("tier") != (kind == "패시브")):
+				continue
+			for n in range(1, l._most(kind, id) + 1):
+				l._set_level(kind, id, n)
+				check(l._have(kind, id) == n, "%s %s %d단계" % [kind, id, n])
+				check(l._about(kind, id, n) != "", "설명이 있다: " + id)
+				g.tick(dt)
+			l._set_level(kind, id, 0)
+			check(l._have(kind, id) == 0, "%s %s 끄기" % [kind, id])
+	check(g.actives.size() <= 2, "액티브는 두 칸이다")
+	for id: String in Lab.FOES:
+		for look in Art.rows(id):
+			l.idle()
+			l.foe = id
+			l.look = look
+			l.count = 5
+			l.armed = true
+			l._call_foes()
+			check(g.zombies.size() == 5 and g.zombies.all(func(z): return z.type == id and z.row() == look), "%s 모습 %d을 부른다" % [id, look])
+			l.still = true
+			var at := g.zombies.map(func(z): return z.x)
+			for i in 180:
+				g.tick(dt)
+			if id != "bomber" and id != "bird":
+				check(range(5).all(func(i): return g.zombies.any(func(z): return absf(z.x - at[i]) < 8.0)), id + "을 세워 둔다")
+			l.still = false
+			for i in 60:
+				g.tick(dt)
+	for id: String in Lab.BOSSES:
+		for n in [0] + Lab.BOSSES[id][2].values():
+			l.pins[id] = n
+			l._call_boss(id)
+			check(g.boss != null and g.boss.sheet() == id and g.night == Lab.BOSSES[id][0], "보스를 부른다: " + id)
+			var did := {}
+			for i in 1500:
+				g.tick(dt)
+				if g.boss == null:
+					break
+				did[g.boss.state] = true
+				if g.zombies.size() > 12:
+					g.zombies = g.zombies.filter(func(z): return z.is_boss())
+			var moves: Array = did.keys().filter(func(s): return s.begins_with("pre_") and s != "pre_slash")
+			if n > 0:
+				check(moves.size() == 1, "%s 기술 %d만 되풀이한다: %s" % [id, n, moves])
+			check(g.player.hp > 0.0 and g.phase == "fight", "무적이면 안 죽는다")
+	for place in Lab.PLACES.values():
+		l.go(place)
+	l.go(8)
+	l._night(false)
+	check(g.night == 8 and l.night_on and g.plan.size() > 0, "그날 밤이 진짜로 시작된다")
+	l.go(8)
+	l._shop()
+	check(g.phase == "shop" and g.night == 7 and g.offers.size() > 0, "그날 상점")
+	g.leave_shop()
+	check(g.night == 8 and g.phase == "fight", "상점을 나가면 그날 밤")
+	l._night(true)
+	check(g.phase == "final" and g.night == 30, "30일 시작 연출")
+	g._final_begins()
+	check(g.boss != null and g.boss.type == "final", "연출이 끝나면 의사가 나온다")
+	l.idle()
+	l.god = false
+	g.hurt_player(99999.0, 300.0)
+	for i in 400:
+		g.tick(dt)
+	check(g.phase == "fight" and g.player.hp > 0.0, "죽으면 연습장으로 돌아온다")
+	g.quit_save()
+	Save.add_gold(500)
+	check(FileAccess.get_file_as_string(Save.path) == file, "연습장에서는 저장 파일이 안 바뀐다")
+	g.queue_free()
+	Save.leave_lab()
+	check(Save.gold == 37 and Save.codex.is_empty() and Save.beasts.is_empty() and Save.run.has("mark") and not Save.seen_final, "나가면 기록이 그대로다")
+	Save.run = {}
+	Save.gold = 0

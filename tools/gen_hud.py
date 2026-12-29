@@ -23,12 +23,12 @@ def inner(m):
     return m & np.roll(m, 1, 0) & np.roll(m, -1, 0) & np.roll(m, 1, 1) & np.roll(m, -1, 1)
 
 
-def frame():
+def frame(window=WINDOW, box=BOX, splits=()):
     h = TALL * 2
-    w = (WINDOW + BOX + 22) * 2
+    w = (window + box + 22) * 2
     yy, xx = np.mgrid[0:h, 0:w]
     base = h - 1
-    end = (3 + WINDOW + 4 + BOX + 3) * 2
+    end = (3 + window + (4 + box if box else 0) + 3) * 2
     body = lean(xx, yy, 1, end, 1, h - 1, base)
     out = np.zeros((h, w, 4), np.uint8)
     edge = body | np.roll(body, 1, 0) | np.roll(body, -1, 0) | np.roll(body, 1, 1) | np.roll(body, -1, 1)
@@ -50,7 +50,7 @@ def frame():
     out[solid & (rust > 0.86)] = RUST[2] + (255,)
     # 두 창: 피가 차는 곳과 숫자가 들어가는 곳
     top, low = 8, h - 8
-    holes = [(3 * 2, (3 + WINDOW) * 2), ((3 + WINDOW + 4) * 2, (3 + WINDOW + 4 + BOX) * 2)]
+    holes = [(3 * 2, (3 + window) * 2)] + ([((3 + window + 4) * 2, (3 + window + 4 + box) * 2)] if box else [])
     for i, (a, b) in enumerate(holes):
         hole = lean(xx, yy, a, b, top, low, base)
         ring = lean(xx, yy, a - 2, b + 2, top - 2, low + 2, base) & ~hole
@@ -65,19 +65,72 @@ def frame():
             out[hole & (yy < top + 2)] = rgb("#08090a") + (255,)
             out[hole & (yy > low - 3) & (blotch(xx, yy, 5, 3) > 0.5)] = rgb("#171a1e") + (255,)
     # 나사
-    mid = (3 + WINDOW + 1) * 2 + 1
-    for y in (10, 27):
-        x = mid + (base - y) // 2
+    for k in splits:  # 단계를 가르는 비스듬한 쇠막대. 가운데가 홈처럼 파였다
+        x0 = round((3 + window * k) * 2)
+        for a, b, tone in ((-4, 4, 0), (-3, 3, 5), (-2, 2, 3), (-1, 1, 1)):
+            out[lean(xx, yy, x0 + a, x0 + b, top, low, base)] = METAL[tone] + (255,)
+    mid = (3 + window + 1) * 2 + 1
+    spots = [(mid, 10), (mid, 27)] if box else [(round((3 + window * k) * 2), y) for k in splits for y in (4, h - 5)]
+    for x, y in spots:
+        x += (base - y) // 2
         out[y - 1:y + 2, x - 1:x + 2] = METAL[1] + (255,)
         out[y - 1:y + 1, x - 1:x + 1] = METAL[5] + (255,)
         out[y - 1, x - 1] = METAL[6] + (255,)
     # 긁힌 자국: 틀에만 난다
     for x, y, long, dy in ((22, 3, 9, 0), (70, 35, 12, 0), (36, 34, 5, 1), (214, 3, 14, 1), (262, 35, 8, 0), (360, 34, 9, 1), (350, 3, 6, 0), (384, 2, 4, 1)):
         for k in range(long):
+            if x + k >= w:
+                break
             q = y + (k * dy) // max(1, long - 1)
             if solid[q, x + k] and out[q, x + k, 3]:
                 out[q, x + k] = METAL[6 if k % 5 else 5] + (255,)
                 out[q + 1, x + k] = METAL[1] + (255,) if solid[q + 1, x + k] else out[q + 1, x + k]
+    return out
+
+
+BOSS = 264  # 보스 체력 바에서 피가 차는 폭
+
+
+def broken(k0, k1, seed):
+    """단계가 끝난 구간: 비어서 금이 간 판과 뜯겨 나간 틀"""
+    h, w = TALL * 2, (BOSS + 22) * 2
+    yy, xx = np.mgrid[0:h, 0:w]
+    base = h - 1
+    a, b = round((3 + BOSS * k0) * 2) + 4, round((3 + BOSS * k1) * 2) - (4 if k1 < 1 else 0)
+    hole = lean(xx, yy, a, b, 8, h - 8, base)
+    out = np.zeros((h, w, 4), np.uint8)
+    tone = blotch(xx, yy * 2, 11, seed)
+    out[hole] = rgb("#1b1416") + (255,)
+    out[hole & (tone > 0.55)] = rgb("#241a1c") + (255,)
+    out[hole & (tone > 0.74)] = rgb("#3a1216") + (255,)  # 말라붙은 피
+    out[hole & (yy < 10)] = METAL[0] + (255,)
+    rng = np.random.default_rng(seed)
+    dot = lambda x, y, c: out.__setitem__((y, x), c + (255,)) if 0 <= y < h and hole[y, min(x, w - 1)] else None
+    for _ in range(4):  # 한 점에서 뻗는 금
+        cx, cy = rng.uniform(a + 14, b - 10), rng.uniform(13, h - 13)
+        for ang in rng.uniform(0, 6.28) + np.arange(5) * 1.26 + rng.uniform(-0.3, 0.3, 5):
+            x, y, t = cx, cy, ang
+            for i in range(int(rng.uniform(12, 34))):
+                x += np.cos(t)
+                y += np.sin(t) * 0.7
+                t += rng.uniform(-0.35, 0.35)
+                dot(int(x), int(y), METAL[0])
+                dot(int(x), int(y) + 1, METAL[4])
+    for _ in range(5):  # 틀이 떨어져 나간 자리
+        up = rng.random() < 0.5
+        cx, long, deep = int(rng.uniform(a + 8, b - 8)), int(rng.uniform(5, 11)), int(rng.uniform(3, 7))
+        for i in range(-long, long):
+            d = round(deep * (1 - abs(i) / long)) + int(rng.integers(0, 2))
+            y0 = 0 if up else h - 1
+            for j in range(d):
+                y = y0 + j if up else y0 - j
+                x = cx + i + (base - y) // 2
+                if x < w:
+                    out[y, x] = METAL[0] + (255,)
+            y = y0 + d if up else y0 - d
+            x = cx + i + (base - y) // 2
+            if x < w and d:
+                out[y, x] = METAL[5 if up else 1] + (255,)
     return out
 
 
@@ -107,6 +160,8 @@ def blood():
     return np.tile(out, (1, n, 1))
 
 
-for name, a in (("hp_frame", frame()), ("hp_blood", blood())):
+for name, a in (("hp_frame", frame()), ("hp_blood", blood()),
+                ("boss_frame", frame(BOSS, 0)), ("boss_frame3", frame(BOSS, 0, (1 / 3, 2 / 3))),
+                ("boss_broken1", broken(2 / 3, 1.0, 31)), ("boss_broken2", broken(1 / 3, 2 / 3, 47))):
     Image.fromarray(a, "RGBA").resize((a.shape[1] * BIG, a.shape[0] * BIG), 0).save(ART / f"{name}.png")
     print(name, a.shape)

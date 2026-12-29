@@ -82,6 +82,7 @@ func _drop_game() -> void:
 	if game:
 		game.queue_free()
 		game = null
+	Save.leave_lab()
 
 
 func new_run() -> void:
@@ -108,7 +109,8 @@ func _ask_new() -> void:
 
 func start_run() -> void:
 	Sfx.play("click")
-	_drop_game()
+	if game:
+		_drop_game()
 	_drop_intro()
 	scene.run(false)
 	Ui.clear(root)
@@ -116,6 +118,19 @@ func start_run() -> void:
 	game.process_mode = Node.PROCESS_MODE_PAUSABLE
 	game.run_ended.connect(show_result)
 	add_child(game)
+
+
+## 연습장: 무기, 좀비, 보스, 밤을 따로 불러 본다. 여기서 한 일은 저장되지 않는다
+func start_lab() -> void:
+	_drop_game()
+	Save.enter_lab()
+	start_run()
+	var lab := Lab.new()
+	lab.g = game
+	game.lab = lab
+	game.add_child(lab)
+	lab.idle()
+	lab.open()
 
 
 func pause() -> void:
@@ -129,6 +144,10 @@ func pause() -> void:
 	map.position = Vector2(110, 60)
 	root.add_child(map)
 	Ui.button(root, Rect2(334, 66, 194, 44), "계속하기", resume, Ui.HOT)
+	if game.lab != null:
+		Ui.button(root, Rect2(334, 118, 194, 28), "연습장 나가기", show_menu, Ui.RED)
+		Ui.settings(root, Vector2(169, 248), 24.0)
+		return
 	Ui.button(root, Rect2(334, 118, 194, 28), "저장하고 나가기", func():
 		if game.phase in ["fight", "final"]:
 			game.save_day()
@@ -180,7 +199,8 @@ func show_menu() -> void:
 	Ui.button(root, Rect2(22, 154, 76, 24), "조합 도감", show_codex)
 	if has_method("show_bestiary"):
 		Ui.button(root, Rect2(102, 154, 76, 24), "좀비 도감", Callable(self, "show_bestiary"))
-	Ui.button(root, Rect2(22, 182, 156, 24), "게임 종료", func(): get_tree().quit())
+	Ui.button(root, Rect2(22, 182, 76, 24), "연습장", start_lab)
+	Ui.button(root, Rect2(102, 182, 76, 24), "게임 종료", func(): get_tree().quit())
 	Ui.label(root, Rect2(24, 209, 150, 16), "클리어 %d번" % Save.wins, Ui.DIM)
 	if Save.recovered:
 		Ui.label(root, Rect2(200, 8, 200, 16), "예비 저장으로 되살림", Ui.RED, Ui.FONT, 12, HORIZONTAL_ALIGNMENT_CENTER)
@@ -221,12 +241,32 @@ func _stat_row(y: int, id: String) -> void:
 	var lv: int = Save.stats[id]
 	Ui.label(root, Rect2(422, y, 60, 16), it.name, Ui.TEXT, Ui.BOLD)
 	Ui.label(root, Rect2(474, y, 78, 16), _stat_text(id, lv) + ("" if lv >= it.max else " → " + _stat_text(id, lv + 1)), Ui.GOLD if lv >= it.max else Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_RIGHT)
-	for i in int(it.max):
-		Ui.panel(root, Rect2(422 + i * 13, y + 19, 12, 8), Ui.GOLD if i < lv else Color("1b1d21"))
+	var pips := Control.new()
+	pips.position = Vector2(422, y + 20)
+	pips.size = Vector2(130, 6)
+	pips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pips.draw.connect(_pips.bind(pips, lv, int(it.max)))
+	root.add_child(pips)
 	var maxed: bool = lv >= it.max
 	Ui.button(root, Rect2(558, y + 3, 58, 24), "최대" if maxed else "%dG" % Data.stat_cost(lv), func():
 		Sfx.play("gold" if Save.upgrade(id) else "deny")
 		show_menu(), Ui.GOLD, not maxed and Save.gold >= Data.stat_cost(lv))
+
+
+## 산 만큼 금색으로 차는 얇은 칸들. 다음에 살 칸은 테두리만 조금 밝다
+func _pips(c: Control, lv: int, n: int) -> void:
+	var wide := c.size.x / (n + (n - 1) / 3.0)
+	for i in n:
+		var r := Rect2(i * wide * 4.0 / 3.0, 0, wide, c.size.y)
+		var line := Color("8c6a24") if i < lv else Color("7a7f88") if i == lv else Color("363b42")
+		for k in 2:  # 모서리만 한 도트 깎인 칸과 그 안
+			var q := r.grow(-k * 0.667)
+			var col := line if k == 0 else Color("15171a") if i >= lv else Color("e0aa3c")
+			c.draw_rect(Rect2(q.position + Vector2(0.667, 0), q.size - Vector2(1.333, 0)), col)
+			c.draw_rect(Rect2(q.position + Vector2(0, 0.667), q.size - Vector2(0, 1.333)), col)
+		if i < lv:
+			c.draw_rect(Rect2(r.position + Vector2(1.333, 0.667), Vector2(r.size.x - 2.667, 1.0)), Color("ffe08a"))
+			c.draw_rect(Rect2(r.position + Vector2(1.333, r.size.y - 1.667), Vector2(r.size.x - 2.667, 1.0)), Color("a8741e"))
 
 
 func show_result(r: Dictionary) -> void:

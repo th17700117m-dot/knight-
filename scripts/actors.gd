@@ -73,6 +73,7 @@ func _draw() -> void:
 			_aim_arc(g.actives[g.aiming].id)
 		else:
 			_pointer()
+		_gather(g.player)
 		_gauge(g.player)
 
 
@@ -247,28 +248,63 @@ func _aim_arc(id: String) -> void:
 		_box(at.x - big / 2, at.y - big / 2, big, big, col)
 
 
-## 꾹 누르기 게이지. 머리 위에 빨강, 주황, 초록 세 칸이 뜬다.
+const GAUGE := [[Color("70231f"), Color("a8402f")], [Color("8f5a1e"), Color("c98a3a")], [Color("44682f"), Color("84ac57")]]
+
+
+## 꾹 누르기 게이지. 머리 바로 위의 작은 쇠틀에 빨강, 주황, 초록 세 칸이 찬다. 다 차면 세 칸이 모두 초록이다
 func _gauge(p: Player) -> void:
 	if p.charge <= 0.0:
 		return
 	var k := p.charge
-	var cols := [Color("e0402c"), Color("ff9a2c"), Color("4cd860")]
-	var step := 2 if k >= 1.0 else 1 if k >= 0.5 else 0
-	var at := Vector2(p.x - 21, p.y + p.d - 78).round()
-	_box(at.x - 1, at.y - 1, 44, 8, Color("0d0c16"))
-	# 빨강 절반, 주황 절반을 채우면 끝의 초록 칸이 켜진다
+	var at := Vector2(p.x - 12, p.y + p.d - 71).round()
+	_box(at.x - 1, at.y - 2, 26, 7, Color("0b0b0e"))
+	_box(at.x - 2, at.y - 1, 28, 5, Color("0b0b0e"))
+	_box(at.x - 1, at.y - 1, 26, 5, Color("3c4148"))
+	_box(at.x, at.y - 1, 24, 1, Color("5d646d"))
+	_box(at.x, at.y, 24, 3, Color("15161a"))
 	var x := at.x
-	for part in [[17.0, 0.0, 0.5], [16.0, 0.5, 1.0], [7.0, 1.0, 1.0]]:
-		var i := [0.0, 0.5, 1.0].find(part[1])
-		_box(x, at.y, part[0], 6, cols[i].darkened(0.72))
-		var fill := clampf((k - part[1]) / 0.5, 0.0, 1.0) if i < 2 else float(k >= 1.0)
+	for i in 3:
+		var wide: float = [9.0, 9.0, 4.0][i]
+		var fill := clampf((k - i * 0.5) / 0.5, 0.0, 1.0) if i < 2 else float(k >= 1.0)
+		var tone: Array = GAUGE[2 if k >= 1.0 else i]
 		if fill > 0.0:
-			_box(x, at.y, part[0] * fill, 6, cols[i] if i == step or i == 2 else cols[i].darkened(0.25))
-			_box(x, at.y, part[0] * fill, 2, cols[i].lightened(0.35) if i == step else cols[i])
-		x += part[0] + 1.0
-	if step == 2:
-		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.025)
-		draw_rect(Rect2(at.x - 1.5, at.y - 1.5, 45, 9), Color(0.6, 1.0, 0.65, 0.4 + 0.6 * beat), false, 1.0)
+			var long := maxf(1.0, roundf(wide * fill))
+			_box(x, at.y, long, 3, Color("f0e6cc") if p.lit > 0.0 else tone[0])
+			_box(x, at.y, long, 1, Color("fffaf0") if p.lit > 0.0 else tone[1])
+		x += wide + 1.0
+
+
+## 모으는 동안 총구에 모이는 도트 전기. 모을수록 길고 많다
+func _gather(p: Player) -> void:
+	if p.charge <= 0.0 or p.melee_out:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(g.time_played * 22.0)
+	var from := p.muzzle() - Vector2.from_angle(p.aim) * 3.0
+	for i in 2 + int(p.charge * 5.0):
+		var way := Vector2.from_angle(rng.randf() * TAU)
+		var at := from + way * rng.randf_range(4.0, 7.0 + 10.0 * p.charge)
+		var steps := 3 + int(p.charge * 4.0)
+		for n in steps:  # 바깥에서 총구로 꺾이며 들어온다
+			var to := at.lerp(from, 1.0 / (steps - n)) + Vector2(rng.randf_range(-2.0, 2.0), rng.randf_range(-2.0, 2.0))
+			var far := maxi(1, int(maxf(absf(to.x - at.x), absf(to.y - at.y))))
+			for q in far:
+				var dot := at.lerp(to, float(q) / far).round()
+				_box(dot.x, dot.y, 1, 1, Color("eaf8ff") if n > steps - 3 else Color("7cc8f0") if n > 0 else Color("3f78b8"))
+			at = to
+
+
+## 다 모은 근접 무기의 날 끝이 짧게 번쩍인다
+func _glint(p: Player, tip: Vector2) -> void:
+	if p.lit <= 0.0 or p.charge < 0.5:
+		return
+	var long := 5 if p.charge >= 1.0 else 3
+	tip = tip.round()
+	for i in range(-long, long + 1):
+		var col := Color("fffdf4") if absi(i) < long - 1 else Color("c8d4dc")
+		_box(tip.x + i, tip.y, 1, 1, col)
+		_box(tip.x, tip.y + i, 1, 1, col)
+	_box(tip.x - 1, tip.y - 1, 3, 3, Color("fffdf4"))
 
 
 func _shadow(x: float, w: float, y: float, d: float) -> void:
@@ -435,6 +471,9 @@ func _hero_melee(p: Player, feet: Vector2, white: bool) -> void:
 	if p.swept and m.has("combo"):
 		m = m.merged(m.combo, true)
 	_melee_body("hero", s, line, cell, feet, p.face, legs, a, g.melee_reach(m), white)
+	if p.charge > 0.0 and s[2] < 0:
+		var tip: Vector2 = Fight.path("hero", s[0], line, s[1])[1]
+		_glint(p, feet + tip * Vector2(p.face, 1))
 	if g.melee_id == "shield2" and p.warding(g):
 		var hold := Fight.path("hero", "shield2", line, s[1])
 		var w := ((hold[1] as Vector2) - (hold[0] as Vector2)).angle()

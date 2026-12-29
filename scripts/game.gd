@@ -126,6 +126,7 @@ var backdrop := Backdrop.new()
 const EYE_Y := 172.0  ## 화면 한가운데의 높이. 아래 칸이 바닥을 가리지 않을 만큼만 내려 본다
 var camera: Camera2D
 var hud: Hud
+var lab: Lab = null  ## 연습장이면 있다
 var shop: Shop
 
 
@@ -232,6 +233,8 @@ func skip() -> void:
 	if phase == "final":
 		if Save.seen_final:
 			_final_begins()
+	elif lab != null and phase == "fight":
+		lab.open()
 	elif hud.chapter_t > 0.0:
 		hud.chapter_t = 0.0
 	elif resting():
@@ -249,6 +252,8 @@ func tick(dt: float) -> void:
 		dt *= 0.05
 	if phase == "dying":
 		dt *= 0.3
+	if lab != null:
+		dt *= lab.before()
 	if phase == "fight" or phase == "clear" or phase == "dying":
 		_world(dt)
 	_camera(real)
@@ -400,7 +405,11 @@ func _world(dt: float) -> void:
 		_actives(dt)
 	_spawn(dt)
 	for z: Zombie in zombies.duplicate():
-		if not z.dead:
+		if z.dead:
+			continue
+		if lab != null and lab.still:
+			lab.hold(z, dt)
+		else:
 			z.tick(dt, self)
 	_separate(dt)
 	_bullets(dt)
@@ -416,7 +425,7 @@ func _world(dt: float) -> void:
 	zombies = zombies.filter(func(z): return not z.dead)
 	fx.tick(dt)
 	Sfx.crowd(dt, self)
-	if phase == "fight" and to_spawn <= 0 and zombies.is_empty() and rest_t <= 0.0:
+	if phase == "fight" and to_spawn <= 0 and zombies.is_empty() and rest_t <= 0.0 and (lab == null or lab.night_on):
 		if plan.is_empty():
 			_clear_night()
 		else:
@@ -1118,6 +1127,9 @@ func leave_shop() -> void:
 
 
 func _end(won: bool) -> void:
+	if lab != null:
+		lab.idle()
+		return
 	Save.runs += 1
 	if won:
 		Save.wins += 1
@@ -2452,6 +2464,8 @@ func hurt_player(dmg: float, from_x: float, by: Zombie = null, above := false) -
 			if not z.dead and z.can_fall() and floor_dist(Vector2(player.x, player.d), z.x, z.d) < 90.0:
 				z.topple(1 if z.x >= player.x else -1)
 	dmg *= taken_mult()
+	if lab != null and lab.god:
+		dmg = 0.0
 	player.hp -= dmg
 	if gear.has("medkit") and player.hp > 0.0 and player.hp < max_hp() * Data.KIT_BELOW:
 		gear.erase("medkit")
