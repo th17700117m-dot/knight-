@@ -351,7 +351,7 @@ def saw(c, hand, d):
 def torn_arm(c, s, a, b, up, fore, ws, ink, hand, fingers=4):
     """부풀어 오른 괴물 팔: 어깨에서 손목까지 한 덩어리. 살이 갈라져 근육이 보이고 팔꿈치에서 뼈가 나온다"""
     e = polar(s, a, up)
-    while math.cos(b) > 0 and e[1] + math.cos(b) * (fore + hand * 2.6) > -1:  # 손이 바닥을 뚫지 않게
+    while math.cos(b) > 0 and e[1] + math.cos(b) * (fore + hand * 2.9) > -1:  # 손이 바닥을 뚫지 않게
         b += 0.04 if b > -0.1 else -0.04
     w = polar(e, b, fore)
     side = 1 if math.sin(b - a) >= 0 else -1
