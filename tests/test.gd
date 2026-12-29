@@ -41,7 +41,7 @@ func _ready() -> void:
 	Save.load_game()
 	# ONLY=_evo_rules,_wave_rules 처럼 고르면 그것만 돌린다. 여러 개를 나눠 한꺼번에 돌릴 때 쓴다
 	var only := OS.get_environment("ONLY")
-	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_sound_rules", "_full_runs", "_bestiary_rules", "_intro_rules", "_detail_rules", "_laser_rules", "_wound_rules"]:
+	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_sound_rules", "_full_runs", "_bestiary_rules", "_intro_rules", "_detail_rules", "_laser_rules", "_wound_rules", "_frame_rules"]:
 		if only == "" or only.split(",").has(rule):
 			call(rule)
 	for spare in ["", ".bak", ".tmp", ".broken"]:
@@ -172,6 +172,30 @@ func _wound_rules() -> void:
 	g.phase = "shop"
 	w.tick(0.1)
 	check(not w.visible, "상점에는 나오지 않는다")
+	g.free()
+
+
+## 한창 싸우는 동안 그림에 없는 칸을 부르지 않는다
+func _frame_rules() -> void:
+	var g := new_game()
+	g.night = 17
+	g.phase = "fight"
+	_quiet(g)
+	g._gain("weapon", "lmg2")
+	g.set_slot(0, "lmg2")
+	g.player.equip("lmg2", g)
+	var kinds := ["walker", "runner", "dog", "bird", "spitter", "armor", "bomber", "monkey", "fused", "brute"]
+	var bad := {}
+	for f in 2400:
+		while g.zombies.size() < 40:
+			g.add_zombie(kinds[(f + g.zombies.size()) % 10], g.cam_x + randf_range(0, 320)).entered = true
+		g.player.hp = g.max_hp()
+		TestBot.play(g)
+		g.tick(1.0 / 60)
+		for z in g.zombies:
+			if (z.down <= 0.0 or z.crawl) and (z.frame() < 0 or z.frame() >= int(Art.info(z.skin()).cols)):
+				bad[z.type + " " + z.state] = z.frame()
+	check(bad.is_empty(), "없는 그림 칸을 부르지 않는다 %s" % bad)
 	g.free()
 
 
@@ -2808,6 +2832,7 @@ func _sound_rules() -> void:
 	# 80마리가 모든 종류로 몰려도 한꺼번에 나는 소리는 정해진 수를 안 넘는다
 	for i in 80:
 		var z := _dummy(g, ["walker", "runner", "dog", "bird", "spitter", "armor", "bomber", "monkey", "fused", "brute"][i % 10], g.cam_x + randf_range(-300.0, 300.0))
+		z.tint = (i / 10 + 0.5) / 8.0  # 모습마다 목소리가 달라서 골고루 세운다
 		z.bomb = i == 3
 		z.mutant = i == 3
 	var most := 0

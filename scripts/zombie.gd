@@ -209,7 +209,7 @@ func frame() -> int:
 	if crawl:
 		return s.crawl + step
 	if s.has("hurt") and hurt_t > 0.0:
-		return s.hurt + (0 if hurt_head else s.hurts) + clampi(int((1.0 - hurt_t / HURT_TIME) * s.hurts), 0, s.hurts - 1)
+		return s.hurt + (0 if hurt_head or type == "fused" else s.hurts) + clampi(int((1.0 - hurt_t / HURT_TIME) * s.hurts), 0, s.hurts - 1)
 	if s.has("idle") and still_t > 0.12:
 		return s.idle + int(idle_t * 7.0 / 8.0 * s.idles) % int(s.idles)
 	return gait * s.walk + step
