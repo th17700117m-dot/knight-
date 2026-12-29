@@ -18,6 +18,7 @@ import armory
 import doctor
 import shade
 import giants
+import friends
 import weapons
 from pixel import ART, K, TABLE, Canvas, Mat, blotch, noise, over, pack, ramp, sheet, write_table
 
@@ -599,88 +600,6 @@ def survivor():
     row = [person(COP, **q) for q in cop_steps()]
     SETS["survivor"] = {"walk": STEP, "idle": STEP, "idles": BREATH, "kneel": len(row), "kneels": 8}
     sheet([row + kneeling(COP, 0.05)], "survivor.png")
-
-
-def flyer(path, body, wing_color, beak, eye, owl=False):
-    row = []
-    feather = Mat(body, folds(2, -1), spread=0.8, seed=14)
-    far = Mat(wing_color, folds(2, -1))
-    SETS[path[:-4]] = {"walk": STEP}
-    for i in range(STEP):
-        c = Canvas(56, 48, 28, 28)
-        q = i / STEP  # 내려칠 때는 빠르고 올릴 때는 느리다
-        up = math.cos((q / 0.4 * 0.5 if q < 0.4 else 0.5 + (q - 0.4) / 0.6 * 0.5) * math.tau)
-
-        def wing(m, k):
-            for j in range(5):
-                q = j / 4
-                e = (-13 + q * 9, -12 * up - 2 + q * (4 + 5 * up) + k)
-                c.limb((1 - q * 4, -1), e, 2.2, 0.9, m)
-        wing(far, -2)
-        if owl:
-            c.limb((-3, 2), (-10, 6), 2.6, 1.8, feather)
-            c.limb((-3, 1), (4, -1), 5.0, 5.0, feather)
-            c.limb((2, 1), (4, 2), 3.0, 2.6, Mat("#c8b89a", folds(2, -1)))
-            c.limb((7, -6), (8, -6), 5.0, 4.8, feather)
-            c.limb((8.5, -5.6), (9, -5.6), 3.6, 3.4, Mat("#c8b89a"))
-            c.poly([(3, -9), (3.5, -14), (6.5, -10.5)], feather)
-            c.poly([(9, -10.5), (12, -14), (12.2, -9)], feather)
-            for x in (7, 11):
-                c.dot(x, -7, eye, 2, 2)
-                c.dot(x + 1, -6, "#15131c")
-            c.dot(9.6, -4.4, beak, 1, 3)
-        else:
-            c.limb((-3, 1), (-13, 3), 2.4, 1.6, feather)
-            c.limb((-5, 0), (5, -1), 3.8, 3.4, feather)
-            c.limb((5, -2), (9, -4), 3.0, 2.8, feather)
-            c.limb((11, -3.6), (15.5, -2.4), 1.4, 0.6, Mat(beak))
-            c.dot(9.5, -5, eye, 1, 1)
-        c.line((-1, 4), (0, 7), "#8a7a5a")
-        c.line((2, 4), (3, 7), "#8a7a5a")
-        wing(feather, 0)
-        row.append(c.image())
-    sheet([row], path)
-
-
-def boar():
-    """달리기, 서서 숨쉬기"""
-    row = []
-    SETS["boar"] = {"walk": STEP, "idle": STEP, "idles": BREATH}
-    coat = Mat("#5a4334", layers(folds(3, -0.7)), seed=21)
-    dark = Mat("#3b2c24", folds(3, -0.6), spread=0.6, seed=22)
-    for i in range(STEP + BREATH):
-        c = Canvas(72, 44, 36, 41)
-        go = i < STEP
-        ph = i / STEP * math.tau
-        hop = abs(math.sin(ph)) * 1.6 if go else 0.35 * math.sin(ph)
-        fx, bx, y = 9.0, -11.0, -15 - hop
-
-        def leg(x, off, m):
-            a = math.sin(ph + off) * 0.7 if go else 0.05
-            knee = polar((x, y + 3), a, 6)
-            foot = polar(knee, a - (0.2 + max(0, math.cos(ph + off)) * 0.8 if go else 0.1), 6)
-            foot = (foot[0], min(foot[1], -1.2))
-            c.limb((x, y + 2), knee, 3.2, 1.9, m)
-            c.limb(knee, foot, 1.8, 1.3, m)
-            c.limb(foot, (foot[0] + 1.5, foot[1]), 1.3, 1.1, Mat("#201a18"))
-        leg(fx - 1, 1.2, dark)
-        leg(bx + 1, 4.0, dark)
-        c.limb((bx - 6, y - 3), (bx - 10, y + 1), 0.9, 0.7, dark)
-        c.limb((bx, y), (fx, y - 1), 7.0, 8.0, coat)
-        for k in range(9):
-            x = bx - 3 + k * 2.8
-            c.line((x, y - 7), (x - 1.5, y - 11), "#2a201c")
-        c.limb((fx + 4, y - 0.5), (fx + 12, y + 1.5), 6.2, 4.4, coat)
-        c.limb((fx + 13, y + 2.5), (fx + 18, y + 3.5), 3.4, 2.6, coat)
-        c.limb((fx + 20, y + 3.4), (fx + 20.4, y + 3.6), 2.2, 2.2, Mat("#8a5a50"))
-        c.poly([(fx + 5, y - 5), (fx + 4, y - 11), (fx + 9, y - 6)], dark)
-        c.dot(fx + 12, y - 1, "#e8d8a0", 2, 1)
-        c.line((fx + 15, y + 5.5), (fx + 17.5, y + 0.5), "#f0e8d0")
-        c.line((fx + 16, y + 5.5), (fx + 18.5, y + 0.5), "#d8ceb0")
-        leg(fx + 1, 0.0, coat)
-        leg(bx - 1, 2.8, coat)
-        row.append(c.image())
-    sheet([row], "boar.png")
 
 
 def roll_frame(look, k):
@@ -1429,7 +1348,7 @@ DOGS = [
     dict(seed=5, fur="#8a6440", mark=saddle("#2e2622"), leg=8.5, body=1.0, long=1.0, muzzle=(7.5, 2.5), ear="up", tail=10),  # 셰퍼드
     dict(seed=8, fur="#34323a", mark=None, leg=9.6, body=0.84, long=0.96, muzzle=(8.5, 2.1), ear="sharp", tail=2, chest="#8a5230"),  # 도베르만
     dict(seed=13, fur="#b09a80", mark=patches("#6a4a36"), leg=6.0, body=1.24, long=0.84, muzzle=(4.0, 3.4), ear="flop", tail=3),  # 불도그
-    dict(seed=17, fur="#8c929c", mark=patches("#c8ccd0"), leg=8.5, body=1.08, long=1.0, muzzle=(7.0, 2.6), ear="up", tail=11),  # 늑대개
+    dict(seed=17, fur="#6f757e", mark=patches("#9ca0a2"), leg=8.5, body=1.08, long=1.0, muzzle=(7.0, 2.6), ear="up", tail=11),  # 늑대개
     dict(seed=19, fur="#b8884a", mark=None, leg=8.0, body=1.02, long=1.0, muzzle=(7.0, 2.8), ear="flop", tail=11),  # 리트리버
 ]
 
@@ -1504,6 +1423,7 @@ def dog():
             hop, pitch, jaw = pose["up"], pose["pitch"], pose.get("jaw", 0)
             coat = Mat(b["fur"], layers(rotten(0.2), folds(3, -0.6), *([b["mark"]] if b["mark"] else [])), seed=seed)
             plain = Mat(b["fur"], layers(rotten(0.2), folds(3, -0.6)), seed=seed)
+            face = Mat(b["fur"], folds(3, -0.6), seed=seed)  # 얼굴에는 얼룩을 흩지 않는다
             dark = Mat(b["fur"], spread=0.5, seed=seed)
             dark.ramp = (dark.ramp * 0.72).astype(int)
             fx, bx = 11.0 * b["long"], -12.0 * b["long"]
@@ -1533,11 +1453,13 @@ def dog():
             for j in range(4):
                 c.line((0.5 + j * 2, fy - 2.5), (0 + j * 2, fy + 3), "#cfc3a2")
             nx, ny = fx + 8 + pose["head"][0], fy - (7 if T < 1.2 else 4) + pose["head"][1]
+            if "turn" not in pose:  # 웅크려도 턱이 땅에 묻히지 않는다
+                ny = min(ny, -6.5 - 1.8 * jaw)
             far, fat = b["muzzle"]
             c.limb((fx + 1, fy - 2), (nx, ny), 4.4 * T, 3.4 * T, coat)
-            c.limb((nx, ny), (nx + 2, ny), 4.0 * T, 3.6 * T, plain)
-            c.limb((nx + 2, ny + 0.6), (nx + 1.5 + far, ny + 1.6), fat, fat * 0.65, Mat(b["chest"]) if b.get("chest") else plain)
-            c.limb((nx + 2, ny + 4), (nx + far, ny + 5 + 1.8 * jaw), 1.4, 0.9, plain)
+            c.limb((nx, ny), (nx + 2, ny), 4.0 * T, 3.6 * T, face)
+            c.limb((nx + 2, ny + 0.6), (nx + 1.5 + far, ny + 1.6), fat, fat * 0.65, Mat(b["chest"]) if b.get("chest") else face)
+            c.limb((nx + 2, ny + 4), (nx + far, ny + 5 + 1.8 * jaw), 1.4, 0.9, face)
             c.line((nx + 3, ny + 3.6), (nx + 1.5 + far, ny + 3.4), "#d8ceb0")
             c.dot(nx + 2 + far, ny + 0.6, "#120e14", 2, 2)
             if b["ear"] == "flop":
@@ -1545,6 +1467,9 @@ def dog():
             else:
                 w = 4.5 if b["ear"] == "up" else 3.2
                 c.poly([(nx - 2, ny - 2.5), (nx - 2.5, ny - (8 if w > 4 else 9.5)), (nx - 2 + w, ny - 3)], dark)
+            c.dot(nx - 0.5, ny + 1.2, "#8c1a20", 3, 2)  # 뜯긴 뺨
+            c.dot(nx + 0.5, ny + 1.2, "#c04a44", 1, 1)
+            c.dot(nx + 1.5, ny - 2.5, "#1a0e14", 4, 1)
             c.dot(nx + 2.5, ny - 1.5, "#ff5a3a", 2, 1)
             leg(fx + 1, fy, 0.0, True, plain)
             leg(bx - 1, by, 2.8, False, plain)
@@ -1562,13 +1487,13 @@ def dog():
     sheet(rows, "dog.png")
 
 
-# k: 크기, beak: 부리 [길이, 색], hook: 굽은 부리
+# k: 크기, plump: 몸통 굵기, bomb: 발에 수류탄. 모습은 friends.py 의 BODIES에 있다
 BIRDS = [
-    dict(seed=4, body="#463a5a", wing="#2f2740", head="#463a5a", k=1.12, beak=(5, "#8a7a5a"), plump=1.0),  # 까마귀
-    dict(seed=6, body="#8a90a0", wing="#6a7080", head="#5a7a78", k=0.92, beak=(3, "#b09880"), plump=1.25, bars=True),  # 비둘기
-    dict(seed=9, body="#6a4a30", wing="#4c3422", head="#d8d0c0", k=1.3, beak=(4.6, "#d8a030"), plump=1.0, hook=True),  # 독수리
-    dict(seed=12, body="#8a5a52", wing="#5a3440", head="#b07a68", k=1.2, beak=(5, "#5a4a40"), plump=1.15, hook=True, bomb=True),  # 돌연변이: 발에 수류탄
-    dict(seed=12, body="#8a5a52", wing="#5a3440", head="#b07a68", k=1.2, beak=(5, "#5a4a40"), plump=1.15, hook=True),  # 돌연변이: 떨군 뒤
+    dict(k=1.12, plump=1.0),  # 까마귀
+    dict(k=0.92, plump=1.25),  # 비둘기
+    dict(k=1.3, plump=1.0),  # 독수리
+    dict(k=1.2, plump=1.15, bomb=True),  # 돌연변이: 발에 수류탄
+    dict(k=1.2, plump=1.15),  # 돌연변이: 떨군 뒤
 ]
 
 
@@ -1593,59 +1518,6 @@ def bird_poses():
     out.append((-0.25, math.pi * 1.04, 0.0))
     assert len(out) == BIRD_CELLS
     return out
-
-
-def bird():
-    rows = []
-    poses = bird_poses()
-    SETS["bird"] = {**BIRD_SETS, "walk": WALK, "gaits": 1, "cycles": [40.0]}
-    for b in BIRDS:
-        k, fat = b["k"], b["plump"]
-        row, hits = [], []
-        feather = Mat(b["body"], layers(folds(2, -1), rotten(0.14)), spread=0.8, seed=b["seed"])
-        near = Mat(b["body"], layers(folds(2, -1), *([band(0.55, 0.66, None, -2)] if b.get("bars") else []), rotten(0.12)), spread=0.8, seed=b["seed"])
-        far = Mat(b["wing"], folds(2, -1))
-        for i, (up, tilt, dive) in enumerate(poses):
-            c = Canvas(72, 72, 36, 38)
-            c.turned = (math.cos(tilt), math.sin(tilt), 0.0, 0.0, 0.0, 0.0)
-
-            def wing(m, dy):
-                tip = (-10 - 8 * dive, (-13 * up - 2) * (1 - dive) - 7 * dive)
-                for j in range(5):
-                    q = j / 4
-                    e = (tip[0] - 4 + q * 9, tip[1] + q * (4 + 5 * up) + dy)
-                    c.limb(((2 - q * 4) * k, -k), (e[0] * k, e[1] * k), 2.2 * k, 0.9 * k, m)
-
-            def limb(p0, p1, r0, r1, m):
-                c.limb((p0[0] * k, p0[1] * k), (p1[0] * k, p1[1] * k), r0 * k, r1 * k, m)
-            wing(far, -2)
-            limb((-3, 1), (-14, 3), 2.6, 1.6, feather)
-            limb((-5, 0), (5, -1), 4.2 * fat, 3.8 * fat, feather)
-            limb((-1, 1.5), (2, 2), 2.0, 1.8, Mat("#6a1a20"))
-            limb((5, -2), (9, -4), 3.2, 3.0, Mat(b["head"], folds(2, -0.6), seed=b["seed"]))
-            n, col = b["beak"]
-            limb((11, -3.6), (11 + n, -2), 1.5, 0.6 if not b.get("hook") else 1.1, Mat(col))
-            if b.get("hook"):
-                c.line(((11 + n) * k, -2 * k), ((11 + n) * k, 0.6 * k), "#8a6018", 2)
-            c.dot(9.5 * k, -5 * k, "#ff4a30", 2, 2)
-            for x in (-1, 2):
-                c.line((x * k, 4 * k), ((x + 2) * k, 8 * k), "#8a7a5a")
-            if b.get("bomb"):
-                c.limb((1.6 * k, 9.5 * k), (1.6 * k, 11.5 * k), 3.4, 3.2, Mat("#5c7a3c", folds(2, -1), spread=0.8))
-                c.dot(0.6 * k, 7.0 * k, "#d8d0c0", 3, 2)
-                c.dot(3.4 * k, 7.6 * k, "#ff5040", 1, 1)
-            wing(near, 0)
-            row.append(c.image())
-            if i == len(poses) - 1:
-                im = row[-1]
-                row[-1] = Image.new("RGBA", im.size)
-                row[-1].paste(im, (0, 40 * K - im.getbbox()[3]))
-            (hx, hy), (tx, ty) = c.at((9.5 * k, -4 * k)), c.at((-3.5 * k, 0))
-            hits.append([box(hx - 4.5 * k, hy - 4 * k, hx + 5 * k, hy + 4 * k), box(tx - 8.5 * k, ty - 6 * k * fat, tx + 8.5 * k, ty + 6 * k),
-                         box(-3 * k, 6 * k, 5 * k, 8 * k)])
-        rows.append(row)
-        HIT.setdefault("bird", []).append(hits)
-    sheet(rows, "bird.png")
 
 
 # --- 보스 -------------------------------------------------------------
@@ -2055,7 +1927,7 @@ def write_hits():
             "## 동작마다 몇 번째 칸부터인지. cycles: 걸음새 한 바퀴에 나아가는 거리(px)", "const SETS := {"]
     out += ['\t"%s": {%s},' % (name, ", ".join('"%s": %s' % (k, v) for k, v in s.items())) for name, s in SETS.items()]
     out += ["}", "## 좀비가 무기를 쥔 손: 줄마다, 칸마다 (x, y, 각도)", "const HANDS := {"]
-    for name, rows in ((n, HANDS[n]) for n in ("walker", "walker_g2", "armor", "fused")):
+    for name, rows in ((n, HANDS[n]) for n in ("walker", "walker_g2", "armor", "fused", "monkey")):
         out.append('\t"%s": [' % name)
         for frames in rows:
             out.append("\t\t[%s]," % ", ".join("Vector3(%s, %s, %s)" % f for f in frames))
@@ -2071,12 +1943,14 @@ def write_hits():
 if __name__ == "__main__":
     hero()
     survivor()
-    flyer("crow.png", "#2f3040", "#1f1f2c", "#6a6a72", "#f0e8d0")
-    flyer("owl.png", "#7a5c40", "#5a432e", "#d8a040", "#ffd050", True)
-    boar()
+    me = sys.modules[__name__]
+    friends.flyer(me, "crow")
+    friends.flyer(me, "owl")
+    friends.boar(me)
     zombies()
     dog()
-    bird()
+    friends.bird(me, BIRDS, bird_poses())
+    SETS["bird"] = {**BIRD_SETS, "walk": WALK, "gaits": 1, "cycles": [40.0]}
     giant()
     brutes()
     fused()

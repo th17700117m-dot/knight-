@@ -2,14 +2,6 @@
 손끝과 발끝의 자리를 정하면 팔꿈치와 무릎은 알아서 접힌다."""
 import math
 
-import numpy as np
-from PIL import Image
-
-from pixel import K, Canvas, Mat, blotch, noise, ramp
-
-FLESH = ramp("#7a2a30")
-RAW = "#8c3a3c"
-BONE = "#cfc3a2"
 TAU = math.tau
 
 
@@ -34,30 +26,6 @@ def through(keys, n, soft=True):
     return out
 
 
-def fur(bald=0.0, blood=0.0):
-    """털 결. bald: 털이 빠져 살이 드러난 정도"""
-    skin = ramp("#7c6c62")
-
-    def f(u, v, n, seed):
-        row = np.floor((v + u * 0.22) * 1.9)
-        q = noise(row, np.floor(u / 2.3 + noise(row, 3, seed) * 4), seed + 2)
-        out = [(q > 0.8, None, 0.7), (q < 0.24, None, -0.9)]
-        if bald:
-            b = blotch(u + 17, v + 33, 7.0, seed + 3)
-            out += [(b > 1 - bald, skin, 0), (b > 1 - bald * 0.62, FLESH, 0), ((b > 1 - bald) & (b < 1 - bald + 0.035), None, -1.6)]
-        if blood:
-            out.append((blotch(u + 3, v + 9, 3.6, seed + 21) > 1 - blood, ramp("#5a1218"), 0))
-        return out
-    return f
-
-
-def muscle(u, v, n, seed):
-    """껍질이 벗겨져 드러난 근육 결과 힘줄"""
-    q = (v + (blotch(u, v, 6, seed) - 0.5) * 2.0) % 2.3
-    vein = np.abs(v - np.sin(u * 0.5 + seed) * 2.6) < 0.35
-    return [(q < 0.5, None, -1.2), ((q > 1.3) & (q < 1.7), None, 0.8), (vein, ramp("#5c3a66"), 0), (blotch(u, v, 3.0, seed + 7) > 0.78, ramp("#c8a890"), -0.4)]
-
-
 def joint(a, b, l0, l1, side):
     """a에서 b까지 뻗을 때 접히는 자리. side: 접히는 쪽"""
     dx, dy = b[0] - a[0], b[1] - a[1]
@@ -67,16 +35,6 @@ def joint(a, b, l0, l1, side):
     k = (l0 * l0 - l1 * l1 + r * r) / (2 * r)
     h = math.sqrt(max(0.0, l0 * l0 - k * k))
     return (a[0] + dx / d * k - dy / d * h * side, a[1] + dy / d * k + dx / d * h * side), b
-
-
-def tufts(c, p, q, r, m, n, seed, out=(-1, -1), long=4.0):
-    """몸 가장자리로 삐져나온 털"""
-    for i in range(n):
-        k = (i + 0.5) / n
-        x, y = p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k
-        w = float(noise(i, seed, 9))
-        x, y = x + out[0] * r * 0.8, y + out[1] * r * 0.8
-        c.limb((x, y), (x + (out[0] * 0.7 - 0.5) * long * (0.6 + w * 0.8), y + (out[1] * 0.7 + 0.35) * long * (0.6 + w * 0.8)), r * 0.16 + 0.5, 0.3, m, False)
 
 
 # --- 변이 고릴라 -------------------------------------------------------------
@@ -139,9 +97,9 @@ def gorilla_poses():
 # --- 원숭이 -------------------------------------------------------------------
 
 MONKEYS = [
-    dict(seed=5, kind="macaque", fur="#786a5a", face="#b4544c", s=1.0, arm=(8.6, 8.2), leg=(7.4, 7.6), fat=1.05, tail=4),   # 일본원숭이
-    dict(seed=9, kind="baboon", fur="#80764e", face="#4c4452", s=1.14, arm=(9.4, 9.2), leg=(8.4, 8.6), fat=1.08, tail=17),  # 개코원숭이
-    dict(seed=14, kind="chimp", fur="#3c3a44", face="#a88a78", s=1.16, arm=(11.0, 10.8), leg=(7.8, 7.6), fat=1.06, tail=0),  # 침팬지
+    dict(seed=5, kind="macaque", s=1.0, arm=(8.6, 8.2), leg=(7.4, 7.6), fat=1.05, tail=4),   # 일본원숭이
+    dict(seed=9, kind="baboon", s=1.14, arm=(9.4, 9.2), leg=(8.4, 8.6), fat=1.08, tail=17),  # 개코원숭이
+    dict(seed=14, kind="chimp", s=1.16, arm=(11.0, 10.8), leg=(7.8, 7.6), fat=1.06, tail=0),  # 침팬지
 ]
 M_SETS = {"run": 0, "hang": 24, "hangs": 16, "crouch": 40, "crouches": 6, "leap": 46, "leaps": 12, "land": 58, "lands": 6, "grab": 64, "grabs": 8,
           "bite": 72, "wind": 5, "hit": 6, "hurt": 83, "hurts": 5, "tumble": 88, "tumbles": 14, "lie": 101, "walk": 24, "gaits": 1, "cycles": [54.0]}
@@ -191,108 +149,6 @@ def monkey_poses(b):
     return out
 
 
-def monkey_cell(b, pose):
-    c = Canvas(88, 96, 44, 72) if not pose.get("hang") else Canvas(88, 96, 44, 72)
-    s, f, seed = b["s"], b["fat"] * b["s"], b["seed"]
-    coat, far = Mat(b["fur"], fur(0.3, 0.2), spread=0.75, seed=seed), Mat(b["fur"], fur(0.16, 0.1), spread=0.5, seed=seed + 3)
-    far.ramp = (far.ramp * 0.72).astype(int)
-    skin, bare = Mat(b["face"], spread=0.6), Mat("#6a5850" if b["kind"] != "chimp" else "#7a685e", spread=0.6)
-    if "turn" in pose:
-        c.turned = (math.cos(pose["turn"]), math.sin(pose["turn"]), 0.0, 0.0, 0.0, -18 * s)
-    elif pose.get("hang"):  # 매달린 손이 그림의 기준점보다 위에 온다
-        c.turned = (1.0, 0.0, 0.0, 0.0, 0.0, -60.0)
-    hip, sh = pose["hip"], pose["sh"]
-
-    def limb4(root, end, l, side, m, r0, r1, foot):
-        mid, end = joint(root, end, l[0], l[1], side)
-        c.limb(root, mid, r0 * f, r0 * f * 0.8, m)
-        c.limb(mid, end, r0 * f * 0.78, r1 * f, m)
-        b_ = math.atan2(end[1] - mid[1], end[0] - mid[0])
-        flat = foot and end[1] > -3 and "turn" not in pose and not pose.get("hang")
-        dx, dy = (1.0, 0.12) if flat else (math.cos(b_), math.sin(b_))
-        for k in (-0.5, 0.1, 0.7):  # 길고 굽은 손가락
-            c.limb(end, (end[0] + dx * 3.4 * s - dy * k * 2.4 * s, end[1] + dy * 3.4 * s + dx * k * 2.4 * s), 1.15 * s, 0.7 * s, bare)
-        return mid, end
-
-    hold = pose.get("hang")
-    limb4((sh[0] + 1, sh[1] + 1), pose["hf"], b["arm"], 1, far, 2.7, 1.7, True)
-    limb4((hip[0] + 1, hip[1]), pose["ff"], b["leg"], -1, far, 3.5, 1.8, True)
-    if b["tail"]:
-        p, a = (hip[0] - 3 * s, hip[1] - 2 * s), -2.2 + pose["tail"] * 0.5
-        for k in range(6):
-            q = (p[0] + math.sin(a) * b["tail"] * s / 6, p[1] + math.cos(a) * b["tail"] * s / 6)
-            c.limb(p, q, (1.7 - k * 0.12) * s, (1.6 - k * 0.12) * s, coat)
-            p, a = q, a + (0.34 if b["kind"] == "baboon" else 0.1) + pose["tail"] * 0.12
-    c.limb(hip, ((hip[0] + sh[0]) / 2, (hip[1] + sh[1]) / 2), 5.2 * f, 5.0 * f, coat)
-    c.limb(((hip[0] + sh[0]) / 2, (hip[1] + sh[1]) / 2), sh, 5.0 * f, 6.0 * f, coat)
-    if b["kind"] != "chimp":  # 붉은 엉덩이
-        c.limb((hip[0] - 4.2 * f, hip[1] + 0.6), (hip[0] - 4.4 * f, hip[1] + 2.6), 2.0 * s, 1.7 * s, Mat("#b8504e"))
-    ax, ay = sh[0] - hip[0], sh[1] - hip[1]
-    d = max(1.0, math.hypot(ax, ay))
-    ax, ay = ax / d, ay / d
-    m = (hip[0] * 0.55 + sh[0] * 0.45, hip[1] * 0.55 + sh[1] * 0.45)
-    c.limb((m[0] - ax * 2, m[1] - ay * 2 + 1), (m[0] + ax * 3, m[1] + ay * 3 + 1), 3.0 * f, 3.0 * f, Mat("#611820"))
-    for k in range(4):
-        q = (m[0] + ax * (k * 2.0 - 2.6) * s, m[1] + ay * (k * 2.0 - 2.6) * s + 1)
-        c.line((q[0] + ay * 2.6 * f, q[1] - ax * 2.6 * f), (q[0] - ay * 2.6 * f, q[1] + ax * 2.6 * f), BONE, 0.9)
-    tufts(c, hip, sh, 5.0 * f, coat, 6, seed, (ay, -ax), 2.8 * s)
-
-    hx, hy = sh[0] + pose["head"][0], sh[1] + pose["head"][1]
-    ct, st = math.cos(pose["tilt"]), math.sin(pose["tilt"])
-    r = 1.0 * s
-
-    def h(x, y):
-        return (hx + (x * ct - y * st) * r, hy + (x * st + y * ct) * r)
-    jaw = pose["jaw"]
-    c.limb(sh, h(-1, 1), 4.6 * f, 4.0 * f, coat)
-    kind = b["kind"]
-    c.limb(h(-1.4, -1.4), h(1.2, -1.8), 5.2 * r, 4.7 * r, coat)
-    if kind == "baboon":  # 갈기와 긴 주둥이
-        tufts(c, h(-5, -4), h(-5, 5), 3.0 * r, Mat("#9a905e", fur(), seed=4), 7, 3, (-1, 0.2), 5.0 * s)
-        c.limb(h(2, 3.4), h(9.4, 3.8 + 3.4 * jaw), 1.9 * r, 1.5 * r, Mat("#3a343e"))
-        c.limb(h(2.4, 2.4), h(8.4, 2.6 + 1.7 * jaw), 1.3 * r, (0.7 + 0.8 * jaw) * r, Mat("#4a0e16"), False)
-        c.limb(h(1.8, 0), h(10.4, 1.0), 3.0 * r, 2.3 * r, skin)
-        c.line(h(3.4, -1.0), h(9.6, -0.4), "#b0545a", 1.0 * r)
-        c.dot(*h(11.6, 0), "#120e14", 1.2, 1.2)
-        teeth, x0, x1 = 3.0, 4.0, 10.2
-    else:
-        c.limb(h(1.6, 2.8), h(4.6, 3.4 + 2.4 * jaw), 2.4 * r, 1.8 * r, bare if kind == "chimp" else skin)
-        c.limb(h(2.6, 2.0), h(5.2, 2.2 + 1.4 * jaw), 1.4 * r, (0.8 + 0.8 * jaw) * r, Mat("#4a0e16"), False)
-        c.limb(h(1.4, -1.6), h(3.0, -0.6), 3.6 * r, 3.2 * r, skin)
-        c.limb(h(3.4, 0.4), h(5.6 if kind == "macaque" else 6.4, 1.0), 2.4 * r, 2.0 * r, skin)
-        c.dot(*h(6.6 if kind == "macaque" else 7.6, -0.4), "#1c1014", 0.9, 0.8)
-        teeth, x0, x1 = 2.4, 3.6, 6.4
-        if kind == "macaque":  # 볼털
-            tufts(c, h(-1.6, -1), h(-0.6, 4.4), 2.4 * r, coat, 5, 8, (-0.6, 0.5), 3.6 * s)
-        else:
-            c.limb(h(-2.4, -1.4), h(-2.2, 0.4), 2.3 * r, 2.1 * r, skin)
-            c.dot(*h(-2.6, -0.6), "#5a4038", 1.2, 1.4)
-    n = 3 if kind != "baboon" else 5
-    for k in range(n):
-        c.dot(*h(x0 + (x1 - x0) * k / (n - 1), teeth), "#e0d6b8", 0.8, 1.0)
-    c.limb(h(x1 - 0.4, teeth - 0.2), h(x1 - 0.2, teeth + 2.8), 0.8 * r, 0.3, Mat("#e8dfc4"), False)
-    c.limb(h(0.8, -3.6), h(5.0, -3.0), 1.3 * r, 1.1 * r, coat)
-    c.limb(h(2.6, -1.9), h(4.2, -1.8), 1.2 * r, 0.9 * r, Mat("#1a0e14"), False)
-    c.dot(*h(3.2, -2.4), "#ffb030", 1.7, 1.3)
-    c.dot(*h(4.0, -2.2), "#fff0c0", 0.7, 0.7)
-    c.limb(h(-3.4, -4.6), h(-1.8, -5.4), 1.3 * r, 1.0 * r, Mat("#5e1c24", spread=0.6))  # 머리 상처
-    limb4((hip[0] - 0.6, hip[1] + 0.6), pose["fn"], b["leg"], -1, coat, 3.9, 2.0, True)
-    side = 1 if not hold else -1
-    _, wrist = limb4((sh[0] - 1, sh[1] + 0.6), pose["hn"], b["arm"], side, coat, 3.1, 1.9, True)
-    im = c.image()
-    if "turn" in pose:
-        low = Image.new("RGBA", im.size)
-        low.paste(im, (0, 73 * K - im.getbbox()[3]))
-        im = low
-    off = c.at((0, 0)) if c.turned else (0, 0)
-    hx, hy = hx + off[0], hy + off[1]
-    x0, x1 = min(hip[0], sh[0]) - 5 * f + off[0], max(hip[0], sh[0]) + 5 * f + off[0]
-    y0, y1 = min(hip[1], sh[1]) - 5.5 * f + off[1], max(hip[1], sh[1]) + 5 * f + off[1]
-    far_ = 10.5 if kind == "baboon" else 7.5
-    boxes = [(hx - 5.5 * r, hy - 7 * r, hx + far_ * r, hy + 5 * r), (x0, y0, x1, y1), (x0, y1, x1, max(y1 + 3, 0.0 if not hold else y1 + 12))]
-    return im, boxes, (wrist[0] + off[0], wrist[1] + off[1])
-
-
 # --- 묶어서 내보내기 ----------------------------------------------------------
 
 def job(k):
@@ -300,7 +156,8 @@ def job(k):
     if kind == "g":
         import gorilla as flat_gorilla
         return flat_gorilla.cell(*rest)
-    return monkey_cell(*rest)
+    import monkeys as flat_monkeys
+    return flat_monkeys.cell(*rest)
 
 
 _JOBS = []
