@@ -79,7 +79,8 @@ func _draw() -> void:
 		draw_rect(Rect2(size.x * 0.16, size.y - 8.0, size.x * 0.68, 3), Color(0, 0, 0, 0.35))
 	at = at.round()
 	draw_set_transform(at, 0.0, Vector2(zoom, zoom))
-	Art.stamp(self, id, row, _frame(), Color.WHITE if known else Color(0.02, 0.02, 0.025))
+	if known or not Bestiary.BOSSES.has(id):  # 못 만난 보스는 실루엣도 안 보인다
+		Art.stamp(self, id, row, _frame(), Color.WHITE if known else Color(0.02, 0.02, 0.025))
 	draw_set_transform(Vector2.ZERO)
 	if not known:
 		Ui.outlined(self, Vector2(size.x / 2.0, size.y / 2.0 + (8.0 if face_up else 12.0)), "?", Color("b8bcc4"), Ui.BIG, 24 if face_up else 36)

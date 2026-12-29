@@ -123,7 +123,7 @@ static func _cell(parent: Node, r: Rect2, id: String, pick: Callable) -> void:
 	parent.add_child(pic)
 	pic.position = r.position + Vector2(3, 3)
 	pic.size = r.size - Vector2(6, 19)
-	var title: String = entry(id)[0] if known else "?"
+	var title: String = entry(id)[0] if known else "???" if BOSSES.has(id) else "?"
 	title = title.replace("좀비 ", "").replace(" 좀비", "").replace("변이 ", "").replace("30일째의 ", "")
 	Ui.label(parent, Rect2(r.position + Vector2(0, r.size.y - 16), Vector2(r.size.x, 14)), title, Ui.HOT if on else Ui.TEXT if known else Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
 
@@ -142,7 +142,7 @@ static func _page(parent: Node, id: String) -> void:
 	parent.add_child(pic)
 	pic.position = Vector2(x + 2, 46)
 	pic.size = Vector2(228, 136)
-	Ui.label(parent, Rect2(x, 20, 160, 20), it[0] if known else "?", Ui.TEXT if known else Ui.DIM, Ui.BOLD)
+	Ui.label(parent, Rect2(x, 20, 160, 20), it[0] if known else "???" if BOSSES.has(id) else "?", Ui.TEXT if known else Ui.DIM, Ui.BOLD)
 	if known:
 		Ui.label(parent, Rect2(x + 112, 20, 120, 20), "처치 %d" % count(id), Ui.HOT, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_RIGHT)
 	var all := Art.rows(id)

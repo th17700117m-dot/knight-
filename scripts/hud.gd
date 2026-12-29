@@ -29,7 +29,7 @@ const HIT_TIME := 0.16
 var hit_t := 0.0
 var hit_head := false
 var hit_kill := false
-var pop := 0.0  ## 쏠 때 조준경이 벌어진 정도
+var pop := 0.0  ## 쏠수록 조준경 조각이 벌어진 정도 0~1. 다 벌어지면 약 1.4배다. 탄 퍼짐과는 상관없다
 var shot_rest := 0.0
 var toast_text := ""
 var toast_t := 0.0
@@ -149,14 +149,17 @@ func _process(dt: float) -> void:
 			radio(radio_next.pop_front())
 	hit_t = maxf(0.0, hit_t - dt)
 	if g.player.rest < shot_rest:  # 방금 쐈다
-		pop = minf(1.0, pop + 0.7)
+		pop = minf(1.0, pop + clampf(1.7 / float(Data.WEAPONS[g.player.weapon].rate), 0.1, 0.9))
 	shot_rest = g.player.rest
-	pop *= exp(-11.0 * dt)
+	if g.player.shot_t > 0.12:  # 연사하는 동안에는 쌓이고, 손을 떼면 돌아온다
+		pop *= exp(-9.0 * dt)
 	toast_t = maxf(0.0, toast_t - dt)
 	var hp_now := g.player.hp / g.max_hp()
 	if hp_now < hp_seen:
 		hp_wait = 0.3
 	hp_seen = hp_now
+	for key in shine:
+		shine[key] = maxf(0.0, shine[key] - dt)
 	hp_wait = maxf(0.0, hp_wait - dt)
 	if hp_wait <= 0.0 or hp_lag < hp_now:  # 깎인 만큼이 잠깐 밝게 남았다가 줄어든다
 		hp_lag = move_toward(hp_lag, hp_now, dt * 0.6)
@@ -486,15 +489,48 @@ func _name(at: Vector2, text: String, room: float, col: Color) -> void:
 
 
 ## 아래쪽 칸 하나. 왼쪽에 그림과 단축키, 그 오른쪽 위에 이름, 오른쪽 아래에 남은 수. 그림이 없으면 단축키 옆에 이름을 쓴다
+var filled := {}  ## 칸마다 바로 전에 차 있던 정도
+var shine := {}  ## 막 다 찬 칸의 반짝임이 남은 시간
+
+
+## 칸 모양 그대로 아래에서 위로 차오른다. 아직 안 찬 위쪽은 어둡다
+func _rise(r: Rect2, fill: float, col: Color) -> void:
+	var in_ := r.grow(-1.0)
+	var pts := Plate.shape(in_, Plate.cut(r))
+	var y := in_.end.y - in_.size.y * fill
+	for part in [[Rect2(in_.position, Vector2(in_.size.x, y - in_.position.y)), Color(0.02, 0.02, 0.03, 0.62)], [Rect2(in_.position.x, y, in_.size.x, in_.end.y - y), Color(col, 0.5)]]:
+		var b: Rect2 = part[0]
+		if b.size.y < 0.2:
+			continue
+		for cut in Geometry2D.intersect_polygons(pts, PackedVector2Array([b.position, Vector2(b.end.x, b.position.y), b.end, Vector2(b.position.x, b.end.y)])):
+			view.draw_colored_polygon(cut, part[1])
+			if part[1].a < 0.6:  # 차오르는 윗면
+				var left := INF
+				var right := -INF
+				for p in cut:
+					if absf(p.y - y) < 0.1:
+						left = minf(left, p.x)
+						right = maxf(right, p.x)
+				if right > left:
+					view.draw_rect(Rect2(left, y, right - left, 1.0), Color(col.lightened(0.45), 0.9))
+
+
 func _slot(r: Rect2, key: String, text: String, on: bool, col: Color, fill := 0.0, count := "", count_col := Ui.TEXT, art := "", fill_col := Color("2f4a5e")) -> void:
 	var to := view.get_canvas_item()
-	if on:
-		r.position.y -= 2.0
 	var line := r.end.y - 4.0
 	Plate.paint(to, r, Color("4a4238") if on else Color("282c32"), Ui.HOT if on else Color("5a616b"))
 	if fill > 0.0 and fill < 1.0:
-		var in_ := r.grow(-2.5)
-		view.draw_rect(Rect2(in_.position.x + 3.0, in_.position.y, (in_.size.x - 6.0) * fill, in_.size.y), Color(fill_col, 0.75))
+		_rise(r, fill, fill_col)
+	if key != "":  # 쿨타임이나 장전이 막 끝나면 테두리가 한 번 반짝인다
+		var was := float(filled.get(key, 1.0))
+		if fill >= 1.0 and was > 0.0 and was < 1.0 or fill == 0.0 and was > 0.9 and was < 1.0:
+			shine[key] = 0.4
+		filled[key] = fill
+		var glint: float = shine.get(key, 0.0)
+		if glint > 0.0:
+			var pts := Plate.shape(r, Plate.cut(r))
+			view.draw_colored_polygon(pts, Color(1.0, 0.93, 0.75, 0.35 * glint / 0.4))
+			Plate.outline(to, pts, Color(1.0, 0.95, 0.8, glint / 0.4), 1.6)
 	var x := r.position.x + 5.5
 	var bright := 1.0 if on else 0.85
 	var left := 0.0  # 그림이 차지한 폭
@@ -511,9 +547,9 @@ func _slot(r: Rect2, key: String, text: String, on: bool, col: Color, fill := 0.
 		width = font.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 2.0
 		view.draw_string(font, Vector2(r.end.x - width - 4.0, line), count, HORIZONTAL_ALIGNMENT_LEFT, -1, size, count_col)
 	if art != "" and text != "":
-		_name(Vector2(x + left + 3.0, r.position.y + (11.0 if count != "" else 17.0)), text, r.end.x - 3.0 - x - left - 3.0, col)
+		_name(Vector2(x + left + 3.0, r.position.y + (12.0 if count != "" else 17.0)), text, r.end.x - 3.0 - x - left - 3.0, col)
 	elif text != "":
-		_name(Vector2(x + 2.0, r.position.y + 11.0), text, r.end.x - 4.0 - x, col)
+		_name(Vector2(x + 2.0, r.position.y + 12.0), text, r.end.x - 4.0 - x, col)
 
 
 ## 물건 그림을 칸 안에 꽉 차게 그린다. 무기는 손에 든 것과 같은 누운 그림을 쓴다
@@ -567,6 +603,10 @@ func _threats() -> void:
 ## 총마다 다른 조준경. 쏘면 조금 벌어졌다가 돌아온다
 const SIGHTS := {"pistol": "cross", "smg": "corners", "bow": "arrow", "shotgun": "ring", "rifle": "chevron", "flame": "cone",
 	"sniper": "scope", "tesla": "fork", "breaker": "heavy", "rpg": "blast", "lmg": "corners", "laser": "diamond"}
+const SIGHT := preload("res://art/sight.png")  ## tools/gen_sight.py. 가로는 벌어진 정도, 세로는 모양
+const SIGHT_ROWS := ["cross", "corners", "arrow", "ring", "chevron", "cone", "scope", "fork", "heavy", "blast", "diamond", "melee"]
+const SIGHT_CELL := 53.0
+const SIGHT_STEPS := 7
 
 
 func _crosshair(p: Player) -> void:
@@ -578,24 +618,25 @@ func _crosshair(p: Player) -> void:
 		c.a = 0.35
 	var w: Dictionary = Data.WEAPONS[p.weapon]
 	var kind: String = "melee" if p.melee_out or p.running else SIGHTS[w.base]
-	if kind == "blast" and g.hover == null and g.input.aim.y > Data.GROUND:  # 바닥을 겨누면 터질 넓이가 보인다
-		view.draw_set_transform(mid, 0.0, Vector2(1.0, 0.55))
-		view.draw_arc(Vector2.ZERO, w.blast, 0, TAU, 64, Color(1.0, 0.6, 0.3, 0.4), 1.2, true)
-		view.draw_set_transform(Vector2.ZERO)
-	view.draw_set_transform(mid, 0.0, Vector2.ONE * (1.0 + 0.3 * pop))
-	# 어두운 테두리를 먼저 깔아야 불길이나 하얀 벽 위에서도 보인다
-	for pass_no in 2:
-		_sight_shape(kind, Color(0.02, 0.02, 0.04, 0.75 * c.a) if pass_no == 0 else c, 1.5 if pass_no == 0 else 0.0)
 	view.draw_set_transform(mid)
+	var row := SIGHT_ROWS.find(kind)
+	var step := clampi(roundi(pop * (SIGHT_STEPS - 1)), 0, SIGHT_STEPS - 1)
+	var part: bool = g.hover_part in ["head", "legs"]
+	view.draw_texture_rect_region(SIGHT, Rect2(-Vector2.ONE * SIGHT_CELL / 4.0, Vector2.ONE * SIGHT_CELL / 2.0),
+		Rect2(Vector2(step, row) * SIGHT_CELL * 4.0, Vector2.ONE * SIGHT_CELL * 4.0), Color(Color.WHITE.lerp(c, 0.7) if part else Color.WHITE, c.a))
+	if not kind in ["arrow", "chevron"]:
+		view.draw_rect(Rect2(-1.25, -1.25, 2.5, 2.5), Color(0.05, 0.05, 0.07, 0.9 * c.a))
+		view.draw_rect(Rect2(-0.75, -0.75, 1.5, 1.5), c if part else Color(Color("ff5a40"), c.a))
 	if hit_t > 0.0:
 		var life := hit_t / (HIT_TIME * (1.6 if hit_kill else 1.0))
-		var near := 3.6 if not hit_kill else 4.6
-		var far := near + (4.0 if not hit_kill else 6.5)
-		var col := Color("ff4a3a") if hit_head else Color.WHITE
+		var near := 5 if not hit_kill else 6
+		var far := near + (4 if not hit_kill else 7)
+		var col := Color("ff4a3a") if hit_head else Color("f4efe0")
 		for pass_no in 2:
-			for a in 4:
-				var dir := Vector2.from_angle(PI / 4.0 + a * PI / 2.0)
-				view.draw_line(dir * near, dir * far, Color(0, 0, 0, 0.7 * life) if pass_no == 0 else Color(col, life), 2.6 if pass_no == 0 else 1.3 + 0.5 * float(hit_kill), true)
+			for n in range(near, far):  # 비스듬한 X도 반 칸짜리 점으로 찍는다
+				for sx in [-1, 1]:
+					for sy in [-1, 1]:
+						_half(Vector2(sx * n, sy * n) * 0.5, Color(0, 0, 0, 0.7 * life) if pass_no == 0 else Color(col, life), (3.0 if pass_no == 0 else 1.0) + float(hit_kill))
 	if g.aiming >= 0 or g.placing != "":
 		view.draw_set_transform(Vector2.ZERO)
 		return
@@ -607,106 +648,25 @@ func _crosshair(p: Player) -> void:
 			for side in [-1, 1]:
 				var at := Vector2(side * 15.0, 0)
 				var out := Vector2(side * (3.0 if bonus == "far" else -3.0), 0)
-				view.draw_polyline(PackedVector2Array([at + Vector2(-out.x * 0.5, -3.0), at + out * 0.5, at + Vector2(-out.x * 0.5, 3.0)]), tip, 1.4, true)
+				for pass_no in 2:
+					for n in range(-5, 6):
+						_half(at + Vector2(signf(out.x) * (1.5 - absf(n) * 0.5), n * 0.5), Color(0.05, 0.05, 0.07, 0.8) if pass_no == 0 else tip, 4.0 if pass_no == 0 else 2.0)
 	var ring := [0.0, Ui.GOLD]
 	if not p.melee_out and p.reload_t > 0.0:
 		ring = [1.0 - p.reload_t / p.reload_total, Ui.GOLD]
 	elif not p.melee_out and w.has("heat"):
 		ring = [p.heat, Ui.RED if p.overheated else Color("50d8ff")]
 	if ring[0] > 0.0:
-		view.draw_arc(Vector2.ZERO, 12.5, 0, TAU, 48, Color(0, 0, 0, 0.45), 2.6, true)
-		view.draw_arc(Vector2.ZERO, 12.5, -PI / 2, -PI / 2 + TAU * ring[0], 48, ring[1], 1.5, true)
+		var total := 40
+		for n in total:  # 둥글게 늘어선 눈금이 하나씩 켜진다
+			var at := Vector2.from_angle(-PI / 2.0 + (n + 0.5) * TAU / total) * 12.5
+			_half(at, Color(0.05, 0.05, 0.07, 0.75), 4.0)
+			if n < ceili(ring[0] * total):
+				_half(at, ring[1], 2.0)
 	view.draw_set_transform(Vector2.ZERO)
 
 
-## 한 획. fat은 테두리로 깔 때 더하는 굵기
-func _stroke(a: Vector2, b: Vector2, col: Color, width: float, fat: float) -> void:
-	var over := (b - a).normalized() * fat * 0.4
-	view.draw_line(a - over, b + over, col, width + fat, true)
-
-
-func _sight_shape(kind: String, c: Color, fat: float) -> void:
-	var soft := Color(c, c.a * 0.7)
-	var dot := 0.7 + fat * 0.5
-	match kind:
-		"cross":
-			for i in 4:
-				var o := Vector2.from_angle(i * PI / 2.0)
-				_stroke(o * 3.4, o * 7.4, c, 1.1, fat)
-			view.draw_circle(Vector2.ZERO, dot, c, true, -1.0, true)
-		"corners":  # 연사 총: 네 모서리와 짧은 십자
-			for i in 4:
-				var o := Vector2.from_angle(i * PI / 2.0)
-				var s := Vector2.from_angle(PI / 4.0 + i * PI / 2.0).sign() * 6.4
-				_stroke(s, s - Vector2(signf(s.x) * 3.0, 0), c, 1.0, fat)
-				_stroke(s, s - Vector2(0, signf(s.y) * 3.0), c, 1.0, fat)
-				_stroke(o * 2.6, o * 4.4, soft, 0.9, fat)
-			view.draw_circle(Vector2.ZERO, dot, c, true, -1.0, true)
-		"chevron":  # 소총: 가운데 꺾쇠, 옆 눈금
-			_stroke(Vector2(-3.4, 3.8), Vector2.ZERO, c, 1.2, fat)
-			_stroke(Vector2(3.4, 3.8), Vector2.ZERO, c, 1.2, fat)
-			for side in [-1, 1]:
-				_stroke(Vector2(side * 5.0, 0), Vector2(side * 8.8, 0), c, 1.0, fat)
-			_stroke(Vector2(0, -5.0), Vector2(0, -8.6), c, 1.0, fat)
-			_stroke(Vector2(-1.6, 6.6), Vector2(1.6, 6.6), soft, 0.9, fat)
-		"ring":  # 산탄이 퍼지는 넓이
-			for i in 4:
-				view.draw_arc(Vector2.ZERO, 7.6, i * PI / 2.0 + 0.26, (i + 1) * PI / 2.0 - 0.26, 14, c, 1.2 + fat, true)
-				var o := Vector2.from_angle(i * PI / 2.0)
-				_stroke(o * 6.4, o * 8.8, soft, 0.9, fat)
-			view.draw_circle(Vector2.ZERO, dot + 0.2, c, true, -1.0, true)
-		"scope":  # 저격: 가는 십자와 눈금
-			for i in 4:
-				var o := Vector2.from_angle(i * PI / 2.0)
-				_stroke(o * 1.8, o * 11.0, c, 0.7, fat * 0.8)
-				_stroke(o * 8.4, o * 11.0, c, 1.5, fat)
-				for n in [4.0, 6.2]:
-					var t := Vector2(o.y, o.x) * (1.3 if n < 5.0 else 0.9)
-					_stroke(o * n - t, o * n + t, soft, 0.6, fat * 0.6)
-			view.draw_arc(Vector2.ZERO, 8.6, 0, TAU, 40, soft, 0.6 + fat * 0.7, true)
-			view.draw_circle(Vector2.ZERO, 0.5 + fat * 0.4, Color("ff5a48") if fat == 0.0 else c, true, -1.0, true)
-		"blast":
-			var spin := Time.get_ticks_msec() * 0.0006
-			for i in 6:
-				view.draw_arc(Vector2.ZERO, 8.2, spin + i * PI / 3.0 + 0.16, spin + (i + 1) * PI / 3.0 - 0.16, 8, c, 1.2 + fat, true)
-			for i in 3:
-				var o := Vector2.from_angle(PI / 2.0 + i * TAU / 3.0)
-				_stroke(o * 3.0, o * 5.6, c, 1.2, fat)
-			view.draw_circle(Vector2.ZERO, dot, c, true, -1.0, true)
-		"arrow":  # 활: 화살촉과 거리 눈금
-			_stroke(Vector2(-2.8, -3.0), Vector2.ZERO, c, 1.1, fat)
-			_stroke(Vector2(2.8, -3.0), Vector2.ZERO, c, 1.1, fat)
-			_stroke(Vector2(0, 1.6), Vector2(0, 8.4), soft, 0.8, fat)
-			for n in 3:
-				var half := 3.2 - n * 0.9
-				_stroke(Vector2(-half, 3.4 + n * 2.3), Vector2(half, 3.4 + n * 2.3), c, 0.8, fat * 0.8)
-		"cone":  # 화염방사기: 넓게 벌어진 괄호
-			for side in [0.0, PI]:
-				view.draw_arc(Vector2.ZERO, 7.2, side - 0.85, side + 0.85, 14, c, 1.3 + fat, true)
-				view.draw_arc(Vector2.ZERO, 4.4, side - 0.5, side + 0.5, 10, soft, 0.9 + fat, true)
-			view.draw_circle(Vector2.ZERO, dot, c, true, -1.0, true)
-		"fork":  # 테슬라: 세 갈래 전극
-			for i in 3:
-				var o := Vector2.from_angle(-PI / 2.0 + i * TAU / 3.0)
-				var s := Vector2(-o.y, o.x)
-				_stroke(o * 3.0, o * 5.2 + s * 1.3, c, 1.0, fat)
-				_stroke(o * 5.2 + s * 1.3, o * 6.0 - s * 1.0, c, 1.0, fat)
-				_stroke(o * 6.0 - s * 1.0, o * 8.4, c, 1.0, fat)
-			view.draw_circle(Vector2.ZERO, dot, c, true, -1.0, true)
-		"heavy":  # 브레이커: 굵은 꺾쇠 두 개
-			for side in [-1, 1]:
-				_stroke(Vector2(side * 7.4, -4.6), Vector2(side * 7.4, 4.6), c, 1.7, fat)
-				_stroke(Vector2(side * 7.4, -4.6), Vector2(side * 4.6, -4.6), c, 1.3, fat)
-				_stroke(Vector2(side * 7.4, 4.6), Vector2(side * 4.6, 4.6), c, 1.3, fat)
-			view.draw_circle(Vector2.ZERO, dot + 0.6, c, true, -1.0, true)
-		"diamond":
-			for i in 4:
-				var a := Vector2.from_angle(i * PI / 2.0) * 7.2
-				var b := Vector2.from_angle((i + 1) * PI / 2.0) * 7.2
-				_stroke(a.lerp(b, 0.2), a.lerp(b, 0.8), c, 1.0, fat)
-				_stroke(a * 1.2, a * 0.8, soft, 0.8, fat)
-			view.draw_circle(Vector2.ZERO, dot, c, true, -1.0, true)
-		"melee":
-			view.draw_circle(Vector2.ZERO, dot + 0.5, c, true, -1.0, true)
-			for side in [0.0, PI]:
-				view.draw_arc(Vector2.ZERO, 4.2, side - 0.6, side + 0.6, 10, soft, 0.8 + fat * 0.8, true)
+## 반 칸 자리에 맞춰 찍는 점. n은 반 칸 몇 개 넓이인가
+func _half(at: Vector2, c: Color, n: float) -> void:
+	var a := ((at - Vector2.ONE * n * 0.25) * 2.0).round() * 0.5
+	view.draw_rect(Rect2(a, Vector2.ONE * n * 0.5), c)

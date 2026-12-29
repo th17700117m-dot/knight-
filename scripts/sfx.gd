@@ -14,7 +14,7 @@ const GAIN := {"night": 0.7, "tesla": 1.7, "saw": 1.5, "reload": 1.6, "click": 1
 const BUS := "소리"
 const HORDE := "좀비"  ## 신음이 모이는 버스. 위험을 알리는 소리가 나면 이것만 줄인다
 const HUSH := 7.0  ## 그때 줄이는 dB
-const HUSH_BY := ["swell", "beep", "beat", "ape", "roar"]
+const HUSH_BY := ["swell", "beep", "beat", "ape", "apehuff", "roar"]
 const EAR := 150.0  ## 화면 가운데에서 이만큼은 제 크기로 들린다
 const HORDE_MAX := 5  ## 한꺼번에 들리는 신음의 수
 const ALERT_MAX := 4  ## 위험을 알리는 소리는 자리가 따로 있다
@@ -37,7 +37,8 @@ const VOICES := {
 	"fused": {"n": 3, "vol": 0.7, "max": 1, "gap": [3.2, 4.8], "far": 600.0, "vary": 0.06},
 	"monkey": {"n": 3, "vol": 0.5, "max": 2, "gap": [1.8, 3.8], "far": 560.0, "vary": 0.1},
 	"beat": {"n": 1, "vol": 1.0, "max": 1, "gap": [0.5, 0.5], "far": 1400.0, "vary": 0.03, "alert": true},
-	"ape": {"n": 2, "vol": 1.0, "max": 1, "gap": [0.5, 0.5], "far": 1400.0, "vary": 0.05, "alert": true},
+	"apehuff": {"n": 3, "vol": 1.0, "max": 1, "gap": [0.3, 0.3], "far": 1400.0, "vary": 0.04, "alert": true},
+	"ape": {"n": 2, "vol": 1.15, "max": 1, "gap": [0.5, 0.5], "far": 1700.0, "vary": 0.03, "alert": true},
 	"pigeon": {"n": 2, "vol": 0.55, "max": 2, "gap": [1.6, 3.0], "far": 520.0, "vary": 0.07},
 	"crow": {"n": 2, "vol": 0.5, "max": 1, "gap": [3.0, 5.5], "far": 480.0, "vary": 0.06},
 	"eagle": {"n": 2, "vol": 0.6, "max": 1, "gap": [3.5, 6.0], "far": 680.0, "vary": 0.05},
@@ -172,7 +173,7 @@ static func voice_of(z: Zombie) -> String:
 		"dog": return "bark" if BARKERS.has(z.row()) else "growl"
 		"bird": return "beep" if z.bomb else ["crow", "pigeon", "eagle"][z.row()] if z.row() < Data.BIRD_LOOKS else "crow"
 		"armor": return "firemask" if z.row() == 1 else "armor"
-		"boss": return ("beat" if z.state == "pre_charge" else "ape") if z.sheet() == "boss10" else ""
+		"boss": return {"pre_charge": "beat", "charge": "apehuff", "pre_throw": "apehuff", "pre_stomp": "apehuff"}.get(z.state, "ape") if z.sheet() == "boss10" else ""
 	return z.type if VOICES.has(z.type) else ""
 
 

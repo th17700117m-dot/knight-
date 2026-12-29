@@ -78,6 +78,7 @@ var bomb := false  ## 수류탄을 쥔 새
 var mutant := false
 var told := -9.0  ## "면역"을 마지막으로 띄운 시각
 var same_lane := false
+var entrance := false  ## 고릴라가 들어서며 울었는가
 var stage := 1  ## 최종 보스의 단계: 1 인간, 2 반쪽, 3 괴물
 var aim := 0.0
 var shots_left := 0
@@ -223,11 +224,14 @@ func _gorilla_frame(s: Dictionary) -> int:
 	var k := 1.0 - timer / maxf(state_len, 0.01)
 	if strike > 0.0:
 		var t := 1.0 - strike / strike_len
-		return s.toss + _along(s.tosses, t) if att == 0 else s.smash + _along(s.smashes, t)
+		if att == 0:
+			return s.toss + _along(s.tosses, t)
+		return s.smash + 2 + (_along(5, t / 0.6) if t < 0.6 else 5 + _along(5, (t - 0.6) / 0.4))  # 주먹은 이미 땅에 박혔다
 	match state:
 		"pre_charge": return s.beat + _along(s.beats, k)
 		"pre_throw": return s.lift + _along(s.lifts, k)
-		"pre_stomp": return s.raise + _along(s.raises, k)
+		"pre_stomp":  # 번쩍 들고, 잠깐 버티다가, 내리찍는다
+			return s.raise + _along(7, k / 0.5) if k < 0.5 else s.raise + 6 + _along(4, (k - 0.5) / 0.34) if k < 0.84 else s.smash + _along(2, (k - 0.84) / 0.16)
 		"pre_call": return s.roar + _along(s.roars, k)
 		"charge": return s.run + posmod(int(anim / TAU * s.step), s.step)
 	return posmod(int(anim / TAU * s.step), s.step)
@@ -1402,17 +1406,47 @@ func _half(dist: float, dt: float, g: Game) -> float:
 	return 0.0
 
 
+const CHARGE_TIME := 1.0
+const CHARGE_SPEED := 310.0
+
+
+## 돌진이 지나갈 바닥 [왼쪽 끝, 오른쪽 끝, 깊이, 위아래 폭]. 맞는 자리와 같다
+func charge_path() -> Array:
+	var reach := w / 2.0 + 14.0
+	var left: float = timer if state == "charge" else CHARGE_TIME
+	var to := clampf(x + face * CHARGE_SPEED * left, Data.WALL_X + w / 2.0, Data.WORLD_W - w / 2.0)
+	return [minf(x, to) - (reach if face < 0 else 0.0), maxf(x, to) + (reach if face > 0 else 0.0), d, Data.LANE + 8.0]
+
+
+## 차를 끌어내 드는 동안: 바닥을 긁는 불꽃, 떨어지는 유리
+func _heave(g: Game, dt: float) -> void:
+	var k := 1.0 - timer / state_len
+	if k - dt / state_len <= 0.0:
+		Sfx.play("clank", 0.9)
+	if k < 0.3 and randf() < dt * 60.0:
+		g.fx.part(Vector2(x + face * randf_range(20.0, 100.0), Data.GROUND + d - 2.0), Vector2(randf_range(-60, 60), randf_range(-110, -30)), [Color("ffe08a"), Color("ff9a30")].pick_random(), 1.0, 0.35, {"floor": Data.GROUND + d})
+	elif k > 0.4 and randf() < dt * 26.0:
+		g.fx.part(Vector2(x + randf_range(-50, 50), y + d - 150.0), Vector2(randf_range(-20, 20), 0), Color("9fc4d4"), randf_range(1, 2), 1.0, {"bounce": true, "floor": Data.GROUND + d})
+	if k > 0.55:
+		g.shake(1.5)
+
+
 func _boss(dist: float, dt: float, g: Game) -> float:
 	var ape := sheet() == "boss10"
 	var mad := ape and hp < max_hp * 0.5
 	var rest := 0.55 if enraged() else 0.6 if mad else 1.0
 	match state:
 		"walk":
+			if ape and entered and not entrance:  # 거리에 들어서며 한 번 운다
+				entrance = true
+				Sfx.cry(self)
+				g.shake(7.0)
 			if cooldown <= 0.0 and entered:
 				attack_no += 1
 				if not ape:
 					Sfx.play("roar", 0.8)
 				if ape:
+					entrance = true
 					match attack_no % 4:
 						1: set_state("pre_charge", 0.95 if not mad else 0.75)
 						2: set_state("pre_throw", 1.0 if not mad else 0.8)
@@ -1432,7 +1466,9 @@ func _boss(dist: float, dt: float, g: Game) -> float:
 			return face * speed * (1.7 if g.dark_t > 0.0 else 1.35 if mad else 1.0)
 		"pre_charge":
 			if timer <= 0.0:
-				set_state("charge", 1.0)
+				set_state("charge", CHARGE_TIME)
+				if ape:
+					Sfx.cry(self)
 		"charge":
 			g.shake(1.2)
 			if randf() < dt * 30.0:
@@ -1442,21 +1478,25 @@ func _boss(dist: float, dt: float, g: Game) -> float:
 			if timer <= 0.0:
 				cooldown = 2.2 * rest
 				set_state("walk", 0.0)
-			return face * (370.0 if enraged() else 310.0)
+			return face * (370.0 if enraged() else CHARGE_SPEED)
 		"pre_stomp":
 			if timer <= 0.0:
-				g.shake(9.0)
+				g.shake(12.0 if ape else 9.0)
 				Sfx.play("stomp")
+				if ape:
+					g.fx.quake(Vector2(x + face * 46.0, d))
 				g.fx.dust(Vector2(x, Data.GROUND + d), 16)
 				for d in [-1, 1]:
 					g.waves.append({"x": x + d * 16.0, "d": d, "life": 1.3, "dmg": dmg * 0.8, "hit": false})
 				cooldown = 2.0 * rest
 				att = 1
-				hitting(0.4)
+				hitting(0.55 if ape else 0.4)
 				set_state("walk", 0.0)
 		"pre_throw":
+			if ape:
+				_heave(g, dt)
 			if timer <= 0.0:
-				g.cars.append({"from": Vector2(x, y - (158.0 if ape else h)), "to": Vector2(g.player.x, g.player.d), "d0": d, "t": 0.0, "dmg": dmg})
+				g.cars.append({"spin": face, "from": Vector2(x, y - (158.0 if ape else h)), "to": Vector2(g.player.x, g.player.d), "d0": d, "t": 0.0, "dmg": dmg})
 				Sfx.play("dash")
 				cooldown = 2.0 * rest
 				att = 0
@@ -1469,6 +1509,8 @@ func _boss(dist: float, dt: float, g: Game) -> float:
 				cooldown = 0.8
 				set_state("walk", 0.0)
 		"pre_call":
+			if ape and timer < state_len * 0.85:
+				g.shake(3.5)
 			if timer <= 0.0:
 				for i in 4:
 					var side := Data.WORLD_W + 40.0

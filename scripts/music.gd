@@ -10,7 +10,7 @@ const FADE_OUT := 1.8
 const DUCK_RADIO := 5.0  ## 무전이 떠 있는 동안 줄이는 dB
 ## 큰 소리가 나면 잠깐 줄인다: [dB, 초]
 const DUCK := {"explode": [4.0, 0.6], "burst": [3.0, 0.5], "roar": [4.0, 1.0], "stomp": [3.0, 0.4], "breaker": [4.0, 0.6], "rpg": [4.0, 0.5],
-	"evolve": [6.0, 3.0], "win": [6.0, 1.0], "lose": [6.0, 1.0], "ape": [4.0, 1.0], "beat": [4.0, 0.9], "swell": [3.0, 0.9]}
+	"evolve": [6.0, 3.0], "win": [6.0, 1.0], "lose": [6.0, 1.0], "ape": [10.0, 2.0], "apehuff": [5.0, 0.6], "beat": [4.0, 0.9], "swell": [3.0, 0.9]}
 
 var folder := ProjectSettings.globalize_path("res://music") if OS.has_feature("editor") else OS.get_executable_path().get_base_dir().path_join("music")
 var game: Game = null

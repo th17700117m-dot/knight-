@@ -281,18 +281,18 @@ const PERKS := {
 	"first": {"name": "선제 사격", "desc": "체력이 가득 찬 적에게 피해 +{n}%", "n": [30, 60, 90], "tier": 1, "max": 3.0},
 	"stomp": {"name": "짓밟기", "desc": "넘어진 적에게 근접 무기 피해 {n}배", "n": [3, 5], "tier": 1, "max": 2.0, "needs": "melee"},
 	"exec": {"name": "처형인", "desc": "체력이 {n}% 아래인 적을 즉시 처치한다. 보스 제외", "n": [3, 5], "tier": 2, "max": 2.0},
-	"demo": {"name": "폭발 반격", "desc": "공격당하면 앞으로 수류탄 {n}개를 던진다", "n": [1, 2, 3], "tier": 3, "max": 3.0},
+	"demo": {"name": "폭발 반격", "desc": "피격 시 앞으로 수류탄 {n}개를 던진다", "n": [1, 2, 3], "tier": 3, "max": 3.0},
 	"fire": {"name": "소이탄", "desc": "맞은 적이 불타며 지속 피해를 받는다", "tier": 2, "max": 3.0},
 	"holster": {"name": "예비 장전", "desc": "넣어 둔 총이 천천히 장전된다", "tier": 2, "max": 1.0},
 	"bounce": {"name": "도탄", "desc": "{n}% 확률로 총알이 옆의 적에게 튄다", "n": [25, 50, 75], "tier": 2, "max": 3.0},
-	"leech": {"name": "생명력 흡수", "desc": "처치할 때 체력 +{n}", "n": [1, 2, 3], "tier": 2, "max": 3.0},
+	"leech": {"name": "생명력 흡수", "desc": "처치 시 체력 +{n}", "n": [1, 2, 3], "tier": 2, "max": 3.0},
 	"pierce": {"name": "관통탄", "desc": "총알이 적 {n}명을 더 관통한다", "n": [1, 2, 3], "tier": 3, "max": 3.0},
 	"boom": {"name": "시체 폭발", "desc": "처치한 적이 {n}% 확률로 폭발한다", "n": [18, 36, 54], "tier": 3, "max": 3.0},
 	"rage": {"name": "최후의 저항", "desc": "체력이 절반 아래면 피해 +{n}%", "n": [60, 120], "tier": 4, "max": 2.0},
 	"double": {"name": "이중 사격", "desc": "{n}% 확률로 한 발을 더 쏜다", "n": [20, 40], "tier": 4, "max": 2.0},
 	"revive": {"name": "기사회생", "desc": "쓰러지면 체력 50%로 한 번 되살아난다", "tier": 5, "max": 1.0},
 	"shove": {"name": "충격탄", "desc": "총기 넉백 +{n}%", "n": [100, 200, 300], "tier": 0, "max": 3.0},
-	"swap": {"name": "빠른 교체", "desc": "무기를 바꾸면 3초 동안 공격 속도 +{n}%", "n": [30, 45, 60], "tier": 0, "max": 3.0},
+	"swap": {"name": "빠른 교체", "desc": "무기 교체 시 3초 동안 공격 속도 +{n}%", "n": [30, 45, 60], "tier": 0, "max": 3.0},
 	"near": {"name": "근거리 사격", "desc": "가까운 적에게 총기 피해 +{n}%", "n": [30, 45, 60], "tier": 0, "max": 3.0},
 	"far": {"name": "원거리 사격", "desc": "먼 적에게 총기 피해 +{n}%", "n": [30, 45, 60], "tier": 0, "max": 3.0},
 	"wide": {"name": "넓게 베기", "desc": "근접 공격 범위 +{n}%", "n": [30, 50], "tier": 0, "max": 2.0, "needs": "melee"},
@@ -305,14 +305,14 @@ const PERKS := {
 	"bleed": {"name": "출혈탄", "desc": "총기 피해의 {n}%만큼 3초 동안 출혈 피해", "n": [20, 35, 50], "tier": 2, "max": 3.0},
 	"poison": {"name": "맹독탄", "desc": "맞은 적이 5초 동안 받는 피해 +{n}%", "n": [15, 22, 30], "tier": 2, "max": 3.0},
 	"giant": {"name": "거물 사냥꾼", "desc": "보스와 중갑에게 피해 +{n}%", "n": [25, 40, 55], "tier": 2, "max": 3.0},
-	"blade": {"name": "피의 칼날", "desc": "근접 무기로 처치하면 체력 +{n}", "n": [3, 5, 7], "tier": 2, "max": 3.0, "needs": "melee"},
-	"rampage": {"name": "무쌍", "desc": "근접 처치 후 5초 동안 근접 공격 속도 +{n}%", "n": [30, 50], "tier": 2, "max": 2.0, "needs": "melee"},
+	"blade": {"name": "피의 칼날", "desc": "근접 무기로 처치 시 체력 +{n}", "n": [3, 5, 7], "tier": 2, "max": 3.0, "needs": "melee"},
+	"rampage": {"name": "무쌍", "desc": "근접 처치 시 5초 동안 근접 공격 속도 +{n}%", "n": [30, 50], "tier": 2, "max": 2.0, "needs": "melee"},
 	"thorns": {"name": "가시 갑옷", "desc": "때린 적에게 받은 피해의 {n}%를 돌려준다", "n": [300, 500, 800], "tier": 2, "max": 3.0},
 	"drill": {"name": "동료 훈련", "desc": "동료와 전투 드론의 공격력 +{n}%", "n": [40, 70, 100], "tier": 2, "max": 3.0, "needs": "ally"},
 	"shock": {"name": "전격탄", "desc": "{n}% 확률로 주변 적에게 전기가 옮겨붙는다", "n": [15, 25, 35], "tier": 3, "max": 3.0},
 	"guard": {"name": "보호막", "desc": "매일 밤 처음 받는 공격 {n}번을 막는다", "n": [2, 3, 4], "tier": 3, "max": 3.0},
 	"regen": {"name": "재생", "desc": "5초 동안 안 맞으면 체력이 1초에 {n} 회복. 60%까지", "n": [1, 2, 3], "tier": 3, "max": 3.0},
-	"hunt": {"name": "사냥의 열기", "desc": "처치하면 3초 동안 공격 속도 +3%. 최대 +{n}%", "n": [15, 24, 33], "tier": 3, "max": 3.0},
+	"hunt": {"name": "사냥의 열기", "desc": "처치 시 3초 동안 공격 속도 +3%. 최대 +{n}%", "n": [15, 24, 33], "tier": 3, "max": 3.0},
 	"breath": {"name": "숨 고르기", "desc": "웨이브를 막을 때마다 체력 {n}% 회복", "n": [5, 8, 11], "tier": 1, "max": 3.0},
 }
 const CRIT_MULT := 2.5
@@ -351,12 +351,12 @@ const FIRE_FLAME_TIME := 0.5
 const RENAMED := {"wall": "first", "quick": "stim", "eye": "frenzy"}
 ## 두 특성을 함께 가지면 켜지는 조합 효과
 const SYNERGIES := {
-	"inferno": {"need": ["fire", "boom"], "name": "화염 폭발", "desc": "불타는 적을 처치하면 무조건 폭발"},
+	"inferno": {"need": ["fire", "boom"], "name": "화염 폭발", "desc": "불타는 적 처치 시 무조건 폭발"},
 	"pinball": {"need": ["bounce", "crit"], "name": "파편", "desc": "튄 총알은 무조건 치명타"},
-	"vampire": {"need": ["leech", "crit"], "name": "피의 갈증", "desc": "치명타 처치는 체력 +4"},
+	"vampire": {"need": ["leech", "crit"], "name": "피의 갈증", "desc": "치명타로 처치 시 체력 +4"},
 	"train": {"need": ["pierce", "dmg"], "name": "관통 가속", "desc": "관통할 때마다 피해 +30%"},
 	"carpet": {"need": ["grenade", "demo"], "name": "융단폭격", "desc": "수류탄 개수 두 배"},
-	"reaper": {"need": ["last", "reload"], "name": "사신의 손", "desc": "마지막 총알로 처치하면 바로 장전"},
+	"reaper": {"need": ["last", "reload"], "name": "사신의 손", "desc": "마지막 총알로 처치 시 바로 장전"},
 	"bait": {"need": ["decoy", "grenade"], "name": "미끼 폭격", "desc": "끌려온 적은 폭발 피해 두 배"},
 	"sabot": {"need": ["ap", "pierce"], "name": "완전 관통", "desc": "중갑도 피해를 다 받고 뚫린다"},
 	"zero": {"need": ["focus", "rate"], "name": "영점 조절", "desc": "집중 사격이 두 배 빨리 쌓인다"},
@@ -365,8 +365,8 @@ const SYNERGIES := {
 	"conduct": {"need": ["shock", "cold"], "name": "전도체", "desc": "느려진 적에게서 무조건 전기가 튄다"},
 	"blaze": {"need": ["molotov", "fire"], "name": "불바다", "desc": "불타는 적이 받는 피해 +30%"},
 	"keen": {"need": ["aimed", "crit"], "name": "급소 저격", "desc": "헤드샷의 치명타 확률 두 배"},
-	"slaughter": {"need": ["blade", "rampage"], "name": "연속 베기", "desc": "근접 처치 후 다음 공격 피해 +50%"},
-	"retort": {"need": ["thorns", "demo"], "name": "반격 충격", "desc": "공격당하면 주변 적이 넘어진다"},
+	"slaughter": {"need": ["blade", "rampage"], "name": "연속 베기", "desc": "근접 처치 시 다음 공격 피해 +50%"},
+	"retort": {"need": ["thorns", "demo"], "name": "반격 충격", "desc": "피격 시 주변 적이 넘어진다"},
 	"ambush": {"need": ["rollshot", "near"], "name": "기습 사격", "desc": "구른 뒤 첫 발은 무조건 치명타"},
 	"battery": {"need": ["sentry", "drill"], "name": "이중 포탑", "desc": "포탑을 2개 설치한다"},
 }
@@ -376,6 +376,7 @@ const HEAD_MULT := 1.6
 const LEGS_MULT := 0.6
 const FUSE := 1.0  ## 폭발 좀비가 부풀다 터지기까지
 const BURST_RADIUS := 70.0
+const CAR_BLAST := 66.0  ## 고릴라가 던진 차가 떨어져 다치는 거리
 const FLINCH := 0.06  ## 최대 체력의 이만큼을 한 번에 깎이면 움찔한다
 const PACK := 0.35  ## 개와 비둘기가 무리로 나올 확률
 const GUARD_TIME := 4.0  ## 머리를 맞고 살아남은 일반 좀비가 팔로 얼굴을 가리는 시간
@@ -439,7 +440,7 @@ const EVENT_CHANCE := 0.3
 ## 위험한 거래: 공짜지만 대가가 있다. 되돌릴 수 없다
 const CURSES := {
 	"blood": {"name": "유리 심장", "good": "공격력 +50%", "bad": "최대 체력 절반"},
-	"flesh": {"name": "허기", "good": "처치할 때 체력 +2", "bad": "3초 동안 처치하지 못하면 체력이 1초에 1씩 감소"},
+	"flesh": {"name": "허기", "good": "처치 시 체력 +2", "bad": "3초 동안 처치하지 못하면 체력이 1초에 1씩 감소"},
 	"bone": {"name": "족쇄", "good": "치명타 확률 +25%", "bad": "이동 속도 -20%"},
 	"frenzy": {"name": "광기", "good": "공격 속도 +40%", "bad": "받는 피해 +40%"},
 	"jam": {"name": "폭주", "good": "장전 속도 +60%", "bad": "탄창 용량 절반"},

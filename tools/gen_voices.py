@@ -328,9 +328,28 @@ def beat():
 
 
 def ape(i):
-    d = [1.15, 1.4][i]
-    s = throat(d, [(0, 70), (0.25, 128), (0.6, 112), (1, 62)], [(0, [300, 700, 1900, 2900]), (0.3, [640, 1050, 2200, 3100]), (1, [360, 760, 1900, 2900])], 0.95, 0.8, 0.07, 0.45, 1.4, 0.92)
-    return s + throat(d, [(0, 47), (0.3, 70), (1, 42)], [(0, OH), (1, OH)], 0.8, 0.3, 0.1, 0.5, 1.5, 0.75) * 0.5
+    """길게 끄는 포효: 가슴에서 끓다가 목이 찢어지게 터지고, 낮게 깔리며 잦아든다"""
+    d = [2.1, 2.45][i]
+    top = [150, 138][i]
+    cry = throat(d, [(0, 62), (0.1, 84), (0.24, top), (0.5, top * 0.93), (0.75, top * 0.66), (1, 48)],
+        [(0, [280, 640, 1800, 2800]), (0.22, [690, 1120, 2250, 3200]), (0.55, [640, 1040, 2200, 3100]), (1, [330, 720, 1850, 2850])], 1.0, 0.9, 0.16, 0.8, 1.5, 0.86)
+    chest = throat(d, [(0, 40), (0.25, 62), (0.6, 55), (1, 34)], [(0, OH), (0.3, UH), (1, OH)], 0.9, 0.3, 0.1, 0.7, 1.7, 0.62)
+    x = t(d)
+    rattle = 1 + 0.34 * np.sin(2 * np.pi * np.cumsum(curve(d, (0, 17), (0.4, 27), (1, 13))) / SR)  # 목젖이 떨린다
+    spit = band(noise(d), 700, 3600, 1) * hump(d, 0.3, 1.0) * rattle * 0.12
+    under = np.sin(2 * np.pi * np.cumsum(curve(d, (0, 38), (0.3, 54), (1, 32))) / SR) * hump(d, 0.12, 0.9) * 0.45
+    s = np.tanh((cry * rattle + chest * 0.75 + spit + under) * 1.5)
+    out = mix(s, at(0.13, band(s, 60, 1500, 1) * 0.28), at(0.29, band(s, 60, 900, 1) * 0.16))  # 건물에 부딪혀 돌아온다
+    return out * hump(len(out) / SR, 0.03, 0.5)[: len(out)]
+
+
+def apehuff(i):
+    """힘쓸 때 짧게 내지르는 소리"""
+    d = [0.62, 0.74, 0.55][i]
+    top = [122, 108, 134][i]
+    s = throat(d, [(0, 66), (0.18, top), (0.55, top * 0.8), (1, 50)], [(0, [300, 700, 1900, 2900]), (0.25, [660, 1080, 2200, 3100]), (1, [350, 760, 1900, 2900])], 0.95, 0.8, 0.04, 0.26, 1.45, 0.86)
+    low = throat(d, [(0, 44), (0.3, 60), (1, 38)], [(0, OH), (1, OH)], 0.85, 0.3, 0.05, 0.3, 1.6, 0.66)
+    return np.tanh((s + low * 0.7) * 1.4)
 
 
 def pigeon(i):
@@ -450,7 +469,7 @@ MADE = {
     "moan_m": (lambda i: moan(i, "m"), 3, -21), "moan_f": (lambda i: moan(i, "f"), 3, -21),
     "runner": (runner, 3, -21), "growl": (growl, 3, -20), "bark": (bark, 3, -18), "bomber": (bomber, 2, -20), "swell": (lambda i: swell(), 1, -15),
     "spitter": (spitter, 3, -19), "armor": (armor, 3, -20), "firemask": (firemask, 2, -21), "brute": (brute, 2, -16), "brutestep": (brutestep, 2, -15),
-    "fused": (fused, 3, -18), "monkey": (monkey, 3, -20), "beat": (lambda i: beat(), 1, -14), "ape": (ape, 2, -14),
+    "fused": (fused, 3, -18), "monkey": (monkey, 3, -20), "beat": (lambda i: beat(), 1, -14), "ape": (ape, 2, -10.5), "apehuff": (apehuff, 3, -12),
     "pigeon": (pigeon, 2, -22), "crow": (crow, 2, -23), "eagle": (eagle, 2, -19), "beep": (lambda i: beep(), 1, -17),
     "groan": (groan, 4, -16), "agony": (agony, 3, -14), "shield": (lambda i: shield(), 1, -17), "heart": (lambda i: heart(), 1, -15),
     "gasp": (lambda i: gasp(), 1, -24), "step_road": (step_road, 3, -23), "step_subway": (step_subway, 3, -23), "step_ward": (step_ward, 3, -23),

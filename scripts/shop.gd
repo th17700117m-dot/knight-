@@ -95,7 +95,7 @@ func refresh() -> void:
 		func(): _try(g.buy_heal()), Ui.CASH, not full and g.dollars >= price)
 	_owned()
 	var boss := Data.is_boss_night(g.night + 1)
-	Ui.button(root, Rect2(326, 324, 304, 28), "%d일째 밤으로%s" % [g.night + 1, "  (%s)" % (Data.BOSS_NAMES[g.night + 1] if boss else Data.EVENTS[g.next_event].name) if boss or g.next_event != "" else ""],
+	Ui.button(root, Rect2(326, 324, 304, 28), "%d일째 밤으로%s" % [g.night + 1, "  (%s)" % ("??? 등장" if boss else Data.EVENTS[g.next_event].name) if boss or g.next_event != "" else ""],
 		func(): g.leave_shop(), Ui.RED if boss or g.next_event != "" else Ui.TEXT)
 	if arming:
 		_arm_window()

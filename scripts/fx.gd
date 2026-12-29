@@ -47,12 +47,27 @@ func setup(game: Game) -> void:
 	glow.draw.connect(_draw_glow)
 
 
+const ASPHALT := [Color("121218"), Color("3a3a42"), Color("54545e"), Color("7c7c86")]
+const TILE := [Color("1a1e22"), Color("6c7a7c"), Color("93a19f"), Color("c6d0ca")]
+const CRACK_TIME := 4.0
+const JUNK_TIME := 3.2
+var cracks: Array = []  ## 내리찍힌 바닥의 금 {at, t}
+var junk: Array = []  ## 부서진 차의 큰 조각
+
+
 func part(p: Vector2, v: Vector2, col: Color, size: float, life: float, opt := {}) -> void:
 	if parts.size() >= MAX_PARTS:
 		parts.pop_front()
 	parts.append({"p": p, "v": v, "c": col, "s": size, "life": life, "max": life,
 		"grav": opt.get("grav", 500.0), "stain": opt.get("stain", false),
 		"bounce": opt.get("bounce", false), "drag": opt.get("drag", 0.0), "floor": opt.get("floor", Data.GROUND + Data.DEPTH * 0.5)})
+
+
+## 새 밤: 전날의 흔적을 모두 지운다
+func reset() -> void:
+	for list: Array in [parts, stains, lights, rings, nums, ghosts, corpses, arrows, pieces, cracks, junk]:
+		list.clear()
+	marks.blood.clear()
 
 
 func light(p: Vector2, r: float, col: Color, life: float) -> void:
@@ -223,7 +238,6 @@ const ACID := [Color("e0a8ff"), Color("b050f0"), Color("7a2cb8")]
 func acid(at: Vector2) -> void:
 	var p := Vector2(at.x, Data.GROUND + at.y)
 	light(p, 95.0, Color(0.7, 0.3, 1.0, 0.9), 0.35)
-	rings.append({"p": p, "r": Data.ACID_RADIUS, "life": 0.28, "max": 0.28, "c": Color("d090ff"), "flat": true})
 	for i in 34:
 		var a := randf() * TAU
 		part(p + Vector2(cos(a) * randf_range(0, 14), 0), Vector2(cos(a) * randf_range(20, 130), randf_range(-190, -30)), ACID.pick_random(), randf_range(2, 5), randf_range(0.3, 0.7), {"grav": 420.0, "floor": p.y + randf_range(-6, 6)})
@@ -442,6 +456,7 @@ func _stain(p: Vector2, col: Color, size: Vector2) -> void:
 
 
 func tick(dt: float) -> void:
+	_junk(dt)
 	for p in parts:
 		p.life -= dt
 		p.v.y += p.grav * dt
@@ -496,16 +511,6 @@ func tick(dt: float) -> void:
 func _draw_ground() -> void:
 	for s in stains:
 		ground.draw_rect(s.r, s.c)
-	for p in g.pools:
-		if p.has("ice"):
-			var k := clampf(p.t * 2.0, 0.0, 1.0)
-			ground.draw_set_transform(Vector2(p.at.x, Data.GROUND + p.at.y).round(), 0.0, Vector2(1.0, 0.5))
-			ground.draw_circle(Vector2.ZERO, p.r, Color(0.55, 0.82, 1.0, 0.3 * k))
-			ground.draw_circle(Vector2(-8, -6), p.r * 0.72, Color(0.8, 0.94, 1.0, 0.22 * k))
-			for i in 9:
-				var a := i * 2.4
-				ground.draw_line(Vector2.from_angle(a) * p.r * 0.15, Vector2.from_angle(a + 0.35) * p.r * 0.9, Color(0.92, 0.98, 1.0, 0.35 * k), 1.0)
-			ground.draw_set_transform(Vector2.ZERO)
 	for c in corpses:
 		var k := minf(1.0, c.t / 0.32)
 		var tint := Color(0.72, 0.7, 0.74, clampf((CORPSE_TIME - c.t) / 2.0, 0.0, 1.0))
@@ -656,7 +661,6 @@ func _draw() -> void:
 	for s in g.shots:
 		draw_line(s.p - s.v.normalized() * 12.0, s.p, Color("ff7a50"), 2.0)
 	for a in g.acids:
-		_mark(a.to, Data.ACID_RADIUS, a.t / Data.ACID_TIME, Color("c060ff"))
 		# 하늘로 솟았다가 표시된 자리로 내리꽂힌다
 		var p := g.acid_at(a)
 		if p.y > -400.0:
@@ -669,8 +673,6 @@ func _draw() -> void:
 		draw_arc(g.blade.p, 11.0, g.blade.t * 30.0, g.blade.t * 30.0 + 2.6, 10, Color(0.9, 0.94, 1.0, 0.7), 2.0)
 		draw_arc(g.blade.p, 11.0, g.blade.t * 30.0 + PI, g.blade.t * 30.0 + PI + 2.2, 10, Color(0.9, 0.94, 1.0, 0.4), 1.0)
 	for n in g.nades:
-		if n.has("foe") and n.foe > 0.0:
-			_mark(n.to, Data.BIRD_BLAST, 1.0 - n.t / Data.BIRD_FALL, Color("ff5040"))
 		draw_rect(Rect2(roundf(n.p.x) - 3, roundf(Data.GROUND + n.d) - 1, 6, 2), Color(0, 0, 0, 0.4))
 		draw_set_transform(Vector2(n.p.x, n.p.y + n.d), n.rot)
 		match n.get("kind", ""):
@@ -695,7 +697,6 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO)
 	for b in g.bombs:
 		if b.t < Data.BOMB_WAIT:
-			_mark(b.to, 40.0, 1.0 - b.t / Data.BOMB_WAIT, Color("ffc040"))
 			var up: float = b.t / Data.BOMB_WAIT * 420.0
 			draw_set_transform(Vector2(b.to.x - up * 0.25, Data.GROUND + b.to.y - up).round(), 0.25)
 			draw_rect(Rect2(-4, -9, 8, 15), Color("4a5244"))
@@ -703,24 +704,19 @@ func _draw() -> void:
 			draw_rect(Rect2(-2, 6, 4, 3), Color("c8402f"))
 			draw_rect(Rect2(-6, -14, 12, 5), Color("3a4036"))
 			draw_set_transform(Vector2.ZERO)
+	_draw_junk()
 	for c in g.cars:
 		var land := Vector2(c.to.x, Data.GROUND + c.to.y)
-		for i in 2:
-			draw_rect(Rect2(land.x - 60 + i * 6, land.y - 11 + i * 3, 120 - i * 12, 22 - i * 6), Color(1.0, 0.25, 0.2, 0.18 + 0.12 * sin(c.t * 40.0)))
 		var a: Vector2 = Vector2(c.from.x, c.from.y + c.d0)
 		var at: Vector2 = a.lerp(land, c.t) - Vector2(0, sin(c.t * PI) * 80.0)
-		draw_set_transform(at, c.t * 5.0)
+		# 무거워서 한 바퀴를 채 못 돈다. 끝으로 갈수록 코부터 떨어진다
+		draw_set_transform(at.round(), c.get("spin", 1) * lerpf(-0.15, 2.7, c.t * c.t * 0.4 + c.t * 0.6))
 		draw_texture(CAR, Vector2(-67, -30))
 		draw_set_transform(Vector2.ZERO)
 	for f in g.flyers:
 		Art.draw(self, f.id, f.row, Hitbox.SETS[f.id].lie, Vector2(f.x, Data.GROUND + f.d - 22.0 - sin(minf(1.0, f.t / 0.42) * PI) * 16.0), 1, f.t * 17.0 * f.face, Color(1.5, 0.9, 0.7))
 	for w in g.waves:
-		# 바닥 전체를 훑고 지나가니 점프로 넘어야 한다
-		for i in 8:
-			var x := roundf(w.x) + (i % 2) * 4 - 2
-			var y := Data.GROUND + i * Data.DEPTH / 7.0
-			draw_rect(Rect2(x - 10, y - 6, 20, 6), Color("a89a80"))
-			draw_rect(Rect2(x - 5, y - 15, 10, 15), Color("d8caa8"))
+		_ridge(w)
 	for r in rings:
 		var k: float = 1.0 - r.life / r.max
 		if r.has("flat"):
@@ -731,12 +727,110 @@ func _draw() -> void:
 		Ui.outlined(self, n.p.round(), n.t, n.c, Ui.BOLD if n.big else Ui.SMALL, 12 if n.big else 10)
 
 
-## 곧 터질 자리. 안쪽 원이 다 차면 터진다. at은 바닥 위치(x, 깊이)
-func _mark(at: Vector2, r: float, k: float, col: Color) -> void:
-	draw_set_transform(Vector2(at.x, Data.GROUND + at.y).round(), 0.0, Vector2(1.0, 0.55))
-	draw_circle(Vector2.ZERO, r, Color(col, 0.16))
-	draw_circle(Vector2.ZERO, r * clampf(k, 0.0, 1.0), Color(col, 0.28))
-	draw_arc(Vector2.ZERO, r, 0, TAU, 36, Color(col, 0.75 + 0.25 * sin(k * 40.0)), 2.0)
+## 바닥을 뒤집으며 밀려오는 물결. 솟은 높이가 뛰어넘어야 하는 높이다
+func _ridge(w: Dictionary) -> void:
+	var tones: Array = TILE if g.backdrop.stage == Backdrop.LAB else ASPHALT
+	var fade := clampf(w.life / 0.25, 0.0, 1.0)
+	var beat := int(w.x / 7.0)
+	for i in 10:
+		var y := roundf(Data.GROUND + 4.0 + i * (Data.DEPTH + 4.0) / 9.0)
+		for back in [2, 1, 0]:  # 지나간 자리는 가라앉는다
+			var n := posmod(i * 37 + (beat - back) * 11, 17)
+			var h := roundf((15.0 - back * 5.0 - n % 5) * fade)
+			if h < 3.0:
+				continue
+			var wide := 8.0 + n % 6
+			var x := roundf(w.x - w.d * back * 11.0 + n % 9 - 4)
+			_slab_up(Vector2(x, y), h, wide, w.d, tones)
+
+
+## 땅에서 비스듬히 솟은 조각 하나. 한 칸씩 쌓아 도트로 깎는다
+func _slab_up(at: Vector2, h: float, wide: float, dir: float, tones: Array) -> void:
+	for pass_no in 2:
+		var row := 0.0
+		while row < h:
+			var k := row / h
+			var half := roundf(lerpf(1.0, wide * 0.5, sqrt(k)))
+			var mid := roundf(at.x + dir * (1.0 - k) * 5.0)
+			var y := at.y - h + row
+			if pass_no == 0:
+				draw_rect(Rect2(mid - half - 1.0, y - 1.0, half * 2.0 + 2.0, 3.0), tones[0])
+			else:
+				draw_rect(Rect2(mid - half, y, half * 2.0, 1.0), tones[1])
+				draw_rect(Rect2(mid + (0.0 if dir > 0.0 else -half), y, half, 1.0), tones[2])
+				draw_rect(Rect2(mid + (half - 1.0 if dir > 0.0 else -half), y, 1.0, 1.0), tones[3])
+			row += 1.0
+
+
+## 주먹이 박힌 자리: 금이 가고 아스팔트가 튄다
+func quake(at: Vector2) -> void:
+	cracks.append({"at": at, "t": 0.0})
+	var p := Vector2(at.x, Data.GROUND + at.y)
+	light(p, 120.0, Color(1.0, 0.8, 0.55, 0.6), 0.18)
+	for i in 26:
+		var side := randf_range(-1.0, 1.0)
+		part(p + Vector2(side * 26.0, -2), Vector2(side * randf_range(60, 190), randf_range(-260, -90)), ASPHALT[1 + i % 3], [2.0, 3.0, 4.0, 6.0][i % 4], randf_range(0.9, 1.7), {"bounce": true, "floor": p.y + randf_range(-10, 10)})
+	for i in 30:
+		var side := -1.0 if i % 2 else 1.0
+		part(p + Vector2(side * randf_range(4, 40), randf_range(-6, 4)), Vector2(side * randf_range(40, 230), randf_range(-60, -6)), Color(0.5, 0.47, 0.45, randf_range(0.4, 0.75)), randf_range(3, 6), randf_range(0.4, 0.8), {"grav": -20.0, "drag": 3.0})
+
+
+## 던진 차가 박살 난다: 문짝, 바퀴, 유리, 검은 연기
+func wreck(at: Vector2) -> void:
+	var p := Vector2(at.x, Data.GROUND + at.y)
+	cracks.append({"at": at, "t": 0.0})
+	for i in 5:
+		junk.append({"p": p + Vector2(randf_range(-30, 30), -16), "v": Vector2([-150, 135, -70, 85, 10][i] * randf_range(0.8, 1.2), randf_range(-290, -170)), "kind": [0, 0, 1, 1, 2][i], "rot": randf() * TAU, "spin": randf_range(-12, 12), "floor": p.y + randf_range(-10, 10), "t": 0.0})
+	for i in 34:
+		part(p + Vector2(randf_range(-40, 40), randf_range(-24, -4)), Vector2(randf_range(-190, 190), randf_range(-240, -40)), [Color("dff2f8"), Color("9fc4d4"), Color("6c92a4")][i % 3], 2.0 if i % 3 == 0 else 1.0, randf_range(0.8, 1.8), {"bounce": true, "floor": p.y + randf_range(-12, 12)})
+	for i in 16:
+		part(p + Vector2(randf_range(-26, 26), randf_range(-14, 0)), Vector2(randf_range(-18, 18), randf_range(-70, -24)), Color(0.12, 0.11, 0.13, randf_range(0.5, 0.8)), randf_range(4, 8), randf_range(0.7, 1.6), {"grav": -26.0, "drag": 0.8})
+
+
+func _junk(dt: float) -> void:
+	for w in g.waves:  # 물결 뒤로 이는 먼지
+		if randf() < dt * 70.0:
+			var at := Vector2(w.x - w.d * randf_range(4, 26), Data.GROUND + randf() * Data.DEPTH)
+			part(at, Vector2(-w.d * randf_range(5, 30), randf_range(-46, -12)), Color(0.5, 0.47, 0.45, randf_range(0.3, 0.6)), randf_range(2, 5), randf_range(0.35, 0.7), {"grav": -14.0, "drag": 2.0})
+	for c in cracks:
+		c.t += dt
+	cracks = cracks.filter(func(c): return c.t < CRACK_TIME)
+	for q in junk:
+		q.t += dt
+		q.v.y += 620.0 * dt
+		q.p += q.v * dt
+		q.rot += q.spin * dt
+		if q.p.y > q.floor:
+			q.p.y = q.floor
+			var hard: bool = absf(q.v.y) > 60.0
+			q.v = Vector2(q.v.x * (0.9 if q.kind == 1 else 0.5), -q.v.y * 0.36 if hard else 0.0)
+			q.spin = q.v.x / 6.0 if q.kind == 1 else q.spin * 0.5 if hard else 0.0
+	junk = junk.filter(func(q): return q.t < JUNK_TIME)
+
+
+## 차에서 떨어져 나온 조각: 0 문짝, 1 바퀴, 2 보닛
+func _draw_junk() -> void:
+	for q in junk:
+		var a := clampf((JUNK_TIME - q.t) / 0.5, 0.0, 1.0)
+		draw_rect(Rect2(roundf(q.p.x) - 7, q.floor - 1, 14, 2), Color(0, 0, 0, 0.35 * a))
+		draw_set_transform((q.p - Vector2(0, 5)).round(), snappedf(q.rot, PI / 8.0))
+		match int(q.kind):
+			0:
+				draw_rect(Rect2(-9, -7, 18, 14), Color(0.05, 0.05, 0.07, a))
+				draw_rect(Rect2(-8, -6, 16, 12), Color(0.4, 0.29, 0.23, a))
+				draw_rect(Rect2(-6, -5, 11, 5), Color(0.1, 0.13, 0.17, a))
+				draw_rect(Rect2(-8, 4, 16, 2), Color(0.27, 0.19, 0.16, a))
+				draw_rect(Rect2(3, 1, 3, 1), Color(0.75, 0.76, 0.78, a))
+			1:
+				for y in [[-6, 4], [-5, 8], [-4, 10], [-3, 12], [2, 12], [3, 10], [4, 8], [5, 4]]:
+					draw_rect(Rect2(-y[1] / 2.0, y[0], y[1], 5 if y[0] == -3 else 1), Color(0.08, 0.08, 0.1, a))
+				draw_rect(Rect2(-2, -2, 4, 4), Color(0.55, 0.56, 0.58, a))
+				draw_rect(Rect2(-1, -4, 2, 8), Color(0.38, 0.39, 0.42, a))
+			2:
+				draw_rect(Rect2(-12, -4, 24, 8), Color(0.05, 0.05, 0.07, a))
+				draw_rect(Rect2(-11, -3, 22, 6), Color(0.44, 0.32, 0.25, a))
+				draw_rect(Rect2(-11, -3, 22, 2), Color(0.58, 0.44, 0.35, a))
+				draw_rect(Rect2(2, 0, 5, 3), Color(0.5, 0.29, 0.18, a))
 	draw_set_transform(Vector2.ZERO)
 
 

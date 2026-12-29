@@ -65,7 +65,7 @@ static func aim(id: String, to: Vector2) -> float:
 		var off := 0.0
 		for k in spots.size():
 			off += muzzle(id, a, k).dot(side) / spots.size()
-		a = to.angle() - asin(clampf(off / far, -0.6, 0.6))
+		a = to.angle() + asin(clampf(off / far, -0.6, 0.6))
 	return a
 
 

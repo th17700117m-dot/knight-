@@ -138,6 +138,8 @@ func _ready() -> void:
 	for n in [fx.marks, fx.ground, fx.marks.wave, actors, fx, fx.marks.air]:
 		Art.sharpen(n)
 	add_child(fx.marks)
+	add_child(FloorWarn.new(self))
+	add_child(AimMark.new(self))
 	add_child(fx.ground)
 	add_child(fx.marks.wave)
 	add_child(actors)
@@ -288,7 +290,9 @@ func start_night() -> void:
 	stim_t = 0.0
 	stance_t = 0.0
 	aiming = -1
-	for list: Array in [pools, decoys, sentries, bombs, flyers]:
+	# 전날의 시체, 피, 파편, 날아가던 것이 다음 밤에 남지 않게 한다
+	fx.reset()
+	for list: Array in [pools, decoys, sentries, bombs, flyers, acids, nades, cars, shots, beams, waves]:
 		list.clear()
 	guard = int(perk_n("guard"))
 	safe_t = 0.0
@@ -328,13 +332,13 @@ func start_night() -> void:
 		for line in said if said is Array else [said]:
 			hud.radio(line)
 	backdrop.set_stage(Data.stage(night))
-	fx.marks.reset()
+	fx.marks.reset()  # 무대가 바뀐 다음이라야 새 벽에 맞춘다
 	if night == 1:
 		hud.chapter(Data.CHAPTER[0], Data.CHAPTER[1])
 	if event != "":
 		hud.banner("%d일째 밤: %s" % [night, Data.EVENTS[event].name], Data.EVENTS[event].desc, "", 3.0)
 	else:
-		hud.banner("%d일째 밤" % night, "%s 등장" % Data.BOSS_NAMES[night] if Data.is_boss_night(night) else Data.STAGES[Data.stage(night)])
+		hud.banner("%d일째 밤" % night, "??? 등장" if Data.is_boss_night(night) else Data.STAGES[Data.stage(night)])
 
 
 ## 마지막 밤은 바로 싸우지 않는다. 모두 멈춘 채 연출이 흐르고 나서 보스전이 열린다
@@ -961,6 +965,7 @@ func _sentry(s: Dictionary) -> void:
 		s.flash = 0.05
 		add_bullet(from + Vector2.from_angle(s.aim) * 14.0, s.aim, {"speed": 760.0, "knock": 30.0, "life": 0.6, "pierce": 0},
 			Data.SENTRY.dmg * s.dmg * Data.hp_mult(night), {"turret": true, "bounced": true})
+		fx.casing(from, 1 if cos(s.aim) >= 0.0 else -1, "smg", Data.GROUND + s.d)
 		Sfx.play("turret", 0.9)
 
 
@@ -2764,7 +2769,10 @@ func _projectiles(dt: float) -> void:
 	for c in cars:
 		c.t += dt / 1.1
 		if c.t >= 1.0:
-			explode(c.to, 66.0, 40.0, c.dmg)
+			explode(c.to, Data.CAR_BLAST, 40.0, c.dmg)
+			Sfx.play("clank", 1.0)
+			shake(11.0)
+			fx.wreck(c.to)
 	cars = cars.filter(func(c): return c.t < 1.0)
 	for w in waves:
 		w.x += w.d * 190.0 * dt
