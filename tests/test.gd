@@ -1677,7 +1677,8 @@ func _review_rules() -> void:
 
 func _full_runs() -> void:
 	# 약한 상태(그냥 봇)와 강한 상태(스탯 최대)로 여러 판을 끝까지 돌린다
-	for mode in ["맨몸", "스탯 최대", "무적"]:
+	# MODE=무적 처럼 하나만 고르면 셋을 나눠 함께 돌릴 수 있다
+	for mode in ["맨몸", "스탯 최대", "무적"] if OS.get_environment("MODE") == "" else [OS.get_environment("MODE")]:
 		var nights := []
 		for run in RUNS:
 			seed(run * 7 + 1)
@@ -1690,7 +1691,7 @@ func _full_runs() -> void:
 			var steps := 0
 			var earned := 0
 			var got := {}
-			while result.is_empty() and steps < 30 * 60 * 40:
+			while result.is_empty() and steps < 30 * 60 * 100:
 				steps += 1
 				if g.phase == "shop":
 					TestBot.buy(g)

@@ -33,6 +33,7 @@ var toast_text := ""
 var toast_t := 0.0
 var sight := ColorRect.new()
 var wounds: Wounds
+var tall := 0.0  ## 16:9보다 더 보이는 높이
 var vignette := GradientTexture2D.new()
 
 
@@ -58,9 +59,21 @@ func _ready() -> void:
 	add_child(sight)
 	wounds = Wounds.new(g)
 	add_child(wounds)
-	Ui.center(self)
-	get_window().size_changed.connect(func(): Ui.center(self))
+	fit()
+	get_window().size_changed.connect(fit)
 	add_child(view)
+
+
+## 16:9보다 높은 화면에서는 무기 칸을 화면 맨 아래에, 체력과 날짜를 맨 위에 붙인다. 남는 높이는 하늘과 천장으로 보인다
+func fit() -> void:
+	var more: Vector2 = get_viewport().get_visible_rect().size - Vector2(640, 360)
+	tall = maxf(0.0, more.y)
+	offset = Vector2(more.x / 2.0, more.y)
+
+
+## 세상의 자리를 화면 글자와 같은 좌표로 바꾼다
+func spot(at: Vector2) -> Vector2:
+	return at - g.camera.position + Vector2(320, 180 - tall / 2.0)
 
 
 func banner(title: String, sub: String, cash := "", longer := 0.0) -> void:
@@ -171,6 +184,7 @@ func _paint() -> void:
 		for i in 5:
 			view.draw_rect(Rect2(i * 5 + 2, i * 5 + 2, 636 - i * 10, 356 - i * 10), Color(0.8, 0.05, 0.1, hurt * 0.5 * (1.0 - i * 0.2)), false, 5.0)
 
+	view.draw_set_transform(Vector2(0, -tall))
 	_health(p.hp / g.max_hp(), low)
 	_text(Vector2(10, 40), "%d$" % g.dollars, Ui.CASH, Ui.BOLD)
 	_text(Vector2(20 + Ui.BOLD.get_string_size("%d$" % g.dollars, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, 40), "%dG" % Save.gold, Ui.GOLD, Ui.BOLD)
@@ -181,7 +195,6 @@ func _paint() -> void:
 		_text(Vector2(630, 38), "%d / %d 웨이브" % [g.wave, g.wave_n], Ui.TEXT, Ui.FONT, 12, true)
 		_text(Vector2(630, 54), "남은 좀비 %d" % (g.to_spawn + g.zombies.size()), Ui.DIM, Ui.FONT, 12, true)
 	if g.resting():
-		_key_hint("Tab", "바로 시작 (%d)" % ceili(g.rest_t))
 		Ui.outlined(view, Vector2(320, 48), "다음 웨이브까지 %d" % ceili(g.rest_t) if g.wave > 0 else "첫 웨이브까지 %d" % ceili(g.rest_t), Ui.TEXT, Ui.BOLD, 12)
 	if g.boss:
 		var bar := Rect2(200, 29, 240, 7)
@@ -198,6 +211,9 @@ func _paint() -> void:
 	if g.streak >= Data.STREAK_STEP:
 		_text(Vector2(630, 70), "연속 처치 %d  달러 +%d%%" % [g.streak, roundi(g.streak_bonus() * 100)], Ui.CASH, Ui.FONT, 12, true)
 
+	view.draw_set_transform(Vector2.ZERO)
+	if g.resting():
+		_key_hint("Tab", "바로 시작 (%d)" % ceili(g.rest_t))
 	_belt()
 	if g.marked != null:
 		_mark(g.marked)
@@ -271,7 +287,7 @@ func _update_sight() -> void:
 	if not sight.visible:
 		return
 	var m: ShaderMaterial = sight.material
-	m.set_shader_parameter("center", g.player.pivot() - g.camera.position + Vector2(320, 180) - Ui.FULL.position)
+	m.set_shader_parameter("center", spot(g.player.pivot()) - Ui.FULL.position)
 	m.set_shader_parameter("dir", Vector2.from_angle(g.player.aim))
 	var boss_dark := g.dark_t > 0.0
 	m.set_shader_parameter("amount", clampf(minf(g.dark_t, 6.0 - g.dark_t) * 3.0, 0.0, 1.0) if boss_dark else 1.0)
@@ -330,7 +346,7 @@ func _radio() -> void:
 
 ## 어둠 속에선 놈의 눈만 빛난다
 func _eyes() -> void:
-	var e := g.boss.part_rect("head").get_center() - g.camera.position + Vector2(320, 180)
+	var e := spot(g.boss.part_rect("head").get_center())
 	for i in 2:
 		view.draw_rect(Rect2(roundf(e.x) - 6 + i * 8, roundf(e.y), 4, 3), Color("ff4040"))
 
@@ -471,14 +487,14 @@ func _slot(r: Rect2, key: String, text: String, on: bool, col: Color, fill := 0.
 	if art != "" and text != "":
 		_name(Vector2(x + left + 3.0, r.position.y + (11.0 if count != "" else 17.0)), text, r.end.x - 3.0 - x - left - 3.0, col)
 	elif text != "":
-		_name(Vector2(x + 2.0, r.position.y + 10.0), text, r.end.x - 4.0 - x, col)
+		_name(Vector2(x + 2.0, r.position.y + 11.0), text, r.end.x - 4.0 - x, col)
 
 
 ## 물건 그림을 칸 안에 꽉 차게 그린다. 무기는 손에 든 것과 같은 누운 그림을 쓴다
 func _art(id: String, r: Rect2, bright: float) -> void:
 	var sheet := "items"
 	var k: int = Hitbox.ITEMS.find(id) * 6
-	if k < 0:
+	if k < 0 or id.begins_with("shield"):  # 방패는 손에 들면 옆면만 보인다
 		sheet = "icons"
 		k = Hitbox.ICONS.find(id) * 6
 	if k < 0:
@@ -493,7 +509,7 @@ func _art(id: String, r: Rect2, bright: float) -> void:
 
 ## 부엉이의 표시. 안개와 정전 위에 그리고, 화면 밖이면 가장자리에 붙는다
 func _mark(z: Zombie) -> void:
-	var at := z.center() - g.camera.position + Vector2(320, 180)
+	var at := spot(z.center())
 	at.x = clampf(at.x, 16.0, 624.0)
 	var r := Vector2(minf(z.w, 60.0) / 2.0 + 7.0, 20.0)
 	var c := Color("ffb040")
@@ -530,7 +546,7 @@ const SIGHTS := {"pistol": "cross", "smg": "corners", "bow": "arrow", "shotgun":
 func _crosshair(p: Player) -> void:
 	if g.phase == "over" or g.phase == "dying":
 		return
-	var mid := (g.input.aim - g.camera.position + Vector2(320, 180)) as Vector2
+	var mid := spot(g.input.aim)
 	var c: Color = {"head": Ui.GOLD, "legs": Color("73ccff"), "body": Color.WHITE}.get(g.hover_part, Color("e6f2ea"))
 	if p.running:
 		c.a = 0.35

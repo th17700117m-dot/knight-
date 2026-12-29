@@ -2810,4 +2810,4 @@ func _camera(dt: float) -> void:
 	cam_x = lerpf(cam_x, player.x + lead, minf(1.0, 7.0 * dt))
 	cam_x = clampf(cam_x, 320.0, Data.WORLD_W - 320.0)
 	var jitter := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * trauma * 0.6
-	camera.position = Vector2(cam_x, EYE_Y) + cam_kick + jitter
+	camera.position = Vector2(cam_x, EYE_Y - hud.tall / 2.0) + cam_kick + jitter

@@ -65,6 +65,13 @@ func _ready() -> void:
 		Art.sharpen(s)
 		add_child(s)
 		layers.append(s)
+		# 도시 그림은 y=0까지만 그려져 있어, 높은 화면에서는 맨 윗줄을 위로 늘여 잇는다
+		var cap := Sprite2D.new()
+		cap.centered = false
+		cap.region_enabled = true
+		cap.position.y = -TOP
+		cap.scale.y = TOP
+		s.add_child(cap)
 		if i == 1:
 			back.draw.connect(_paint_back)
 			add_child(back)
@@ -95,6 +102,11 @@ func set_stage(n: int) -> void:
 		layers[i].texture = SCENES[n][i]
 		layers[i].modulate = Color.WHITE
 		layers[i].position.y = 0.0 if n == 0 else -TOP
+		var cap: Sprite2D = layers[i].get_child(0)
+		cap.visible = n == 0 and i < 3
+		cap.texture = SCENES[n][i]
+		if cap.visible:
+			cap.region_rect = Rect2(0, 0, cap.texture.get_width(), 1)
 	puffs.clear()
 	queue_redraw()
 

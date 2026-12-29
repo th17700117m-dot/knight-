@@ -49,9 +49,9 @@ func tick(dt: float) -> void:
 	clock = fmod(clock + dt / gap, 1.0)
 	var at := 1.0 - Sfx.heart_t / Sfx.HEART_GAP if k <= Sfx.HEART_BELOW and Sfx.heart_t > 0.0 else clock
 	beat = maxf(exp(-at * 9.0), 0.7 * exp(-absf(at - 0.24) * 16.0))  # 두근, 하고 두 번
-	var half: Vector2 = (get_viewport().get_visible_rect().size - Vector2(640, 360)) / 2.0
-	blood.position = -half
-	blood.size = Vector2(640, 360) + half * 2.0
+	var more: Vector2 = get_viewport().get_visible_rect().size - Vector2(640, 360)
+	blood.position = Vector2(-more.x / 2.0, -more.y)
+	blood.size = Vector2(640, 360) + more
 	var m: ShaderMaterial = blood.material
 	m.set_shader_parameter("level", level)
 	m.set_shader_parameter("beat", beat)
