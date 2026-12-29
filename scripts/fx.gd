@@ -209,10 +209,11 @@ func corpse(z: Zombie, opt := {}) -> void:
 			c.seq = range(int(s.dies)).map(func(i): return [s.die + i, z.face])
 			c.pace = 0.075
 			c.thud = 0.075 * (22.0 if z.sheet() == "boss20" else 18.0)
-	elif z.type == "bird":  # 빙글 돌며 떨어진다
-		c.vy = -70.0
-		c.vx = dir * randf_range(20.0, 70.0)
-		c.spin = true
+	elif z.type == "bird":  # 구르며 떨어지거나, 한쪽 날개로 돌거나, 날던 힘으로 처박힌다
+		var kind: int = _fresh([0, 1, 2] if absf(c.vx) + absf(z.speed) > 40.0 else [0, 1])
+		c.beast = [BIRD_DEAD, z.row() * 3 + kind, 8, 6, Vector2(88, 88), Vector2(44, 50), 0.05]
+		c.vy = [-70.0, -95.0, 10.0][kind]
+		c.vx = [dir * randf_range(20.0, 70.0), dir * randf_range(8.0, 26.0), z.face * randf_range(110.0, 170.0)][kind]
 		for i in 8:
 			part(z.center(), Vector2(randf_range(-60, 60), randf_range(-70, 10)), Actors.CLOTH.bird, 2.0, randf_range(0.8, 1.6), {"grav": 60.0, "drag": 2.5})
 	elif z.type == "brute":  # 비틀거리다 무릎을 꿇고 엎어진다. 머리를 맞고 죽으면 뒤로 나자빠진다
@@ -228,33 +229,40 @@ func corpse(z: Zombie, opt := {}) -> void:
 		c.h = z.tall
 		c.lie = s.lie
 		c.thud = TOPPLE
-	elif z.type == "dog" or z.type == "monkey":
-		for i in int(s.tumbles):
-			c.seq.append([s.tumble + i, z.face])
-		c.vy = -90.0
-	elif z.crawl:
-		c.seq = [[s.dead, z.face]]
+	elif z.type == "dog":  # 옆으로 미끄러지기, 앞으로 엎어지기, 뒤로 나자빠지기
+		var kind: int = _fresh([2, 2, 0] if opt.has("boom") else [1, 1, 0] if dir == z.face or absf(z.x - z.leap_from.x) < 1.0 else [0, 1, 2])
+		c.beast = [DOG_DEAD, z.row() * 3 + kind, 0, 12, Vector2(104, 64), Vector2(52, 50), 0.048]
+		c.vx = [dir * randf_range(20.0, 45.0), z.face * randf_range(95.0, 135.0), dir * randf_range(60.0, 90.0)][kind]
+		c.vy = [-40.0, -55.0, -120.0][kind]
+	elif z.type == "monkey":  # 구르기, 무너지기, 뒤로 날아가기, 기다가 멎기
+		var kind: String = _fresh(["thrown", "tumble", "thrown"] if opt.has("boom") else ["tumble", "slump", "drag"] if dir == z.face else ["slump", "thrown", "drag", "tumble"])
+		var n: int = s.tumbles if kind == "tumble" else s.dies
+		c.seq = range(n).map(func(i): return [s[kind] + i, z.face])
+		c.pace = {"tumble": 0.034, "slump": 0.045, "thrown": 0.04, "drag": 0.075}[kind]
+		c.vx = {"tumble": c.vx, "slump": 0.0, "thrown": dir * randf_range(60.0, 110.0), "drag": 0.0}[kind]
+		c.vy = -90.0 if kind == "tumble" else -60.0 if kind == "thrown" else 0.0
+	elif z.crawl:  # 고개를 들었다 떨구거나, 한 번 더 손을 뻗다가 멎는다
 		c.vx = 0.0
+		var up: Array = range(s.wind).map(func(i): return s.attack + i) if randf() < 0.5 else [s.fall + 10, s.fall + 9, s.fall + 8, s.fall + 8, s.fall + 8]
+		var back := up.duplicate()
+		back.reverse()
+		c.seq = (up + back + [s.dead]).map(func(i): return [i, z.face])
+		c.pace = 0.045
+		if opt.has("boom"):
+			c.seq = [[s.dead, z.face]]
+			c.vx = dir * randf_range(40.0, 90.0)
+			c.vy = -randf_range(60.0, 110.0)
 	else:
 		c.id = z.type + "_low"
 		s = Hitbox.SETS[c.id]
 		var blown: bool = opt.has("chain")
 		var behind := dir == z.face
-		var kind: String = ["back", "back", "fold", "spin"].pick_random()
+		var kind := _dying(z, opt, behind)
 		if blown:
-			kind = "back"
 			c.vx = dir * randf_range(90.0, 190.0)
 			c.vy = -randf_range(120.0, 210.0)
-		elif opt.has("dot"):
-			kind = "fold"
-		elif behind:
-			kind = "front"
-		elif opt.get("head", false):
-			kind = ["back", "back", "spin"].pick_random()
 		if z.down > 0.0:
 			kind = "still_front" if z.fall_dir == z.face else "still_back"
-		if blown and behind:
-			kind = "front"
 		var turned := -z.face
 		match kind:
 			"back": c.seq = range(s.backs).map(func(i): return [s.back + i, z.face])
@@ -263,6 +271,58 @@ func corpse(z: Zombie, opt := {}) -> void:
 			"spin": c.seq = range(4).map(func(i): return [s.back + i, z.face]) + range(2).map(func(i): return [s.fold + i, turned]) + range(2, s.falls).map(func(i): return [s.fall + i, turned]) + [[s.dead, turned]]
 			"still_front": c.seq = [[s.dead, z.face]]
 			"still_back": c.seq = [[s.back + s.backs - 1, z.face]]
+			_:  # 따로 구운 죽는 모습 (tools/deaths.py)
+				c.id = z.type + "_die"
+				var at: Array = Hitbox.SETS[c.id][kind]
+				c.seq = range(int(at[1])).map(func(i): return [at[0] + i, turned if kind == "twist" and i > 3 else z.face])
+				c.pace = DIE_PACE.get(kind, 0.038)
+				match kind:
+					"roll", "tumble", "dive":
+						c.vx = (dir if kind == "roll" else z.face) * randf_range(85.0, 140.0) * (1.4 if blown else 1.0)
+						c.vy = minf(c.vy, -60.0)
+					"knees", "sit", "burn", "jolt", "snap": c.vx *= 0.3
+
+
+const DIE_PACE := {"knees": 0.042, "sit": 0.044, "burn": 0.052, "jolt": 0.04, "snap": 0.04, "plank": 0.042}
+const DOG_DEAD := preload("res://art/dog_dead.png")  ## tools/gen_dog.py. 개마다 세 줄, 열두 칸
+const BIRD_DEAD := preload("res://art/bird_dead.png")  ## tools/gen_bird.py. 새마다 세 줄, 떨어지는 여덟 칸과 닿은 뒤 여섯 칸
+var last_kinds := []
+
+
+## 바로 앞에 나온 두 모습은 피해서 고른다. 여럿이 한꺼번에 죽어도 똑같이 쓰러지지 않는다
+func _fresh(list: Array) -> Variant:
+	var left := list.filter(func(k): return not last_kinds.has(k))
+	var out: Variant = (left if not left.is_empty() else list).pick_random()
+	last_kinds.append(out)
+	if last_kinds.size() > 2:
+		last_kinds.pop_front()
+	return out
+
+
+## 어디를 무엇에 맞아 죽었는지에 따라 쓰러지는 모습을 고른다. behind: 등 뒤에서 맞았다
+func _dying(z: Zombie, opt: Dictionary, behind: bool) -> String:
+	if z.arms < 2 or not Hitbox.SETS.has(z.type + "_die"):  # 팔을 잃은 몸은 원래 있던 네 가지로 쓰러진다
+		return "fold" if opt.has("dot") else "front" if behind else _fresh(["back", "fold", "spin"])
+	var how: String = opt.get("how", "")
+	if opt.has("chain") or opt.has("boom"):
+		return _fresh(["front", "tumble", "dive"] if behind else ["flip", "roll", "flip", "back"])
+	if how == "zap" or z.zap_t > 0.0 and not opt.has("dot"):
+		return _fresh(["jolt", "jolt", "snap"])
+	if opt.has("flame") or opt.has("dot") and z.burn > 0.0:
+		return _fresh(["burn", "burn", "knees"])
+	if opt.has("dot"):
+		return _fresh(["knees", "sit", "fold"])
+	if opt.get("head", false):
+		return _fresh(["plank", "front", "snap"] if behind else ["snap", "snap", "plank", "back", "spin"])
+	if opt.get("part", "") == "legs":
+		return _fresh(["dive", "front", "dive"])
+	if how == "blunt" or absf(z.knock) > 230.0:
+		return _fresh(["dive", "front", "tumble"] if behind else ["roll", "sit", "back", "twist"])
+	if how == "blade":
+		return _fresh(["front", "twist", "plank"] if behind else ["twist", "spin", "knees", "twist"])
+	if z.type == "runner" and absf(z.speed) > 0.0 and randf() < 0.45:  # 달리던 힘으로 구른다
+		return _fresh(["tumble", "dive"])
+	return _fresh(["front", "dive", "plank", "knees"] if behind else ["knees", "sit", "back", "fold", "spin", "twist"])
 
 
 ## 군체 좀비가 분열하기 전에 죽는다: 엉킨 몸이 찢어지며 엉켜 있던 사람들로 풀리고, 조금씩 늦게 하나씩 쓰러진다. 모두 이미 죽은 몸이다
@@ -536,8 +596,49 @@ func _draw_slug(b: Dictionary) -> void:
 		if past > 8.0 + i * 7.0:
 			var w := 5.0 - i
 			draw_rect(Rect2(-13.0 - i * 7.0, -w / 2.0, 7, w), [Color("ffe49a"), Color("f0a040"), Color("a85a28"), Color("5c3428")][i])
-	for q in [[-7, -4, 12, 8, "0e0c14"], [5, -3, 2, 6, "0e0c14"], [7, -2, 1, 4, "0e0c14"], [-6, -3, 11, 6, "8c94a4"], [5, -2, 2, 4, "8c94a4"], [-6, -3, 11, 2, "f2f6fc"], [5, -2, 1, 1, "f2f6fc"], [-6, 1, 11, 2, "525a6c"], [-4, -3, 1, 6, "525a6c"], [-2, -3, 1, 6, "525a6c"]]:
-		draw_rect(Rect2(q[0], q[1], q[2], q[3]), Color(q[4]))
+	draw_set_transform(Vector2.ZERO)
+	thing(10, b.p + b.v.normalized() * minf(past, 7.0), b.v.angle())
+
+
+const THINGS := preload("res://art/things.png")  ## tools/gen_things.py. 물건마다 16방향
+const NADES := {"fire": 1, "decoy": 2, "ice": 3, "flash": 4, "bird": 12}
+
+
+## 던진 물건이나 탄두 하나. 돌아가는 각도를 16방향으로 끊어 도트가 흐트러지지 않는다
+func thing(row: int, at: Vector2, angle: float, on: CanvasItem = self) -> void:
+	on.draw_texture_rect_region(THINGS, Rect2(at.round() - Vector2(24, 24), Vector2(48, 48)), Rect2(posmod(roundi(angle / TAU * 16.0), 16) * 48, row * 48, 48, 48))
+
+
+## 탄두 뒤로 피어 흩어지는 연기 덩이
+func _wake(b: Dictionary, c: Color, back: float, n: int) -> void:
+	var dir: Vector2 = b.v.normalized()
+	var past: float = b.from.distance_to(b.p) - back
+	for i in range(n - 1, -1, -1):
+		var far := back + i * 7.0 + fmod(past, 7.0)
+		if far > past + back:
+			continue
+		var k := far / (back + n * 7.0)
+		var no := int((past - far) / 7.0)
+		var at: Vector2 = b.p - dir * far + dir.orthogonal() * (posmod(no * 37, 5) - 2.0) * k * 1.6 - Vector2(0, k * 5.0)
+		_cloud(self, at, posmod(no, 4), 1 + int(k * 6.4), c)
+
+
+## 흙먼지와 연기 덩이 한 칸. k: 0 막 생김 ~ 7 거의 흩어짐
+func _cloud(on: CanvasItem, at: Vector2, look: int, k: int, c := Color.WHITE) -> void:
+	on.draw_texture_rect_region(THINGS, Rect2(at.round() - Vector2(20, 21), Vector2(40, 32)), Rect2(k * 40, 624 + look * 32, 40, 32), c)
+
+
+## 추진 불꽃
+func _exhaust(b: Dictionary, back: float, ice: bool) -> void:
+	var a: float = b.v.angle()
+	var k := int(g.time_played * 30.0) % 3
+	var tones := [Color("2f86c8"), Color("7cc8f0"), Color("eefaff")] if ice else [Color("d8481c"), Color("ffa030"), Color("fff2b0")]
+	draw_set_transform(b.p.round(), a)
+	for i in 3:
+		var long: float = [15.0, 10.0, 5.0][i] - k * [3.0, 2.0, 1.0][i]
+		var wide: float = [5.0, 3.0, 1.0][i]
+		draw_rect(Rect2(-back - long * 0.6, -wide / 2.0, long * 0.6, wide), tones[i])
+		draw_rect(Rect2(-back - long, -maxf(1.0, wide - 2.0) / 2.0, long * 0.4, maxf(1.0, wide - 2.0)), tones[i])
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -792,25 +893,11 @@ func _draw_quakes() -> void:
 	for q in quakes:
 		var step := mini(4, int(q.t / 0.035))
 		ground.draw_texture_rect_region(QUAKE, Rect2(q.at - Vector2(132, 52), Vector2(264, 104)), Rect2(step * 264, q.look * 104, 264, 104), Color(1, 1, 1, clampf((q.end - q.t) * 2.0, 0.0, 1.0)))
-	var tones: Array = TILE if g.backdrop.stage == Backdrop.LAB else ASPHALT
 	for h in heaves:
 		if h.wait <= 0.0:
-			var up := sin(clampf(h.t / 0.42, 0.0, 1.0) * PI)
-			if h.h * up >= 2.0:
-				_slab_up(h.at.round(), roundf(h.h * up), h.wide, h.dir, tones, ground)
-	for low in [true, false]:  # 아래쪽 그늘을 먼저, 그 위에 밝은 덩이
-		for p in puffs:
-			var k: float = p.t / p.life
-			var r: float = roundf(p.r * (0.7 + 0.6 * k) * (1.0 - smoothstep(0.55, 1.0, k)))
-			if r >= 1.0:
-				_blob(ground, p.p.round() + (Vector2(0, 1) if low else Vector2(0, -1)), r if low else r - 1.0, Color("4a4440") if low else Color("8a8076") if k < 0.45 else Color("6e665e"))
-
-
-## 도트로 찍은 납작한 덩이
-func _blob(c: CanvasItem, at: Vector2, r: float, col: Color) -> void:
-	for y in range(-int(r * 0.7), int(r * 0.7) + 1):
-		var half := roundf(r * sqrt(maxf(0.0, 1.0 - pow(y / (r * 0.7 + 0.5), 2.0))))
-		c.draw_rect(Rect2(at.x - half, at.y + y, half * 2.0 + 1.0, 1), col)
+			_slab_up(h.at, clampf(h.t / 0.42, 0.0, 0.99), int(h.wide) % 4, h.dir, ground)
+	for p in puffs:
+		_cloud(ground, p.p, int(p.life * 97.0) % 4, mini(7, int(p.t / p.life * 6.5) + (0 if p.r > 5.0 else 1)))
 
 
 ## 불이 안 통하는 적: 불꽃이 튕기고 "면역"이 뜬다
@@ -1301,9 +1388,18 @@ func _draw_ground() -> void:
 			var turn := q * q
 			var hop := sin(clampf((c.t - TOPPLE) / 0.16, 0.0, 1.0) * PI) * 2.0  # 닿고 한 번 들썩인다
 			Art.draw(ground, c.id, c.row, c.lie, (at + Vector2(-c.fall * c.h * 0.35 * turn, -c.h * 0.14 * turn - hop)).round(), c.face, turn * PI / 2.0 * c.fall, tint)
-		elif c.has("spin"):
-			var s: Dictionary = Hitbox.SETS.bird
-			Art.draw(ground, c.id, c.row, s.lie if c.y >= Data.GROUND else s.tumble + int(c.t / 0.4 * s.tumbles) % int(s.tumbles), at, c.face, 0.0, tint)
+		elif c.has("beast"):  # [그림, 줄, 떨어지는 칸 수, 닿은 뒤 칸 수, 칸의 크기, 발 자리, 한 칸의 시간]
+			var q: Array = c.beast
+			var n: int
+			if q[2] > 0 and c.y < Data.GROUND and not c.has("land"):
+				n = int(c.t / q[6]) % int(q[2])
+			else:
+				if not c.has("land"):
+					c.land = c.t if q[2] > 0 else 0.0
+				n = int(q[2]) + mini(int((c.t - c.land) / q[6]), q[3] - 1)
+			ground.draw_set_transform(at.round(), 0.0, Vector2(c.face, 1))
+			ground.draw_texture_rect_region(q[0], Rect2(-q[5], q[4]), Rect2(Vector2(n, q[1]) * q[4], q[4]), tint)
+			ground.draw_set_transform(Vector2.ZERO)
 		else:
 			var step: Array = c.seq[mini(int(c.t / float(c.get("pace", 0.034))), c.seq.size() - 1)]
 			Art.draw(ground, c.id + c.lost, c.row, step[0], at, step[1], 0.0, tint)
@@ -1448,12 +1544,8 @@ func _draw() -> void:
 		if b.flame:  # 불길은 _draw_flames 가 한꺼번에 그린다
 			continue
 		if b.has("shell"):  # 유탄
-			draw_set_transform(b.p, b.v.angle())
-			draw_circle(Vector2(0, 0), 4.0, Color("14101c"))
-			draw_circle(Vector2(0, 0), 3.0, Color("6e7450"))
-			draw_rect(Rect2(-4, -3, 3, 6), Color("b89a50"))
-			draw_rect(Rect2(0, -2, 2, 1), Color("c4c89a"))
-			draw_set_transform(Vector2.ZERO)
+			thing(5, b.p, b.v.angle())
+			_wake(b, Color("9a948c"), 7.0, 5)
 			continue
 		if b.has("bolt"):
 			continue
@@ -1483,21 +1575,14 @@ func _draw() -> void:
 			Holds.arrow(self, b.p, b.v.angle(), 1, b.has("burst"), 1.0, Color.WHITE, age)
 			continue
 		if b.has("home") or b.has("ice"):  # 유도 미사일
-			draw_set_transform(b.p, b.v.angle())
-			var tip := Color("a8e4ff") if b.has("ice") else Color("ff6a40")
-			draw_rect(Rect2(-9, -2, 14, 4), Color("c8ccd4"))
-			draw_rect(Rect2(-9, 1, 14, 1), Color("7a8090"))
-			draw_rect(Rect2(5, -1, 4, 2), tip)
-			draw_rect(Rect2(-9, -4, 4, 8), Color("5a6070"))
-			draw_rect(Rect2(-15 - randi() % 5, -1, 8, 2), Color("bfeaff") if b.has("ice") else Color("ffc060"))
-			draw_set_transform(Vector2.ZERO)
+			_wake(b, Color("c4dcec") if b.has("ice") else Color("a8a29c"), 13.0, 9)
+			_exhaust(b, 11.0, b.has("ice"))
+			thing(8 if b.has("ice") else 7, b.p, b.v.angle())
 			continue
 		if b.blast > 0.0:
-			draw_set_transform(b.p, b.v.angle())
-			draw_rect(Rect2(-8, -2, 9, 4), Color("6a7450"))
-			draw_rect(Rect2(1, -1, 3, 2), Color("c8402f"))
-			draw_rect(Rect2(-16, -1, 8, 2), Color("ffb040"))
-			draw_set_transform(Vector2.ZERO)
+			_wake(b, Color("a8a29c"), 16.0, 10)
+			_exhaust(b, 14.0, false)
+			thing(6, b.p, b.v.angle())
 			continue
 		if b.has("big"):
 			continue
@@ -1524,36 +1609,11 @@ func _draw() -> void:
 		draw_arc(g.blade.p, 11.0, g.blade.t * 30.0 + PI, g.blade.t * 30.0 + PI + 2.2, 10, Color(0.9, 0.94, 1.0, 0.4), 1.0)
 	for n in g.nades:
 		draw_rect(Rect2(roundf(n.p.x) - 3, roundf(Data.GROUND + n.d) - 1, 6, 2), Color(0, 0, 0, 0.4))
-		draw_set_transform(Vector2(n.p.x, n.p.y + n.d), n.rot)
-		match n.get("kind", ""):
-			"fire":  # 불붙은 천이 달린 병
-				draw_rect(Rect2(-3, -2, 6, 7), Color("6a8a4a"))
-				draw_rect(Rect2(-1, -6, 2, 4), Color("8aa860"))
-				draw_rect(Rect2(-2, -9, 4, 4), Color("ffb040"))
-				draw_rect(Rect2(-1, -8, 2, 2), Color("fff0a0"))
-			"decoy":
-				draw_rect(Rect2(-5, -4, 10, 8), Color("5a6272"))
-				draw_rect(Rect2(-2, -6, 4, 2), Color("ff5040"))
-			"ice":
-				draw_rect(Rect2(-3, -6, 6, 12), Color("a8dcff"))
-				draw_rect(Rect2(-3, -6, 2, 12), Color("eaf8ff"))
-				draw_rect(Rect2(-1, -8, 3, 2), Color("5a6070"))
-			"flash":
-				draw_rect(Rect2(-2, -5, 4, 10), Color("8a90a4"))
-				draw_rect(Rect2(-2, -2, 4, 2), Color("d8dce8"))
-			_:
-				draw_rect(Rect2(-3, -3, 6, 6), Color("4f7a3e"))
-				draw_rect(Rect2(-1, -5, 3, 2), Color("d8d0c0"))
-		draw_set_transform(Vector2.ZERO)
+		thing(NADES.get(n.get("kind", ""), 0), Vector2(n.p.x, n.p.y + n.d), n.rot)
 	for b in g.bombs:
 		if b.t < Data.BOMB_WAIT:
 			var up: float = b.t / Data.BOMB_WAIT * 420.0
-			draw_set_transform(Vector2(b.to.x - up * 0.25, Data.GROUND + b.to.y - up).round(), 0.25)
-			draw_rect(Rect2(-4, -9, 8, 15), Color("4a5244"))
-			draw_rect(Rect2(-4, -9, 3, 15), Color("6e7a64"))
-			draw_rect(Rect2(-2, 6, 4, 3), Color("c8402f"))
-			draw_rect(Rect2(-6, -14, 12, 5), Color("3a4036"))
-			draw_set_transform(Vector2.ZERO)
+			thing(9, Vector2(b.to.x - up * 0.25, Data.GROUND + b.to.y - up - 14.0), PI / 2.0 - 0.25)
 	_draw_junk()
 	_draw_stones()
 	for c in g.cars:
@@ -1580,37 +1640,32 @@ func _draw() -> void:
 
 ## 바닥을 뒤집으며 밀려오는 물결. 솟은 높이가 뛰어넘어야 하는 높이다
 func _ridge(w: Dictionary) -> void:
-	var tones: Array = TILE if g.backdrop.stage == Backdrop.LAB else ASPHALT
-	var fade := clampf(w.life / 0.25, 0.0, 1.0)
-	var beat := int(w.x / 7.0)
-	for i in 10:
-		var y := roundf(Data.GROUND + 4.0 + i * (Data.DEPTH + 4.0) / 9.0)
-		for back in [2, 1, 0]:  # 지나간 자리는 가라앉는다
-			var n := posmod(i * 37 + (beat - back) * 11, 17)
-			var h := roundf((15.0 - back * 5.0 - n % 5) * fade)
-			if h < 3.0:
+	var mat := 4 if g.backdrop.stage > 0 else 0
+	for i in 6:
+		var y := roundf(Data.GROUND + 9.0 + i * (Data.DEPTH - 6.0) / 5.0)
+		var shift := float(posmod(i * 13, 24))
+		var head := floorf((w.x * w.d + shift) / 24.0)
+		for back in range(4, -2, -1):  # 솟는 자리는 바닥에 못 박혀 있고, 물결이 지나가는 만큼 솟았다 무너진다
+			var spot := (head - back) * 24.0 - shift
+			var age: float = (w.x * w.d - spot + 18.0) / 9.0
+			var no := int(head - back)
+			if age < 0.0 or age >= 7.0 or (int(age) in [0, 6] and posmod(no * 5 + i * 3, 7) < 4):
 				continue
-			var wide := 8.0 + n % 6
-			var x := roundf(w.x - w.d * back * 11.0 + n % 9 - 4)
-			_slab_up(Vector2(x, y), h, wide, w.d, tones)
+			var k := int(age) if w.life > 0.25 else maxi(int(age), 6 - int(w.life / 0.09))
+			draw_set_transform(Vector2(spot * w.d, y), 0.0, Vector2(w.d, 1.0))
+			draw_texture_rect_region(RIDGE, Rect2(-24, -34, 48, 40), Rect2(k * 48, (mat + posmod(no * 7 + i * 3, 4)) * 40, 48, 40))
+	draw_set_transform(Vector2.ZERO)
 
 
-## 땅에서 비스듬히 솟은 조각 하나. 한 칸씩 쌓아 도트로 깎는다
-func _slab_up(at: Vector2, h: float, wide: float, dir: float, tones: Array, c: CanvasItem = self) -> void:
-	for pass_no in 2:
-		var row := 0.0
-		while row < h:
-			var k := row / h
-			var half := roundf(lerpf(1.0, wide * 0.5, sqrt(k)))
-			var mid := roundf(at.x + dir * (1.0 - k) * 5.0)
-			var y := at.y - h + row
-			if pass_no == 0:
-				c.draw_rect(Rect2(mid - half - 1.0, y - 1.0, half * 2.0 + 2.0, 3.0), tones[0])
-			else:
-				c.draw_rect(Rect2(mid - half, y, half * 2.0, 1.0), tones[1])
-				c.draw_rect(Rect2(mid + (0.0 if dir > 0.0 else -half), y, half, 1.0), tones[2])
-				c.draw_rect(Rect2(mid + (half - 1.0 if dir > 0.0 else -half), y, 1.0, 1.0), tones[3])
-			row += 1.0
+const RIDGE := preload("res://art/ridge.png")  ## tools/gen_ridge.py
+
+
+## 땅에서 삐죽 솟는 작은 조각. k: 0~1 솟았다 가라앉는 차례
+func _slab_up(at: Vector2, k: float, look: int, dir: float, c: CanvasItem = self) -> void:
+	var mat := 4 if g.backdrop.stage > 0 else 0
+	c.draw_set_transform(at.round(), 0.0, Vector2(dir, 1.0))
+	c.draw_texture_rect_region(THINGS, Rect2(-12, -18, 24, 22), Rect2(mini(4, int(k * 5.0)) * 24, 752 + (mat + look) * 22, 24, 22))
+	c.draw_set_transform(Vector2.ZERO)
 
 
 ## 보스의 주먹이나 땅 울림: 바닥이 쪼개져 꺼지고 돌이 튀고, 먼지가 양옆으로 두 겹 밀려 나간다
@@ -1647,6 +1702,28 @@ func burrow(at: Vector2, hard := 0.6) -> void:
 	var p := Vector2(at.x + randf_range(-3, 3), Data.GROUND + at.y + randf_range(-3, 3)).round()
 	stomps.append({"at": p, "t": STOMP_TIME - 3.4, "look": randi() % 3, "off": 0.0, "small": true})
 	scatter(p, 4, 12.0, hard)
+
+
+const DIRT := [Color("2e241e"), Color("463629"), Color("6a5642"), Color("8a7256"), Color("a8906c")]
+
+
+## 지뢰를 묻으며 퍼낸 흙
+func dig(at: Vector2) -> void:
+	var p := Vector2(at.x, Data.GROUND + at.y)
+	for i in 26:
+		var side := randf_range(-1.0, 1.0)
+		part(p + Vector2(side * 7.0, randf_range(-3, 1)), Vector2(side * randf_range(18, 62), -randf_range(40, 135)), DIRT[i % 5], 1.0 if i % 4 else 2.0, randf_range(0.35, 0.8), {"grav": 460.0, "floor": p.y + randf_range(-5, 6)})
+
+
+## 땅속에서 터졌다: 흙기둥이 곧게 솟고 바닥이 패인다
+func erupt(at: Vector2) -> void:
+	var p := Vector2(at.x, Data.GROUND + at.y)
+	stomps.append({"at": p.round(), "t": 0.0, "look": randi() % 3, "off": 0.0})
+	scatter(p, 16, 16.0, 1.15)
+	for i in 70:
+		var side := randf_range(-1.0, 1.0)
+		var up := randf_range(120, 430)
+		part(p + Vector2(side * 9.0, -2), Vector2(side * up * 0.24, -up), DIRT[i % 5], [1.0, 2.0, 1.0, 3.0][i % 4], randf_range(0.6, 1.3), {"grav": 640.0, "floor": p.y + randf_range(-9, 11)})
 
 
 ## 천장에서 떨어지는 먼지와 부스러기
@@ -1689,6 +1766,7 @@ func _stones(dt: float) -> void:
 
 ## 무대마다 바닥 색이 다르다: 도로, 지하철 타일, 병원, 실험실
 const FLOOR_TINT := [Color(0.66, 0.66, 0.72), Color(0.74, 0.84, 0.82), Color(0.84, 0.92, 0.9), Color(0.95, 1.0, 1.0)]
+const CRATER_TINT := [Color(0.44, 0.42, 0.46), Color(0.7, 0.76, 0.74), Color(0.9, 0.94, 0.92), Color.WHITE]
 const DUST_TINT := [Color(0.8, 0.79, 0.82), Color(0.78, 0.86, 0.84), Color(0.92, 0.97, 0.95), Color(1.0, 1.02, 1.02)]
 
 
@@ -1696,7 +1774,7 @@ func _draw_craters() -> void:
 	for q in stomps:
 		if q.look >= 0:
 			var step := 0 if q.has("small") else mini(3, int(q.t / 0.035))
-			ground.draw_texture_rect_region(STOMP, Rect2(q.at - STOMP_CELL / 2.0, STOMP_CELL), Rect2(Vector2(step, q.look) * STOMP_CELL, STOMP_CELL), Color(1, 1, 1, clampf((STOMP_TIME - q.t) * 1.2, 0.0, 1.0)))
+			ground.draw_texture_rect_region(STOMP, Rect2(q.at - STOMP_CELL / 2.0, STOMP_CELL), Rect2(Vector2(step, q.look) * STOMP_CELL, STOMP_CELL), Color(CRATER_TINT[g.backdrop.stage], clampf((STOMP_TIME - q.t) * 1.2, 0.0, 1.0)))
 	for s in stones:
 		if s.kind < 4:  # 바닥에 떨어지는 그늘
 			var w: float = [9.0, 8.0, 6.0, 4.0][s.kind]

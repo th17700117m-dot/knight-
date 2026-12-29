@@ -1259,8 +1259,10 @@ func _foe_rules() -> void:
 		b.entered = true
 		check(b.row() == 3, "수류탄을 쥔 그림")
 		if how == "떨군다":
-			for i in 40:
+			for i in 130:
 				b.tick(1.0 / 60.0, g)
+				if not b.bomb:
+					break
 			check(not b.bomb and b.row() == 4 and g.nades.size() == 1 and g.nades[0].foe > 0.0, "수류탄을 떨군다")
 			b.dead = true
 		else:

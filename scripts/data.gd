@@ -218,6 +218,8 @@ const WIRE_SLOW := 0.45
 ## 설치물은 바닥의 네모 칸에 맞춰 놓는다. 가로는 칸 수대로, 깊이는 여섯 줄
 const CELL := Vector2(24.0, DEPTH / 6.0)
 const CELL_ROWS := 6
+const MINE_DIG := 0.6  ## 지뢰를 묻는 그림이 이어지는 시간. 밟히는 것은 바로 된다
+const MINE_PRESS := 0.09  ## 밟히고 터지기까지
 const CELLS := {"mine": Vector2i(1, 1), "barricade": Vector2i(1, 2), "wire": Vector2i(2, 2)}  ## 차지하는 칸
 const PIECES := 3  ## 한 번 사면 받는 조각 수
 const WALL_PATIENCE := 4.0  ## 바리케이드를 못 돌아가면 이만큼 뒤에 부수기 시작한다
@@ -562,10 +564,19 @@ const BOMBER_BIRD := 0.1
 const BIRD_LOOKS := 3
 const BIRD_BLAST := 62.0
 const BIRD_FALL := 0.95
-const BIRD_UPS := [66.0, 104.0, 138.0]  ## 새가 나는 높이: 머리 위, 가로등, 건물 위
+## 새마다 나는 버릇. up: 나는 높이, sway: 오르내리는 폭, beat: 날갯짓 빠르기, fast: 속도, wait: 덮치기 전에 멈칫하는 시간, fall: 내리꽂는 데 걸리는 시간
+const BIRDS := [
+	{"up": 104.0, "sway": 20.0, "beat": 14.0, "fast": 1.0, "wait": 0.35, "fall": 0.5},  # 까마귀: 중간과 조금 위를 오간다
+	{"up": 74.0, "sway": 21.0, "beat": 34.0, "fast": 1.0, "wait": 0.35, "fall": 0.5},  # 비둘기: 낮게, 쉴 새 없이 퍼덕이며 들쭉날쭉
+	{"up": 146.0, "sway": 6.0, "beat": 11.0, "fast": 1.45, "wait": 0.5, "fall": 0.36},  # 독수리: 가장 높고 빠르게 미끄러지다 내리꽂는다
+	{"up": 88.0, "sway": 7.0, "beat": 17.0, "fast": 0.75, "wait": 0.45, "fall": 0.5},  # 폭탄 새: 무거워서 느리고 낮다
+	{"up": 112.0, "sway": 13.0, "beat": 15.0, "fast": 1.1, "wait": 0.35, "fall": 0.5},  # 폭탄을 떨군 뒤
+]
+const CROW_SHY := 0.5  ## 까마귀가 총을 맞고 뒤로 물러설 확률
+const BIRD_HOVER := 0.7  ## 폭탄 새가 머리 위를 맴도는 시간
+const BIRD_FLEE := 1.6  ## 떨구고 달아나는 시간
 const PIGEON := 1
 const BIRD_TOP := 62.0  ## 새는 화면의 이 높이보다 위로 안 간다
-const BIRD_LIKES := [1, 0, 2, 2]  ## 까마귀는 중간, 비둘기는 낮게, 독수리와 돌연변이는 높게
 const MAX_ALIVE := 60
 const WAVE_REST := 20.0  ## 웨이브 사이에 쉬는 시간
 const FIRST_REST := 5.0  ## 밤이 시작되고 첫 웨이브까지

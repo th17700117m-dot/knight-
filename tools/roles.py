@@ -104,7 +104,7 @@ def tail(col, long, open_=0.0, *detail):
         k = m.legs[0][0], m.legs[1][0]
         t = long / 14.0
         front, back = max(k[0][0], k[1][0], x), min(k[0][0], k[1][0], x)
-        m.c.poly([(x - 5, y - 4), (x + 5 - open_ * 3, y - 4), (x + (front - x) * t + 4.4 - open_ * 5, y + long), (x + (back - x) * t - 4.6, y + long + 1)], cloth(col, *detail))
+        m.c.poly([(x - 5, y - 4), (x + 5 - open_ * 3, y - 4), (x + (front - x) * t + 4.4 - open_ * 5, y + long * G.hem(m)), (x + (back - x) * t - 4.6, y + (long + 1) * G.hem(m))], cloth(col, *detail))
     return f
 
 
@@ -643,7 +643,7 @@ def apron(col):
     def f(m, seed, i):
         x, y = m.hip
         k = m.legs[0][0], m.legs[1][0]
-        m.c.poly([(x - 2, y - 5), (x + 5.4, y - 5), (max(k[0][0], k[1][0]) + 3.4, y + 9), (max(k[0][0], k[1][0]) - 3, y + 10)], Mat(col, G.layers(G.folds(4), G.stains(0.42)), spread=0.4, seed=seed), 0.8)
+        m.c.poly([(x - 2, y - 5), (x + 5.4, y - 5), (max(k[0][0], k[1][0]) + 3.4, y + (9) * G.hem(m)), (max(k[0][0], k[1][0]) - 3, y + (10) * G.hem(m))], Mat(col, G.layers(G.folds(4), G.stains(0.42)), spread=0.4, seed=seed), 0.8)
         m.c.line((x - 5, y - 4.4), (x + 5, y - 4.4), "#a8a498")
     return f
 

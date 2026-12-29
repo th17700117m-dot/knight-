@@ -2,6 +2,8 @@
 손끝과 발끝의 자리를 정하면 팔꿈치와 무릎은 알아서 접힌다."""
 import math
 
+from PIL import Image
+
 TAU = math.tau
 
 
@@ -102,8 +104,36 @@ MONKEYS = [
     dict(seed=14, kind="chimp", s=1.16, arm=(11.0, 10.8), leg=(7.8, 7.6), fat=1.06, tail=0),  # 침팬지
 ]
 M_SETS = {"run": 0, "hang": 24, "hangs": 16, "crouch": 40, "crouches": 6, "leap": 46, "leaps": 12, "land": 58, "lands": 6, "grab": 64, "grabs": 8,
-          "bite": 72, "wind": 5, "hit": 6, "hurt": 83, "hurts": 5, "tumble": 88, "tumbles": 14, "lie": 101, "hop": 102, "hops": 6, "brace": 108, "braces": 6, "walk": 24, "gaits": 1, "cycles": [54.0]}
-M_CELLS = 114
+          "bite": 72, "wind": 5, "hit": 6, "hurt": 83, "hurts": 5, "tumble": 88, "tumbles": 14, "lie": 101, "hop": 102, "hops": 6, "brace": 108, "braces": 6, "walk": 24, "gaits": 1, "cycles": [54.0],
+          "slump": 114, "thrown": 130, "drag": 146, "dies": 16}
+M_CELLS = 162
+M_FLOOR = 73  # 그림 칸에서 바닥에 닿는 줄
+
+
+def spread(keys):
+    """[(칸, 자세)...] 사이를 부드럽게 채운다"""
+    out = []
+    for (a, p), (b, q) in zip(keys, keys[1:]):
+        out += [lerp(p, q, (lambda t: t * t * (3 - 2 * t))((i - a) / (b - a))) for i in range(a, b)]
+    return out + [keys[-1][1]]
+
+
+def monkey_deaths(at, s, stand, low, ouch, ball):
+    """죽는 모습 셋, 16칸씩: 앞으로 스르르 무너진다, 뒤로 날아가 등으로 떨어진다, 한 손으로 기다가 멎는다"""
+    g = -1.4
+    flat = dict(hip=at(-9, -4.6), sh=at(7, -4.4), head=at(7, 1.2), tilt=0.5, jaw=0.9, tail=1.0, hn=(20 * s, g), hf=(16 * s, g), fn=(-19 * s, g), ff=(-15 * s, g))
+    sway = dict(ouch, hip=at(-7, -12), sh=at(6, -15), tilt=0.4, jaw=0.8, hn=at(6, -8), hf=at(9, -6))  # 배를 움켜쥔다
+    knee = dict(low, hip=at(-8, -8), sh=at(5, -11), head=at(6, 1), tilt=0.7, jaw=0.6, hn=(12 * s, g), hf=(8 * s, g))
+    slump = spread([(0, ouch), (3, sway), (6, dict(sway, hip=at(-9, -11), sh=at(4, -16), tilt=0.2)), (9, knee), (11, dict(knee, sh=at(6, -9))), (14, dict(flat, sh=at(8, -4.0), tilt=0.65)), (15, flat)])
+    air = dict(ouch, hip=at(-4, -19), sh=at(-7, -28), tilt=-0.7, hn=at(8, -34), hf=at(10, -26), fn=at(13, -17), ff=at(9, -10), tail=-0.6)
+    over = dict(hip=at(6, -14), sh=at(-9, -12), head=at(-6, -1), tilt=-1.5, jaw=1.3, tail=-0.3, hn=at(-8, -27), hf=at(-2, -24), fn=at(19, -21), ff=at(16, -13))
+    supine = dict(hip=at(7, -4.4), sh=at(-9, -4.2), head=at(-7, 0.8), tilt=-1.65, jaw=1.1, tail=0.2, hn=at(-12, -15), hf=(-3 * s, g), fn=at(17, -9), ff=(20 * s, g))
+    limp = dict(supine, jaw=0.9, hn=(-19 * s, g), fn=(18 * s, g), head=at(-7, 1.4))
+    thrown = spread([(0, ouch), (3, air), (6, over), (8, supine), (10, dict(supine, hip=at(7, -7), sh=at(-9, -6), hn=at(-10, -19), fn=at(18, -13))), (12, supine), (15, limp)])
+    pull = dict(flat, sh=at(8, -8), head=at(7, -3), tilt=-0.1, jaw=1.3, hn=(24 * s, g), hf=(6 * s, g))
+    drawn = dict(pull, hip=at(-6, -5), sh=at(11, -7), tilt=0.1, jaw=0.7, hn=(17 * s, g), fn=(-16 * s, g), ff=(-20 * s, g))
+    drag = spread([(0, dict(ouch, tilt=0.3)), (3, dict(flat, sh=at(7, -6))), (6, pull), (9, drawn), (11, dict(pull, jaw=1.4, hf=(20 * s, g), hn=(14 * s, g))), (13, dict(drawn, jaw=1.0)), (15, flat)])
+    return slump + thrown + drag
 
 
 def monkey_poses(b):
@@ -153,6 +183,7 @@ def monkey_poses(b):
     hold = dict(hip=at(-10, -9), sh=at(5, -13), head=at(7, -3), tilt=0.0, jaw=0.5, tail=0.9, hn=(13 * s, -1.4), hf=at(-6, -20), fn=(-13 * s, -1.4), ff=(-5 * s, -1.4))
     yell = dict(hold, sh=at(4, -15), head=at(7, -5), tilt=-0.3, jaw=1.5, hf=at(-4, -26))
     out += through([hold, yell, yell, stand], 6)
+    out += monkey_deaths(at, s, stand, low, ouch, ball)
     assert len(out) == M_CELLS, len(out)
     return out
 
@@ -192,6 +223,13 @@ def monkeys(G):
     G.SETS["monkey"] = dict(M_SETS)
     for b in MONKEYS:
         cells = draw_all([("m", b, p) for p in monkey_poses(b)])
+        for i in range(M_SETS["slump"], M_CELLS):  # 쓰러진 몸이 바닥에 닿게 한다. 날아가는 동안만 뜬다
+            im, *rest = cells[i]
+            low = im.getbbox()[3] - M_FLOOR
+            if low > 0 or not 0 < i - M_SETS["thrown"] < 8:
+                on = Image.new("RGBA", im.size)
+                on.paste(im, (0, -low))
+                cells[i] = (on, *rest)
         rows.append([im for im, _, _ in cells])
         G.HIT.setdefault("monkey", []).append([[G.box(*r) for r in hits] for _, hits, _ in cells])
         G.HANDS.setdefault("monkey", []).append([(round(x, 1), round(y, 1), 0) for _, _, (x, y) in cells])

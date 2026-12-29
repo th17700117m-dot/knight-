@@ -697,7 +697,9 @@ func place(id: String, at: Vector2) -> bool:
 	kit[id] -= 1
 	at = snap(id, at)
 	match id:
-		"mine": mines.append({"x": at.x, "d": at.y})
+		"mine":
+			mines.append({"x": at.x, "d": at.y, "t": 0.0})
+			fx.dig(at)
 		"wire": wires.append({"x": at.x, "d": at.y})
 		"barricade": bars.append({"x": at.x, "d": at.y, "hp": bar_max, "flash": 0.0})
 	Sfx.play("clank" if id != "mine" else "ready", 0.8)
@@ -1936,7 +1938,7 @@ func melee_sweep(m: Dictionary, who: RefCounted, power: float) -> bool:
 		var head: bool = stabs.has(z) and stabs[z][0] == "head" and z.type != "armor"
 		if head:
 			dmg *= Data.HEAD_MULT
-		damage_zombie(z, dmg, out * m.knock, stabs[z][1] if stabs.has(z) else _pricked(z, who, reach) if m.style == "thrust" else z.center(), {"dir": Vector2(who.face, -0.4).normalized(), "soft": saw, "head": head})
+		damage_zombie(z, dmg, out * m.knock, stabs[z][1] if stabs.has(z) else _pricked(z, who, reach) if m.style == "thrust" else z.center(), {"dir": Vector2(who.face, -0.4).normalized(), "soft": saw, "head": head, "how": "stab" if m.style in ["thrust", "spear"] else "blunt" if m.knock >= 200.0 else "blade"})
 		if mine:
 			swept.append(z)
 			fx.marks.cut(melee_id, z.dead)
@@ -2258,7 +2260,7 @@ func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2, part: String) -> void:
 			z.nails.pop_front()
 		z.nails.append([at - Vector2(z.x, z.y + z.d) + b.v.normalized() * 9.0, b.v.angle(), b.nail > 1])
 	damage_zombie(z, dmg, signf(b.v.x) * b.knock * (1.0 + share("shove") if direct else 1.0), at, {"head": head, "part": part, "crit": crit,
-		"block": armored and part != "legs" and not through, "dir": b.v.normalized(), "soft": b.has("beam") or b.flame}.merged({"flame": true} if b.flame else {}).merged({"fling": {"n": 1, "dmg": b.dmg * 0.5}} if b.has("fling") else {}).merged({"ap": true} if mine and perk("ap") > 0.0 else {}))
+		"block": armored and part != "legs" and not through, "dir": b.v.normalized(), "soft": b.has("beam") or b.flame}.merged({"flame": true} if b.flame else {}).merged({"how": "zap"} if b.has("arc") or b.has("zap") or b.has("arced") else {}).merged({"fling": {"n": 1, "dmg": b.dmg * 0.5}} if b.has("fling") else {}).merged({"ap": true} if mine and perk("ap") > 0.0 else {}))
 	if mine:
 		hud.mark_hit(head, z.dead)
 	if head and not b.turret:
@@ -2586,10 +2588,18 @@ func _traps(dt: float) -> void:
 		b.flash = maxf(0.0, b.flash - dt)
 	mag_cd = maxf(0.0, mag_cd - dt)
 	for m in mines.duplicate():
+		m.t = m.get("t", 0.0) + dt
+		if m.has("press"):
+			m.press -= dt
+			if m.press <= 0.0:
+				mines.erase(m)
+				fx.erupt(Vector2(m.x, m.d))
+				explode(Vector2(m.x, m.d), 78.0, Data.MINE_DMG * Data.hp_mult(night))
+			continue
 		for z in zombies:
 			if not z.dead and z.type != "bird" and z.y >= Data.GROUND - 4.0 and absf(z.x - m.x) < 14.0 and absf(z.d - m.d) < 16.0:
-				mines.erase(m)
-				explode(Vector2(m.x, m.d), 78.0, Data.MINE_DMG * Data.hp_mult(night))
+				m.press = Data.MINE_PRESS
+				Sfx.play("ready", 0.7)
 				break
 
 
@@ -2797,7 +2807,7 @@ func drop_grenade(z: Zombie, to: Vector2, hostile := true) -> void:
 	var from := Vector2(z.x, z.y + 12.0)
 	var time := sqrt(2.0 * maxf(1.0, Data.GROUND - from.y) / SPIT_GRAVITY)
 	nades.append({"p": from, "v": Vector2((to.x - from.x) / time, 0.0), "d": z.d, "vd": (to.y - z.d) / time, "t": time + 0.55, "rot": 0.0, "dmg": 1.0,
-		"foe": z.dmg * 2.4 if hostile else 0.0, "to": to})
+		"kind": "bird", "foe": z.dmg * 2.4 if hostile else 0.0, "to": to})
 
 
 func _projectiles(dt: float) -> void:

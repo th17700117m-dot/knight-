@@ -6,6 +6,7 @@ import math
 import random
 import sys
 import multiprocessing
+import deaths
 import os
 from pathlib import Path
 
@@ -967,6 +968,7 @@ def zombie_rows(variants, path, size=(72, 72), origin=(36, 69), low=False, gaits
     looks = [{**style, **v} for v in variants]
     keep = name in ("walker", "armor")
     jobs, todo = [], []
+    dying = deaths.table()
 
     def ask(key, f, args):
         todo.append(key)
@@ -983,8 +985,15 @@ def zombie_rows(variants, path, size=(72, 72), origin=(36, 69), low=False, gaits
             if low and "guard" not in more:
                 for i, f in enumerate(low_poses(s, name + "_low")):
                     ask(("_low" + key, r, i), low_frame, (t, *f))
+        if low and "bloat" not in s:  # 여러 가지로 죽는 모습 (deaths.py)
+            for i, f in enumerate(dying[1]):
+                ask(("_die", r, i), low_frame, (s, f, True, 0, False))
     made = dict(zip(todo, many(jobs)))
     blank = Image.new("RGBA", (size[0] * K, size[1] * K))
+    if ("_die", 0, 0) in made:
+        SETS[name + "_die"] = {**dying[0], "lie": 0}
+        pack({name + "_die": ([[made[("_die", r, i)][0] for i in range(len(dying[1]))] for r in range(len(looks))], "")}, name + "_die.png")
+        todo = [k for k in todo if k[0] != "_die"]
     groups = {}
     for key in dict.fromkeys(k[0] for k in todo):
         n = len(low_poses(looks[0], name + "_low")) if key.startswith("_low") else len(poses)
@@ -1434,13 +1443,20 @@ def helmet(col):
     return f
 
 
+def hem(m):
+    """허벅지가 접힌 만큼 옷자락이 짧아진다. 앉거나 뒤집혔을 때 천이 네모나게 버티지 않게"""
+    y = m.hip[1]
+    long = max(math.hypot(k[0][0] - m.hip[0], k[0][1] - y) for k in m.legs) or 1.0
+    return max(0.2, min(1.0, sum((k[0][1] - y) / long for k in m.legs) / 2 * 1.25))
+
+
 def skirt(col):
     mt = Mat(col, layers(folds(3), stains(0.3)))
 
     def f(m, seed):
         x, y = m.hip
         k = m.legs[0][0], m.legs[1][0]
-        m.c.poly([(x - 4.5, y - 3), (x + 4.5, y - 3), (max(k[0][0], k[1][0]) + 4, y + 11), (min(k[0][0], k[1][0]) - 4, y + 12)], mt)
+        m.c.poly([(x - 4.5, y - 3), (x + 4.5, y - 3), (max(k[0][0], k[1][0]) + 4, y + (11) * hem(m)), (min(k[0][0], k[1][0]) - 4, y + (12) * hem(m))], mt)
     return f
 
 
@@ -1448,7 +1464,7 @@ def gown_top(m, seed, i):
     x, y = m.hip
     k = m.legs[0][0], m.legs[1][0]
     mt = Mat("#8fa6a2", layers(folds(3), stains(0.35)), seed=seed)
-    m.c.poly([(x - 5, y - 4), (x + 5, y - 4), (max(k[0][0], k[1][0]) + 3.5, y + 13), (min(k[0][0], k[1][0]) - 3.5, y + 11)], mt)
+    m.c.poly([(x - 5, y - 4), (x + 5, y - 4), (max(k[0][0], k[1][0]) + 3.5, y + (13) * hem(m)), (min(k[0][0], k[1][0]) - 3.5, y + (11) * hem(m))], mt)
 
 
 def belly(m, seed, i):
@@ -1497,7 +1513,7 @@ def gown_tail(col, long=12):
     def f(m, seed):
         x, y = m.hip
         k = m.legs[0][0], m.legs[1][0]
-        m.c.poly([(x - 5.5, y - 5), (x + 4, y - 4), (max(k[0][0], k[1][0]) + 1, y + long - 1), (min(k[0][0], k[1][0]) - 5, y + long + 1)], mt)
+        m.c.poly([(x - 5.5, y - 5), (x + 4, y - 4), (max(k[0][0], k[1][0]) + 1, y + (long - 1) * hem(m)), (min(k[0][0], k[1][0]) - 5, y + (long + 1) * hem(m))], mt)
     return f
 
 
@@ -1640,7 +1656,7 @@ def dress(col):
     def f(m, seed, i):
         x, y = m.hip
         k = m.legs[0][0], m.legs[1][0]
-        m.c.poly([(x - 4.4, y - 4), (x + 4.4, y - 4), (max(k[0][0], k[1][0]) + 3.6, y + 9), (min(k[0][0], k[1][0]) - 3.8, y + 8)], mt)
+        m.c.poly([(x - 4.4, y - 4), (x + 4.4, y - 4), (max(k[0][0], k[1][0]) + 3.6, y + (9) * hem(m)), (min(k[0][0], k[1][0]) - 3.8, y + (8) * hem(m))], mt)
     return f
 
 

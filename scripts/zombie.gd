@@ -142,10 +142,9 @@ static func make(id: String, px: float, night: int) -> Zombie:
 	return z
 
 
-## 새가 날 높이를 고른다. 대개 종류마다 좋아하는 높이로 난다
+## 종류마다 나는 높이가 다르다
 func pick_alt() -> void:
-	var like: int = Data.BIRD_LIKES[mini(row(), Data.BIRD_LIKES.size() - 1)]
-	alt = Data.BIRD_UPS[like if randf() < 0.55 else randi() % 3] + randf_range(-10.0, 10.0)
+	alt = Data.BIRDS[row()].up + randf_range(-6.0, 6.0)
 
 
 ## 어느 그림을 쓰는지. 맞는 자리도 같은 이름으로 찾는다
@@ -375,7 +374,12 @@ func _bird_frame(s: Dictionary) -> int:
 		"dive":
 			return s.dive + clampi(int((state_len - timer) / 0.16 * s.dives), 0, s.dives - 1)
 	# 내려갈 땐 날개를 펴고 미끄러지고, 올라갈 땐 친다
-	if state == "walk" and sin(wave) < -0.15 and not bomb:
+	var look := row()
+	if look == 1 and state != "circle" or bomb:  # 비둘기와 폭탄 새는 쉬지 않고 친다
+		return s.flap + posmod(int(anim / TAU * s.walk), s.walk)
+	if look == 2 and state in ["walk", "circle"] and sin(wave * 1.3) < 0.62:  # 독수리는 거의 치지 않고 미끄러진다
+		return s.glide + clampi(int((0.5 - 0.5 * cos(wave * 1.7)) * s.glides), 0, s.glides - 1)
+	if state == "walk" and sin(wave) < -0.15:
 		return s.glide + clampi(int((0.5 - 0.5 * cos(wave)) * s.glides), 0, s.glides - 1)
 	return s.flap + posmod(int(anim / TAU * s.walk), s.walk)
 
@@ -675,6 +679,9 @@ func flinch(hurt: float, head: bool) -> void:
 	flinched = 0.0
 	hurt_t = HURT_TIME
 	hurt_head = head
+	if type == "bird" and row() == 0 and state in ["walk", "circle"] and randf() < Data.CROW_SHY:  # 까마귀는 놀라 물러난다
+		way = -face
+		set_state("shy", 0.75)
 
 
 ## 폭발 좀비가 부풀기 시작한다. 한번 시작하면 무슨 일이 있어도 터진다
@@ -1309,27 +1316,44 @@ func _back_off() -> void:
 	set_state("hop", 0.3)
 
 
-## 돌연변이 새: 머리 위로 날아와 쥐고 있던 수류탄을 떨군다. 떨군 뒤엔 다른 새처럼 덮친다
+## 폭탄 새: 무겁게 날아와 머리 위를 맴돌다 쥐고 있던 수류탄을 떨구고 달아난다
 func _bombing(dist: float, dt: float, g: Game) -> float:
 	_fly(dt, alt)
-	if state == "windup":
-		if timer <= 0.0:
-			bomb = false
-			g.drop_grenade(self, Vector2(g.player.x, g.player.d))
-			cooldown = 2.5
-			set_state("walk", 0.0)
+	match state:
+		"hover":  # 머리 위에 자리를 잡는다. 날개를 더 세게 친다
+			anim += dt * 9.0
+			d = move_toward(d, g.player.d, 55.0 * dt)
+			if timer <= 0.0:
+				set_state("windup", Data.BIRDS[3].wait)
+			return clampf((g.player.x - x) * 4.0, -70.0, 70.0)
+		"windup":
+			anim += dt * 9.0
+			if timer <= 0.0:
+				bomb = false
+				g.drop_grenade(self, Vector2(g.player.x, g.player.d))
+				y -= 4.0  # 가벼워져 솟구친다
+				cooldown = 2.5
+				way = 1 if x > g.player.x or x < 160.0 else -1
+				pick_alt()
+				set_state("flee", Data.BIRD_FLEE)
+			return 0.0
+	if dist < 34.0 and entered and cooldown <= 0.0:
+		set_state("hover", Data.BIRD_HOVER)
 		return 0.0
-	if dist < 80.0 and entered and cooldown <= 0.0:
-		set_state("windup", 0.45)
-		return 0.0
-	return face * speed * 1.1
+	return face * speed * Data.BIRDS[3].fast
 
 
-## 나는 높이로 천천히 옮겨 간다. 화면 위로는 안 넘어간다
+## 종류마다 다른 높이와 박자로 난다. 화면 위로는 안 넘어간다
 func _fly(dt: float, up: float, fast := 90.0) -> void:
-	var want := maxf(Data.GROUND - up - sin(wave) * 13.0 - sin(wave * 2.3) * 3.0, Data.BIRD_TOP - d)
+	var who: Dictionary = Data.BIRDS[row()]
+	var bob := sin(wave)
+	match row():
+		0: bob = clampf(sin(wave * 0.8) * 2.2, -1.0, 1.0)  # 한 높이에 머물다 훌쩍 옮겨 간다
+		1: bob = sin(wave * 2.6) * 0.6 + sin(wave * 4.7 + 1.0) * 0.45
+		3: bob = sin(wave * 1.9) - 0.5 * absf(sin(anim))
+	var want := maxf(Data.GROUND - up - bob * who.sway - sin(wave * 2.3) * 2.0, Data.BIRD_TOP - d)
 	y = move_toward(y, want, fast * dt)
-	anim += dt * 13.0
+	anim += dt * who.beat
 
 
 func _bird(dist: float, dt: float, g: Game) -> float:
@@ -1337,28 +1361,36 @@ func _bird(dist: float, dt: float, g: Game) -> float:
 		y += 45.0 * dt
 	if bomb:
 		return _bombing(dist, dt, g)
+	var who: Dictionary = Data.BIRDS[row()]
 	match state:
-		"walk":
+		"walk", "hover":
 			_fly(dt, alt)
-			if dist < 105.0 and same_lane and cooldown <= 0.0:
+			if dist < (150.0 if row() == 2 else 105.0) and same_lane and cooldown <= 0.0:
 				way = face
 				if randf() < 0.6:
 					set_state("circle", 0.8)
 				else:
 					_hover()
-			return face * speed if dist > 30.0 else 0.0
+			return face * speed * who.fast if dist > 30.0 else 0.0
 		"circle":  # 머리 위를 지나 돌아선다
 			_fly(dt, alt + 8.0, 130.0)
-			anim += dt * 4.0
 			d = move_toward(d, g.player.d, 40.0 * dt)
 			if timer <= 0.0:
 				_hover()
-			return way * speed * 1.5 * cos((1.0 - timer / 0.8) * PI * 0.6)
+			return way * speed * who.fast * 1.5 * cos((1.0 - timer / 0.8) * PI * 0.6)
+		"shy", "flee":  # 뒤로 물러나며 올라간다
+			_fly(dt, alt + 22.0, 130.0)
+			anim += dt * 9.0
+			if state == "flee":
+				face = way
+			if timer <= 0.0:
+				set_state("walk", 0.0)
+			return way * speed * (1.7 if state == "flee" else 1.3)
 		"windup":  # 잠깐 멈칫하고
 			anim += dt * 22.0
 			y -= 16.0 * dt
 			if timer <= 0.0:
-				dive_v = maxf(150.0, (g.player.y - 38.0 - y) / 0.5)
+				dive_v = maxf(150.0, (g.player.y - 38.0 - y) / who.fall)
 				way = face
 				set_state("dive", 0.8)
 		"dive":
@@ -1371,9 +1403,9 @@ func _bird(dist: float, dt: float, g: Game) -> float:
 				cooldown = 0.95
 				pick_alt()
 				set_state("climb", 0.65)
-			return (face if dist > 8.0 else way) * 185.0
+			return (face if dist > 8.0 else way) * (265.0 if row() == 2 else 185.0)
 		"climb":  # 스쳐 지나가며 다시 올라간다
-			_fly(dt, alt, 150.0)
+			_fly(dt, alt, 150.0 if row() != 2 else 210.0)
 			anim += dt * 9.0
 			if timer <= 0.0:
 				set_state("walk", 0.0)
@@ -1382,7 +1414,7 @@ func _bird(dist: float, dt: float, g: Game) -> float:
 
 
 func _hover() -> void:
-	set_state("windup", 0.35)
+	set_state("windup", Data.BIRDS[row()].wait)
 	Sfx.cry(self)
 
 

@@ -1118,18 +1118,28 @@ def medkit(f):
 
 
 def mine(f):
-    f.poly([(-24, 9), (-19, 1), (19, 1), (24, 9), (24, 13), (-24, 13)], OLIVE, "flat")
-    f.box(-26, 11.6, 26, 15.6, DARK, 1.2, "flat")
-    f.box(-15, -5.6, 15, 2.6, GUNMETAL, 2.0)
-    f.ticks(-13, 13.6, 2.3, -5, 1.8, 0.5)
-    f.box(-8.6, -10, 8.6, -4.8, OLIVE, 1.6)
-    f.box(-3.4, -13, 3.4, -9.4, DARK, 0.8)
-    f.light(0, -14, 1.7, "#ff4030")
-    for x in (-18, 18):
-        f.screw(x, 7.4, 1.1)
-    f.box(-8, 5, 8, 9, SAND, 0.4, "flat", shadow=0)
-    f.stroke((-6, 7), (6, 7), 0.7, "#2a2418")
-    f.scratch(-20, 2, 20, 12, 10)
+    """흙에 반쯤 묻힌 둥근 대인지뢰. 놓였을 때의 그림(gen_mine.py)과 같은 물건이다"""
+    def oval(x, y, rx, ry, a=0.0, b=math.tau, n=22):
+        return [(x + rx * math.cos(a + (b - a) * k / n), y + ry * math.sin(a + (b - a) * k / n)) for k in range(n + 1)]
+    dirt = [Stuff(c, "cloth", spread=0.6, gloss=0.2) for c in ("#4a3a2e", "#6a5642", "#8a7256")]
+    for k, (x, y, r) in enumerate(((-21, 6, 4.2), (-15, 1.5, 3.4), (21, 6, 4.4), (16, 1, 3.2), (24, 10, 3.4), (-24, 11, 3.2))):
+        f.poly(oval(x, y, r * 1.3, r, n=9), dirt[k % 3], "flat")
+    f.poly(oval(0, 0, 20, 9, math.pi, 0) + oval(0, 8, 20, 9.5, 0, math.pi), OLIVE, "flat")
+    f.poly(oval(0, -0.5, 20, 9), OLIVE, "flat")
+    f.stroke((-19.4, 3.4), (-10, 9.4), 0.8, "#2a2a1c")
+    f.stroke((-10, 9.4), (10, 9.4), 0.8, "#2a2a1c")
+    f.stroke((10, 9.4), (19.4, 3.4), 0.8, "#2a2a1c")
+    f.poly(oval(0, -2.4, 13.6, 6), DARK, "flat")
+    f.poly(oval(0, -3.8, 13, 5.6), GUNMETAL, "flat")
+    f.tube(-11, -3.8, 11, -3.8, 1.3, DARK)
+    f.tube(0, -8.6, 0, 1.0, 1.5, DARK)
+    f.light(0.4, -4.4, 1.7, "#ff4030")
+    for x, y in ((-16.4, 0.4), (16.4, 0.4), (-9, 6), (9, 6)):
+        f.screw(x, y, 1.1)
+    f.scratch(-18, 2, 18, 14, 12)
+    for k, (x, y, r) in enumerate(((-18, 15, 4.0), (-10, 17.4, 3.6), (-1, 18.2, 3.8), (8, 17.4, 3.4), (17, 15, 4.2))):  # 앞에 쌓인 흙
+        f.poly(oval(x, y, r * 1.5, r, n=9), dirt[(k + 1) % 3], "flat")
+        f.stroke((x - 2, y - r * 0.5), (x, y - r * 0.7), 0.6, "#b09a78")
 
 
 def barricade(f):

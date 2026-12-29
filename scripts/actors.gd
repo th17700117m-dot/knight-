@@ -19,20 +19,36 @@ func _box(x: float, y: float, w: float, h: float, c: Color) -> void:
 	draw_rect(Rect2(x, y, w, h), c)
 
 
+const MINE := preload("res://art/mine.png")  ## tools/gen_mine.py
+const MINE_CELL := Vector2(32, 20)
+const MINE_FOOT := Vector2(16, 13)
+
+
+## 땅을 파고 묻은 뒤, 작은 불이 천천히 깜빡인다. 밟히면 판이 눌린다
+func _mine(m: Dictionary) -> void:
+	var t: float = m.get("t", 9.0)
+	var n := int(t / Data.MINE_DIG * 6.0)
+	if m.has("press"):
+		n = 9
+	elif t >= Data.MINE_DIG:
+		var beat := fmod(t, 1.6)
+		n = 8 if beat < 0.22 else 7 if beat < 0.4 or beat > 1.5 else 6
+	draw_texture_rect_region(MINE, Rect2(Vector2(m.x, Data.GROUND + m.d).round() - MINE_FOOT, MINE_CELL), Rect2(Vector2(n * MINE_CELL.x, 0), MINE_CELL))
+
+
 func _draw() -> void:
 	for w in g.wires:
 		Art.draw(self, "pieces", 0, 3 + _odd(w), Vector2(w.x, Data.GROUND + w.d))
 	for m in g.mines:
-		Art.draw(self, "props", 0, 2, Vector2(m.x, Data.GROUND + m.d))
+		_mine(m)
 	for c in g.pickups:
 		var y: float = c.p.y + c.d
 		var a := _cash_alpha(c)
 		# 가라앉을 땐 바닥 아래로 내려간 만큼 잘라 그린다
 		var sink := 0.0 if c.pull else roundf(7.0 * clampf((c.age - Data.CASH_LIFE) / Data.CASH_SINK, 0.0, 1.0))
-		for b in [[-6, -5, 12, 7, Color("1c4a2a", a)], [-5, -4, 10, 5, Color("5fae6c", a)], [-1, -3, 3, 3, Color("a8e0a8", a)]]:
-			var h := minf(b[3], 2.0 - b[1] - sink)
-			if h > 0.0:
-				_box(c.p.x + b[0], y + b[1] + sink, b[2], h, b[4])
+		var tall := 9.0 - sink
+		if tall > 0.0:
+			draw_texture_rect_region(Fx.THINGS, Rect2(roundf(c.p.x) - 8.0, roundf(y) - 7.0 + sink, 16, tall), Rect2(160 + int(c.cash + int(c.get("look", 0))) % 3 * 16, 752, 16, tall), Color(1, 1, 1, a))
 	if g.placing != "":
 		_place_area()
 	for c in g.decoys:
@@ -213,7 +229,7 @@ func _place_area() -> void:
 	draw_rect(foot, Color(c, 0.9), false, 1.2)
 	at.y += Data.GROUND
 	match g.placing:
-		"mine": Art.draw(self, "props", 0, 2, at, 1, 0.0, ghost)
+		"mine": draw_texture_rect_region(MINE, Rect2(at.round() - MINE_FOOT, MINE_CELL), Rect2(Vector2(6 * MINE_CELL.x, 0), MINE_CELL), ghost)
 		"wire": Art.draw(self, "pieces", 0, 3, at, 1, 0.0, ghost)
 		"barricade": Art.draw(self, "pieces", 0, 0, at, 1, 0.0, ghost)
 
@@ -221,7 +237,7 @@ func _place_area() -> void:
 ## 설치가 얼마나 됐는지. 놓이는 것 바로 위에, 다른 것에 가리지 않게 맨 위에 그린다
 func _place_bar() -> void:
 	var wide := maxf(26.0, Game.spot_rect(g.placing, g.place_at).size.x)
-	var top := Vector2(g.place_at.x - wide / 2.0, Data.GROUND + g.place_at.y - float({"mine": 22.0, "wire": 40.0, "barricade": 52.0}[g.placing])).round()
+	var top := Vector2(g.place_at.x - wide / 2.0, Data.GROUND + g.place_at.y - float({"mine": 14.0, "wire": 40.0, "barricade": 52.0}[g.placing])).round()
 	var full := roundf((wide - 2.0) * (1.0 - g.place_t / Data.PLACE_TIME))
 	_box(top.x, top.y, wide, 6, Color("14101c"))
 	_box(top.x + 1, top.y + 1, wide - 2.0, 4, Color("2c3a4c"))
@@ -726,15 +742,10 @@ func _decoy(c: Dictionary) -> void:
 	draw_set_transform(at.round(), 0.0, Vector2(1.0, 0.35))
 	draw_arc(Vector2.ZERO, c.r * (1.0 - beat), 0, TAU, 48, Color(1.0, 0.45, 0.3, 0.35 * beat), 3.0)
 	draw_set_transform(Vector2.ZERO)
-	_box(at.x - 9, at.y - 1, 18, 3, Color(0, 0, 0, 0.4))
-	_box(at.x - 7, at.y - 11, 14, 11, Color("1e2430"))
-	_box(at.x - 6, at.y - 10, 12, 9, Color("5a6272"))
-	_box(at.x - 6, at.y - 10, 12, 2, Color("8a92a4"))
-	_box(at.x - 4, at.y - 7, 8, 5, Color("2a2e3a"))
-	for i in 3:
-		_box(at.x - 3 + i * 3, at.y - 6, 1, 3, Color("6a7284"))
-	_box(at.x + 4, at.y - 18, 1, 8, Color("8a92a4"))
-	_box(at.x - 3, at.y - 14, 5, 3, Color("ff5040") if beat > 0.5 else Color("6a2420"))
+	_box(at.x - 6, at.y - 1, 14, 2, Color(0, 0, 0, 0.4))
+	g.fx.thing(2, at - Vector2(0, 6), 0.0, self)
+	if beat < 0.5:  # 꺼진 등
+		_box(at.x - 4, at.y - 11, 2, 2, Color("5a1c1c"))
 
 
 ## 바닥에 세운 포탑: 모래주머니를 두른 삼각대 위에서 낡은 기관총이 적을 따라 돈다 (tools/gen_sentry.py)
