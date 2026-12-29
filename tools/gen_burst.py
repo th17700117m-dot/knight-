@@ -1,4 +1,4 @@
-"""부푼 좀비가 터지는 모습(art/burst.png). 위: 몸이 찢겨 살과 피와 고름이 튀는 12칸(176x144) x 2모양. 아래: 바닥에 남는 얼룩 3모양(176x72).
+"""부푼 좀비가 터지는 모습(art/burst.png). 위: 몸이 찢겨 살과 피와 고름이 튀는 12칸(176x144) x 4줄(두 모양, 작은 두 모양). 아래: 바닥에 번지는 얼룩 3모양 x 네 크기(176x72).
 
 알갱이를 날려 지나온 길을 거리장으로 칠한다. 재질(피, 살, 고름, 뼈)마다 다섯 색이고, 위에서 빛을 받아 아래가 어둡다."""
 import math
@@ -17,10 +17,11 @@ RAMP = {
     "pus": ["#3c2a14", "#77561f", "#ab8632", "#d2b45a", "#f0e2a0"],
     "bone": ["#33251f", "#7c6a54", "#b8a684", "#dccfae", "#f6eed6"],
 }
-Y, X = np.mgrid[0:H, 0:W] + 0.5
+GY, GX = np.mgrid[0:H, 0:W] + 0.5
 
 
-def burst(look):
+def burst(look, big=1.0):
+    X, Y = (GX - OX) / big + OX, (GY - OY) / big + OY
     r = np.random.default_rng(71 + look)
     lean = [(r.random() * math.tau, r.uniform(0.6, 1.0)) for _ in range(4)]  # 많이 찢어진 쪽
 
@@ -104,12 +105,12 @@ def burst(look):
     return out
 
 
-def splat(look):
+def splat(look, big):
     """바닥에 납작하게 퍼진 얼룩: 가운데는 고이고, 바깥은 방사형 줄기와 방울"""
     h, w = 72, 176
     r = np.random.default_rng(9 + look)
     y, x = np.mgrid[0:h, 0:w] + 0.5
-    x, y = (x - w / 2) / 1.0, (y - h / 2) / 0.42
+    x, y = (x - w / 2) / big, (y - h / 2) / 0.42 / big
     rr, a = np.hypot(x, y), np.arctan2(y, x)
     field = 26 + 9 * np.sin(a * 2 + look * 1.7) + 6 * np.sin(a * 3 + look * 2.9) + 4 * np.sin(a * 7 + look) + 3 * np.sin(a * 12 + 1) - rr
     for i in range(26):  # 뻗은 줄기 끝에 방울이 맺힌다
@@ -140,17 +141,15 @@ def splat(look):
     return px
 
 
-page = np.zeros((H * 2 + 72, W * N, 4), np.uint8)
-for look in range(2):
-    for f, px in enumerate(burst(look)):
+page = np.zeros((H * 4 + 72, W * N, 4), np.uint8)
+for row in range(4):  # 2모양 x (보통, 작은 것)
+    for f, px in enumerate(burst(row % 2, 1.0 if row < 2 else 0.72)):
         px[0], px[-1], px[:, 0], px[:, -1] = 0, 0, 0, 0
-        page[look * H:look * H + H, f * W:f * W + W] = px
-for look in range(3):
-    page[H * 2:, look * W:look * W + W] = splat(look)
+        page[row * H:row * H + H, f * W:f * W + W] = px
+for look in range(3):  # 번져 나가는 네 크기
+    for k, big in enumerate((0.4, 0.58, 0.78, 1.0)):
+        page[H * 4:, (look * 4 + k) * W:(look * 4 + k) * W + W] = splat(look, big)
 Image.fromarray(page).save("art/burst.png")
-o = Image.new("RGBA", (W * 6, H * 2 + 72), (70, 74, 84, 255))
-a = Image.fromarray(page)
-o.alpha_composite(a.crop((0, 0, W * 6, H)))
-o.alpha_composite(a.crop((W * 6, 0, W * 12, H)), (0, H))
-o.alpha_composite(a.crop((0, H * 2, W * 3, H * 2 + 72)), (0, H * 2))
-o.resize((o.width * 2, o.height * 2), 0).save("/tmp/v.png")
+o = Image.new("RGBA", (W * 12, H * 4 + 72), (70, 74, 84, 255))
+o.alpha_composite(Image.fromarray(page))
+o.save("/tmp/v.png")

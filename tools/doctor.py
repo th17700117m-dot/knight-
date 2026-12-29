@@ -187,9 +187,12 @@ def coat(c, m, back, sway):
     return k
 
 
-def doctor_cell(G, legs, lean, back, sway):
+def doctor_cell(G, legs, lean, back, sway, turn=None, jolt=0.0):
+    """turn 이 있으면 반쪽으로 변하는 중이다 (0~1). jolt: 경련으로 튀는 정도"""
     c = Page(72, 72, 36, 69)
     m = G.Man(None, G.plan(), legs, lean, 0)
+    if turn is not None:
+        swell_back(c, m, turn, jolt)
     (x, y), s, n = m.hip, m.shoulder, m.neck
     front = max(m.legs[0][0][0], m.legs[1][0][0], x)
     rear = min(m.legs[0][0][0], m.legs[1][0][0], x)
@@ -216,8 +219,76 @@ def doctor_cell(G, legs, lean, back, sway):
     c.line([(n[0] + 1.8, n[1] + 1.4), (s[0] + 3.4, s[1] + 4.4), (s[0] + 3.2, s[1] + 6.6)], "#14161a", 1)
     c.dots([(s[0] + 3, s[1] + 7)], "#c8ced6", 2)
     k = m.skull
-    c.stamp(HEAD1, FACE, (k[0] - 5.6, k[1] - 6.8))
+    if turn is None:
+        c.stamp(HEAD1, FACE, (k[0] - 5.6, k[1] - 6.8))
+    else:
+        clutch(c, m, turn, jolt)
     return c.image(), m.hit()
+
+
+def swell_back(c, m, t, jolt):
+    """등이 부풀어 가운을 찢고 나온다. 살덩이와 뼈가시, 늘어진 괴물 팔"""
+    (x, y), s = m.hip, m.shoulder
+    grow = max(0.0, min(1.0, (t - 0.12) / 0.78))
+    if grow <= 0:
+        return
+    if t > 0.5:
+        k = (t - 0.5) / 0.5
+        torn_arm(c, (s[0] - 3, s[1] + 2), -0.5 - 0.5 * k + jolt * 0.12, 0.1 + jolt * 0.2, 7 + 7 * k, 7 + 8 * k, [3 + 2.6 * k, 3 + 2.0 * k, 2.6 + 1.6 * k, 2.8 + 2.0 * k, 2.4 + 1.2 * k, 2.0 + 1.0 * k], HIDE, 3.4 + 3.0 * k)
+    big = 2.5 + 8.5 * grow + jolt * 0.9
+    spots = [(mid(s, m.hip, 0.02), 0.9), (mid(s, m.hip, 0.4), 1.05), (mid(s, m.hip, 0.8), 0.62)]
+    for (px, py), w in spots:  # 뼈가시가 먼저 살을 뚫고 나온다
+        if t > 0.36:
+            far = big * w + 6.5 * min(1.0, (t - 0.36) / 0.4)
+            q = (px - 3.4 - far * 0.94, py - far * 0.36)
+            c.shape([(px - 4 - big * w * 0.4, py - 2.4), q, (px - 4 - big * w * 0.4, py + 2.0)], BONE)
+    hump = [(s[0] + 1, s[1] - 2.6 - big * 0.16), (s[0] - 4 - big * 0.62, s[1] - 1.6 - big * 0.2), (s[0] - 4.4 - big * 0.96, s[1] + 3.2), (mid(s, m.hip, 0.5)[0] - 4.6 - big * 0.9, mid(s, m.hip, 0.5)[1] + 1), (x - 4 - big * 0.45, y - 2), (x - 2, y + 1)]
+    h = c.shape(ring(hump, 4), HIDE if t > 0.3 else MEAT, dark=[[(x - 20, y - 6), (x, y - 8), (x, y + 3), (x - 20, y + 3)]])
+    c.spatter(h, [(s[0] - 4 - big * 0.6, s[1] + 3, 1.6 + 1.6 * grow), (mid(s, m.hip, 0.6)[0] - 4 - big * 0.4, mid(s, m.hip, 0.6)[1], 1.2 + 1.4 * grow)], 5, (hexed(MEAT.base), hexed(MEAT.light)))
+    if t > 0.25:  # 찢어진 가운 자락이 펄럭인다
+        for i, (u, v) in enumerate(((0.15, -1.0), (0.55, 0.3), (0.95, 1.2))):
+            p = mid(s, m.hip, u)
+            w = 4 + 4 * grow
+            c.shape([(p[0] - 3.6, p[1] - 1.6), (p[0] - 4.6 - w, p[1] + v + 2 * jolt * (-1) ** i), (p[0] - 3.4, p[1] + 2.4)], COAT2)
+
+
+def clutch(c, m, t, jolt):
+    """가슴을 움켜쥔 팔과 머리. 얼굴 뒤쪽 절반이 벗겨져 나간다"""
+    s, k = m.shoulder, m.skull
+    rip = t > 0.66
+    if t > 0.3:  # 가운 등판이 갈라져 속살이 비친다
+        a, b = (s[0] - 3.2, s[1] + 0.6), (mid(s, m.hip, 0.9)[0] - 3.4, mid(s, m.hip, 0.9)[1])
+        pts = [mid(a, b, i / 5) for i in range(6)]
+        line = [(p[0] + (1.2 if i % 2 else -0.6), p[1]) for i, p in enumerate(pts)]
+        c.line(line, MEAT.line, 4 if t > 0.5 else 3)
+        c.line(line, MEAT.base, 3 if t > 0.5 else 1)
+        if t > 0.5:
+            c.line([(p[0] - 1, p[1]) for p in line], MEAT.light, 1)
+    if rip:
+        c.stamp(HEAD2, FACE2, (k[0] - 9.6, k[1] - 9.2))
+    else:
+        c.stamp(HEAD1, FACE, (k[0] - 5.6, k[1] - 6.8))
+        if t > 0.34:  # 뒤통수부터 살이 터진다
+            c.line([(k[0] - 4.6, k[1] - 3.4), (k[0] - 3.4, k[1] + 0.4), (k[0] - 4.0, k[1] + 3.4)], BLOOD, 2)
+            c.dots([(k[0] - 4.4, k[1] - 1.0), (k[0] - 3.6, k[1] + 2.0)], WET, 1)
+    up = max(0.0, min(1.0, (t - 0.2) / 0.3)) if t < 0.72 else 1.0 - (t - 0.72) / 0.28
+    grip = mid((s[0] + 4.2, s[1] + 5.4), (k[0] + 2.4, k[1] + 1.4), up)  # 가슴에서 얼굴로
+    e = (s[0] + 6.4 + 1.6 * up, s[1] + 8.0 - 3.4 * up + jolt)
+    c.limb([(s[0] - 0.6, s[1] + 1.8), e, mid(e, grip, 0.84)], [3.0, 2.6, 2.1], COAT, 0.36, 1)
+    hand = c.shape(disc(*grip, 2.2), GLOVE, dark=[[(grip[0] - 3, grip[1] + 0.4), (grip[0] + 3, grip[1] + 0.4), (grip[0] + 3, grip[1] + 3), (grip[0] - 3, grip[1] + 3)]])
+    if t > 0.4:
+        c.dots([(grip[0] - 0.6, grip[1]), (grip[0] + 0.8, grip[1] + 1)], BLOOD, 1, hand)
+
+
+def turning(G, i, n):
+    """의사가 반쪽으로 변하는 칸: 움찔, 웅크림, 경련, 등이 터지기 직전까지"""
+    t = i / (n - 1)
+    jolt = math.sin(i * 2.5) * min(1.0, t * 1.6)
+    bow = 0.06 + 0.5 * min(1.0, t / 0.34) - (0.62 * max(0.0, (t - 0.7) / 0.3)) + 0.05 * jolt
+    return doctor_cell(G, G.STAND, bow, 0.1 + 0.3 * t, jolt * 0.8, t, jolt)
+
+
+TURNS = 20
 
 
 def ball_cell(k):
@@ -253,8 +324,8 @@ def doctor(G):
         cells.append((G.STAND, 0.04, 0.12, 0.9 * math.sin(-0.9)) if still else (G.walk(i * 8 / W, 0.6, 0.9), 0.1, 0.35, sway))
     made = [doctor_cell(G, *q) for q in cells]
     G.HIT["final1"] = [[h for _, h in made]]
-    G.SETS["final1"] = {"walk": W, "gaits": 1, "cycles": [58.0], "stand": W, "roll": W + 1, "rolls": 16, "lie": W}
-    G.sheet([[im for im, _ in made] + [ball_cell(k / 4) for k in range(16)]], "final1.png")
+    G.SETS["final1"] = {"walk": W, "gaits": 1, "cycles": [58.0], "stand": W, "roll": W + 1, "rolls": 16, "lie": W, "turn": W + 17, "turns": TURNS}
+    G.sheet([[im for im, _ in made] + [ball_cell(k / 4) for k in range(16)] + [im for im, _ in (turning(G, i, TURNS) for i in range(TURNS))]], "final1.png")
 
 
 def sleeves(steps):

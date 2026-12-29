@@ -389,8 +389,8 @@ var splats: Array[Dictionary] = []  ## 터진 자리의 얼룩
 
 func _draw_bursts() -> void:
 	for b in bursts:
-		draw_set_transform(b.at, 0.0, Vector2(b.flip, 1) * (0.75 if b.small else 1.0))
-		draw_texture_rect_region(BURST, Rect2(-88, -92, 176, 144), Rect2(mini(11, int(b.t / BURST_PACE)) * 176, b.look * 144, 176, 144))
+		draw_set_transform(b.at, 0.0, Vector2(b.flip, 1))
+		draw_texture_rect_region(BURST, Rect2(-88, -92, 176, 144), Rect2(mini(11, int(b.t / BURST_PACE)) * 176, (b.look + (2 if b.small else 0)) * 144, 176, 144))
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -399,10 +399,10 @@ func _draw_splats() -> void:
 	for b in splats:
 		if b.t < b.get("late", 0.0):
 			continue
-		var k := clampf((b.t - b.get("late", 0.0)) / b.get("slow", 0.16), 0.2, 1.0) * (0.75 if b.small else 1.0)
-		ground.draw_set_transform(b.at, 0.0, Vector2(b.flip * k, k))
+		var step := mini(2 if b.small else 3, int((b.t - b.get("late", 0.0)) / b.get("slow", 0.16) * 4.0))
+		ground.draw_set_transform(b.at, 0.0, Vector2(b.flip, 1))
 		var dry := clampf(b.t / 6.0, 0.0, 1.0)
-		ground.draw_texture_rect_region(BURST, Rect2(-88, -36, 176, 72), Rect2(b.look * 176, 288, 176, 72), Color(1.0 - 0.3 * dry, 1.0 - 0.35 * dry, 1.0 - 0.3 * dry, clampf((SPLAT_TIME - b.t) / 5.0, 0.0, 1.0)))
+		ground.draw_texture_rect_region(BURST, Rect2(-88, -36, 176, 72), Rect2((b.look * 4 + step) * 176, 576, 176, 72), Color(1.0 - 0.3 * dry, 1.0 - 0.35 * dry, 1.0 - 0.3 * dry, clampf((SPLAT_TIME - b.t) / 5.0, 0.0, 1.0)))
 	ground.draw_set_transform(Vector2.ZERO)
 
 

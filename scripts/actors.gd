@@ -705,8 +705,6 @@ func _zombie_body(z: Zombie) -> void:
 		feet.x += sin(z.fuse * 70.0) * (0.4 + 1.6 * k)
 		if z.crawl:
 			size = 1.0 + 0.35 * k
-	elif z.state == "morph" and id != "final3":
-		size = lerpf(1.0, 0.7, z.timer / 2.0) + sin(z.timer * 40.0) * 0.04
 	if z.arm != "" and not z.guarding():
 		var hand := z.hand()
 		Art.draw_held(self, z.arm, Vector2(hand.x, hand.y), hand.z, z.face, tint, white)

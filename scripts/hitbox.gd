@@ -7878,7 +7878,7 @@ const SETS := {
 	"brute": {"walk": 24, "gaits": 1, "cycles": [39.1], "wind": 7, "hit": 7, "attack": 24, "kinds": 3, "slam": 66, "raise": 16, "smash": 12, "kneel": 94, "kneels": 10, "lie": 104},
 	"fused": {"walk": 24, "gaits": 1, "cycles": [42.0], "attack": 24, "wind": 22, "hit": 10, "kinds": 1, "swell": 18, "swell_at": 56, "hurt": 74, "hurts": 6, "lie": 74},
 	"boss20": {"gaits": 1, "walk": 24, "run": 24, "step": 16, "ready": 40, "readies": 12, "leap": 52, "leaps": 14, "dive": 66, "dives": 6, "stuck": 72, "stucks": 24, "bore": 96, "bores": 20, "erupt": 116, "erupts": 22, "roar": 138, "roars": 24, "slash": 162, "slashes": 14, "die": 176, "dies": 28, "lie": 203, "attack": 162, "kinds": 1, "wind": 5, "hit": 9, "cycles": [90.625, 208.0]},
-	"final1": {"walk": 24, "gaits": 1, "cycles": [58.0], "stand": 24, "roll": 25, "rolls": 16, "lie": 24},
+	"final1": {"walk": 24, "gaits": 1, "cycles": [58.0], "stand": 24, "roll": 25, "rolls": 16, "lie": 24, "turn": 41, "turns": 20},
 	"final2": {"walk": 24, "attack": 24, "fan": 38, "fans": 18, "vial": 56, "vials": 18, "whip": 74, "whips": 22, "inject": 96, "injects": 29, "reel": 125, "reels": 15, "run": 140, "leap": 156, "leaps": 21, "roar": 177, "roars": 20, "idle": 197, "idles": 16, "lie": 212, "gaits": 1, "kinds": 1, "cycles": [62.0], "wind": 7, "hit": 7},
 	"final3": {"gaits": 1, "walk": 24, "run": 24, "step": 16, "ready": 40, "readies": 12, "raise": 52, "raises": 12, "smash": 64, "smashes": 12, "roar": 76, "roars": 18, "slash": 94, "slashes": 14, "claw": 108, "claws": 14, "rise": 122, "rises": 24, "die": 146, "dies": 24, "lie": 169, "attack": 94, "kinds": 2, "wind": 5, "hit": 9, "cycles": [57.57575757575757, 116.0]},
 }

@@ -82,6 +82,7 @@ var leg_dmg := 0.0
 var down := 0.0  ## 0보다 크면 넘어져 있다
 var fall_dir := 1
 var fall_t := 9.0  ## 넘어지기 시작한 뒤 지난 시간
+var cried := false  ## 변하는 동안 한 번만 울부짖는다
 var crawl := false  ## 다리를 못 쓰게 되어 기어 다닌다
 var arm := ""  ## 들고 나온 근접 무기
 var arms := 2  ## 남은 팔. 가까운 팔(무기를 쥔 팔)부터 떨어진다
@@ -157,11 +158,16 @@ func pick_alt() -> void:
 
 
 ## 어느 그림을 쓰는지. 맞는 자리도 같은 이름으로 찾는다
+## 의사가 반쪽으로 찢어지기 직전까지
+func turning() -> bool:
+	return stage == 2 and state == "morph" and not cried
+
+
 func sheet() -> String:
 	if type == "boss":
 		return "boss20" if kind == 20 else "boss10"
 	if type == "final":
-		return "final%d" % stage
+		return "final1" if turning() else "final%d" % stage
 	return type + "_low" if crawl else type
 
 
@@ -221,6 +227,8 @@ func frame() -> int:
 		return _monster_frame(s)
 	if big() and state in ["slam", "kneel", "tremble", "hurl"] or big() and strike > 0.0 and (att == 9 or type == "fused"):
 		return _big_frame(s)
+	if turning():
+		return s.turn + _along(s.turns, (state_len - timer) / (state_len - MORPH_CRY))
 	if type == "final" and stage == 1:
 		return s.roll + posmod(int(anim / TAU * s.rolls), s.rolls) if state == "roll" else step if state == "walk" else int(s.stand)
 	if crawl and down > 0.0:
@@ -1448,6 +1456,9 @@ func _hover() -> void:
 	Sfx.cry(self)
 
 
+const MORPH_CRY := 0.5  ## 변신이 끝나기 이만큼 전에 울부짖는다
+
+
 ## 체력이 1/3 줄 때마다 다음 단계로 변한다
 func morph(g: Game) -> void:
 	stage += 1
@@ -1455,6 +1466,10 @@ func morph(g: Game) -> void:
 	y = Data.GROUND
 	vy = 0.0
 	set_state("morph", 2.0)
+	cried = false
+	if stage == 3:
+		g.fx.burst(Vector2(x, d), 70.0)  # 반쪽의 몸이 터져 안에서 기어 나온다
+		Sfx.play("burst")
 	g.hud.radio(Data.FINAL_LINES[stage - 2])
 	g.shake(10.0)
 	g.shots.clear()
@@ -1465,12 +1480,15 @@ func _morphing(g: Game) -> void:
 	g.shake(2.0)
 	if randf() < 0.4:
 		g.fx.blood(center(), Vector2.UP.rotated(randf_range(-1.2, 1.2)), 3, d)
-	if timer <= 0.0:
+	if timer <= MORPH_CRY and not cried:  # 껍질이 터져 나가며 울부짖는다
+		cried = true
 		_fit()
-		g.explode(Vector2(x, d), 80.0, 40.0, 0.0)
-		cooldown = 0.6
+		g.explode(Vector2(x, d), 80.0, 40.0, 0.0, {"gore": true})
 		Sfx.play("roar")
 		g.howl.burst(self, 1.1)
+	if timer <= 0.0:
+		_fit()
+		cooldown = 0.6
 		set_state("walk", 0.0)
 
 
@@ -1730,7 +1748,7 @@ func _half_frame(s: Dictionary) -> int:
 		return s.leap + 14 + _along(7, t) if att == 1 else s.attack + 7 + _along(7, t)
 	match state:
 		"fan", "vial", "whip", "inject", "reel": return s[state] + _along(s[state + "s"], k)
-		"morph": return s.roar + _along(10, k)
+		"morph": return s.roar + 7 + _along(s.roars - 7, 1.0 - timer / MORPH_CRY)
 		"pre_slash": return s.attack + _along(7, k)
 		"pre_charge": return s.leap + _along(5, k)
 		"charge": return s.run + posmod(int((state_len - timer) * 34.0), 16)
