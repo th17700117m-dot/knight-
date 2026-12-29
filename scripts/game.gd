@@ -864,7 +864,7 @@ func _use(id: String) -> void:
 		"nitro":
 			_throw_at(aim_spots(id)[0], {"kind": "ice", "sec": count, "more": power, "r": aim_radius(id)})
 		"pulse":
-			fx.ring(Vector2(player.x, player.y + player.d - 20.0), Data.PULSE_RADIUS, Color("8fe0ff"))
+			fx.pulse(player, Data.PULSE_RADIUS)
 			shake(5.0)
 			Sfx.play("tesla")
 			for z: Zombie in zombies.duplicate():
@@ -2186,7 +2186,7 @@ func _bullets(dt: float) -> void:
 				explode(Vector2(e.x, blast_d), b.blast, b.dmg, 0.0, {} if b.has("shell") else {"rocket": true})
 				if b.has("ice"):
 					pools.append({"at": Vector2(e.x, blast_d), "t": Data.ICE_TIME, "r": 78.0, "ice": true})
-					fx.ring(Vector2(e.x, Data.GROUND + blast_d), 78.0, Color("a8e4ff"), true)
+					fx.frost(Vector2(e.x, blast_d), 78.0)
 			elif b.has("burst"):
 				_burst(b, Vector2(e.x, blast_d))
 				fx.stick(e, b.v.angle(), false)
@@ -2907,8 +2907,7 @@ func _projectiles(dt: float) -> void:
 					if not z.dead and floor_dist(at, z.x, z.d) < n.r + z.w / 2.0:
 						z.freeze(n.sec, n.more)
 			elif n.get("kind", "") == "flash":
-				fx.light(Vector2(at.x, Data.GROUND + at.y - 20.0), n.r * 2.6, Color(1.0, 1.0, 0.95, 1.0), 0.45)
-				fx.ring(Vector2(at.x, Data.GROUND + at.y), n.r, Color.WHITE, true)
+				fx.dazzle(at, n.r)
 				Sfx.play("explode", 0.5)
 				Sfx.play("ready")
 				for z in zombies:

@@ -430,16 +430,9 @@ static func plasma(c: CanvasItem, pose: Array, at: Vector2, face: int, hit: floa
 static func _held(c: CanvasItem, kind: String, hand: Vector2, at: Vector2, face: int) -> void:
 	c.draw_set_transform(at + _flip(hand, face), 0.0, Vector2(face, 1))
 	match kind:
-		"shotgun":
-			c.draw_rect(Rect2(0, -3, 7, 4), Color("14101c"))
-			c.draw_rect(Rect2(1, -2, 4, 2), Color("b03028"))
-			c.draw_rect(Rect2(5, -2, 1, 2), Color("d8b050"))
-		"flame", "lmg":
-			c.draw_rect(Rect2(-3, -5, 9, 9), Color("14101c"))
-			c.draw_rect(Rect2(-2, -4, 7, 7), Color("5c6340"))
-		_:
-			c.draw_rect(Rect2(-1, -6, 5, 9), Color("14101c"))
-			c.draw_rect(Rect2(0, -5, 3, 7), Color("4a4e5c"))
+		"shotgun": Spray.prop(c, "shell", Vector2(-3, -4))
+		"flame", "lmg": Spray.prop(c, "box", Vector2(-4, -5))
+		_: Spray.prop(c, "mag", Vector2(-2, -6))
 	c.draw_set_transform(Vector2.ZERO)
 
 

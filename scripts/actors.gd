@@ -390,8 +390,7 @@ func _player(p: Player) -> void:
 	_guard(feet - Vector2(0, 31))
 	if g.stance_t > 0.0:
 		var c := Color("9fd8ff")
-		draw_arc(feet - Vector2(0, 30), 38.0, -PI / 2.0 - 1.1, -PI / 2.0 + 1.1, 20, Color(c, c.a * 0.55), 1.5, true)
-		draw_arc(feet - Vector2(0, 30), 38.0, 0.6, PI - 0.6, 20, Color(c, c.a * 0.3), 1.0, true)
+		Spray.stance(self, feet - Vector2(0, 31), p.face, Color(c, minf(1.0, g.stance_t * 3.0)), g.time_played)
 	if p.melee_out:
 		_hero_melee(p, feet, white)
 		return
@@ -434,18 +433,8 @@ func _holster(p: Player, feet: Vector2, far: bool) -> void:
 	elif p.moving:
 		sway = (0.26 if p.running else 0.16) * sin(p.anim * TAU / 8.0 + (PI if far else 0.0))
 	var dim := 0.62 if far else 1.0
-	var tone := func(h: String) -> Color:
-		var c := Color(h)
-		return Color(c.r * dim, c.g * dim, c.b * dim)
 	draw_set_transform_matrix(Transform2D(Vector2(p.face, 0), Vector2(0, 1), feet) * Transform2D(sway + (0.3 if p.running else 0.0), hip + (Vector2(5.0, -0.5) if far else Vector2(-3.0, 0.0))))
-	draw_rect(Rect2(-3, -2, 6, 3), tone.call("14100e"))  # 허리띠에 건 고리
-	draw_rect(Rect2(-2, -2, 4, 2), tone.call("5a3a22"))
-	draw_rect(Rect2(-3, 0, 6, 10), tone.call("14100e"))
-	draw_rect(Rect2(-2, 1, 4, 8), tone.call("5a3a22"))
-	draw_rect(Rect2(-2, 1, 1, 7), tone.call("7c5432"))
-	draw_rect(Rect2(-2, 3, 4, 1), tone.call("c8a050"))
-	if not far:  # 허벅지에 두른 끈
-		draw_rect(Rect2(-5, 7, 10, 1), tone.call("2c1c12"))
+	Spray.prop(self, "holster", Vector2(-4, -2), Color(dim, dim, dim))
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -730,20 +719,10 @@ func _zombie_body(z: Zombie) -> void:
 
 ## 보호막: 몸을 감싸는 얇은 막. 두 번 남으면 노랑, 한 번 남으면 파랑
 func _guard(mid: Vector2) -> void:
-	if g.guard_hit > 0.0:  # 막 깨진 겹이 부풀며 사라진다
-		draw_set_transform(mid, 0.0, Vector2(0.6, 1.0) * (1.0 + 0.35 * (1.0 - g.guard_hit)))
-		draw_arc(Vector2.ZERO, 38.0, 0.0, TAU, 48, Color(Data.GUARD_COLORS[mini(g.guard, 3)], g.guard_hit), 2.5, true)
+	if g.guard_hit > 0.0:  # 막 깨진 겹이 조각나 흩어진다
+		Spray.shatter(self, mid, Data.GUARD_COLORS[mini(g.guard, 3)], 1.0 - g.guard_hit)
 	if g.guard > 0:
-		var c: Color = Data.GUARD_COLORS[mini(g.guard, 4) - 1]
-		var t := g.time_played
-		draw_set_transform(mid, 0.0, Vector2(0.6, 1.0))
-		draw_circle(Vector2.ZERO, 37.0, Color(c, 0.07 + 0.02 * sin(t * 3.0)), true, -1.0, true)
-		draw_arc(Vector2.ZERO, 37.0, 0.0, TAU, 48, Color(c, 0.4), 1.3, true)
-		for i in 2:  # 막을 따라 도는 빛
-			var a := t * 1.3 + i * PI
-			draw_arc(Vector2.ZERO, 37.0, a, a + 0.9, 14, Color(c.lerp(Color.WHITE, 0.45), 0.9), 1.8, true)
-		draw_arc(Vector2(-3, -5), 27.0, -2.5, -1.7, 10, Color(1, 1, 1, 0.35), 1.6, true)
-	draw_set_transform(Vector2.ZERO)
+		Spray.dome(self, mid, Data.GUARD_COLORS[mini(g.guard, 4) - 1], g.time_played)
 
 
 ## 바리케이드 한 조각. 다친 뒤에만 남은 체력을 보인다
@@ -765,9 +744,7 @@ func _odd(o: Dictionary) -> int:
 func _decoy(c: Dictionary) -> void:
 	var at := Vector2(c.x, Data.GROUND + c.d)
 	var beat := fmod(c.t, 0.8) / 0.8
-	draw_set_transform(at.round(), 0.0, Vector2(1.0, 0.35))
-	draw_arc(Vector2.ZERO, c.r * (1.0 - beat), 0, TAU, 48, Color(1.0, 0.45, 0.3, 0.35 * beat), 3.0)
-	draw_set_transform(Vector2.ZERO)
+	Spray.ring(self, at, maxf(3.0, c.r * (1.0 - beat)), 0.35, 0.3 + 0.5 * (1.0 - beat), Color(1.0, 0.45, 0.3), 7)  # 끌어당기는 만큼 안으로 모여든다
 	_box(at.x - 6, at.y - 1, 14, 2, Color(0, 0, 0, 0.4))
 	g.fx.thing(2, at - Vector2(0, 6), 0.0, self)
 	if beat < 0.5:  # 꺼진 등
