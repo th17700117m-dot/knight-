@@ -245,9 +245,9 @@ def tunnel(s, x0, x1):
     s.rect(x + 2, 136, 80, 22, "#b4b8a4")
     s.rect(x + 2, 150, 80, 4, LINE)
     s.oval(x + 42, 152, 3, 3, "#e8e8dc")
-    s.text(x + 31, 136, "희주", "#1c2426")
-    s.text(x + 6, 140, "태호", "#5c6460", TINY)
-    s.text(x + 62, 140, "서연", "#5c6460", TINY)
+    s.text(x + 27, 136, "희주역", "#1c2426")
+    s.text(x + 3, 141, "태호역", "#5c6460", TINY)
+    s.text(x + 58, 141, "서연역", "#5c6460", TINY)
     s.splat(x + 60, 146, 9, "#5a1418")
     for x, t in ((x0 + 108, "12"), (x0 + 330, "13"), (x0 + 520, "14")):  # 거리 표지
         s.box(x, 136, 16, 12, "#a89038")
@@ -514,17 +514,17 @@ def route_map(s, x, y):
         b.text(x + 6, y + 3, "노선도", "#dfe4d4", TINY)
         b.oval(x + 86, y + 7, 3, 3, "#dfe4d4")
         b.rect(x + 86, y + 6, 1, 3, LINE)
-        for c, pts in (("#a8502c", [(8, 44), (28, 44), (38, 36), (62, 36), (72, 41), (90, 41)]), ("#6c7a34", [(16, 15), (16, 32), (30, 46), (88, 46)])):
+        for c, pts in (("#a8502c", [(8, 44), (28, 44), (38, 36), (62, 36), (72, 41), (90, 41)]), ("#6c7a34", [(16, 30), (16, 32), (30, 46), (88, 46)])):
             for p, q in zip(pts, pts[1:]):
                 b.line(x + p[0], y + p[1], x + q[0], y + q[1], c, 2)
                 for t in (0, 0.5):
                     b.rect(x + p[0] + (q[0] - p[0]) * t - 1, y + p[1] + (q[1] - p[1]) * t - 1, 3, 3, "#ecebdc")
         b.rect(x + 8, y + 25, 82, 3, LINE)
-        for k, n in enumerate(("태호", "희주", "서연")):
+        for k, n in enumerate(("태호역", "희주역", "서연역")):
             a = x + 20 + k * 28
             b.oval(a, y + 26, 3, 3, "#22282a")
             b.oval(a, y + 26, 2, 2, "#c03028" if k == 1 else "#ecebdc")
-            b.text(a - 8, y + 14, n, "#8a2420" if k == 1 else "#2c3230", TINY)
+            b.text(a - 12, y + 14, n, "#8a2420" if k == 1 else "#2c3230", TINY)
         b.poly([(x + 93, y + 49), (x + 93, y + 34), (x + 82, y + 49)], "#6c6c60")
         b.rect(x + 14, y + 52, 68, 6, "#7c8478")  # 점자 안내
         for k in range(16):
@@ -682,14 +682,14 @@ def doors(s, em, x0, x1):
             for q in range(60, 77, 2):
                 b.rect(k, q, 1, 1, "#1c1410")
     # 문 위의 한 줄 노선도와 방면
-    s.rect(x0 + 20, 58, 80, 22, "#a8aea2")
-    s.rect(x0 + 20, 58, 80, 1, "#d0d4c8")
-    s.rect(x0 + 24, 74, 72, 2, LINE)
-    for k, n in enumerate(("태호", "희주", "서연")):
-        a = x0 + 34 + k * 26
+    s.rect(x0 + 15, 58, 86, 22, "#a8aea2")
+    s.rect(x0 + 15, 58, 86, 1, "#d0d4c8")
+    s.rect(x0 + 19, 74, 78, 2, LINE)
+    for k, n in enumerate(("태호역", "희주역", "서연역")):
+        a = x0 + 31 + k * 28
         s.oval(a, 74, 2, 2, "#22282a")
         s.rect(a - 1, 73, 3, 3, "#c03028" if k == 1 else "#e8e8dc")
-        s.text(a - 8, 61, n, "#8a2420" if k == 1 else "#2c3230", TINY)
+        s.text(a - 12, 61, n, "#8a2420" if k == 1 else "#2c3230", TINY)
     s.rect(x0 + 226, 58, 100, 22, "#1f4a54")
     s.rect(x0 + 226, 58, 100, 1, "#5c8a92")
     s.oval(x0 + 239, 69, 7, 7, "#b8bcae")
@@ -1019,7 +1019,7 @@ def platform():
     bins(s, 306)
     em().rect(180, 121, 5, 3, "#ffe0a0")
     st.light(150, 140, 74, 0.8, WARM)
-    sign(s, em, 208, 56, 104, "희주", sub="승강장")
+    sign(s, em, 208, 56, 104, "희주역", sub="승강장")
 
     doors(s, em, 345, 690)
 
@@ -1030,9 +1030,9 @@ def platform():
         b.rect(773, 118, 158, 6, LINE)
         b.oval(852, 121, 5, 5, "#d8dccc")
         b.oval(852, 121, 3, 3, "#a03028")
-        b.text(840, 102, "희주", "#1c2426")
-        b.text(788, 107, "태호", "#4c5450", TINY)
-        b.text(896, 107, "서연", "#4c5450", TINY)
+        b.text(834, 102, "희주역", "#1c2426")
+        b.text(786, 107, "태호역", "#4c5450", TINY)
+        b.text(892, 107, "서연역", "#4c5450", TINY)
         for a, t in ((778, -1), (926, 1)):  # 앞뒤 역 화살표
             b.poly([(a + 3 * t, 111), (a - 2 * t, 107), (a - 2 * t, 115)], "#4c5450")
         for k in range(12):  # 역 번호와 로마자
