@@ -90,6 +90,14 @@ func muzzle_of(which: int) -> Vector2:
 	return gun_at() + Vector2(m.x * face, m.y)
 
 
+## 두 총구는 저마다 조준점을 겨눈다. 조준점이 아주 가까우면 심하게 꺾이지 않게 조금만 튼다
+func aim_of(which: int, to: Vector2) -> float:
+	if Hitbox.MUZZLES[weapon].size() < 2:
+		return aim
+	var m := muzzle_of(which)
+	return aim + clampf(wrapf((to - m).angle() - aim, -PI, PI), -0.14, 0.14) * clampf((m.distance_to(to) - 12.0) / 30.0, 0.0, 1.0)
+
+
 ## 총을 받친 어깨. 쏘면 총구 반대쪽으로 밀렸다가 돌아온다
 func gun_at() -> Vector2:
 	return pivot() - Vector2.from_angle(aim) * recoil * KICK
@@ -252,7 +260,10 @@ func tick(dt: float, g: Game) -> void:
 		racked = true
 		if not melee_out:
 			g.fx.casing(pivot() + Vector2.from_angle(aim) * 13.0, face, weapon, Data.GROUND + d)
-			Sfx.play("click", 0.8)
+			if w.base == "sniper":
+				Sfx.play("bolt2" if weapon.ends_with("2") else "bolt", 0.9, 0.03)
+			else:
+				Sfx.play("click", 0.8)
 	if not melee_out and not running:
 		if w.has("heat"):
 			_laser(g, w)
@@ -406,7 +417,7 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 		reload_t -= dt
 		if not dropped and reload_t < reload_total * 0.88:
 			_eject(g)
-		if not clicked and reload_t < reload_total * 0.24:  # 탄이 들어가는 순간
+		if not clicked and reload_t < reload_total * (1.0 - Holds.SEAT if w.base == "rpg" else 1.0 - Holds.GRAB if weapon == "pistol2" else 0.24):  # 탄이 들어가는 순간
 			clicked = true
 			Sfx.play("reload")
 		if reload_t <= 0.0:
@@ -471,7 +482,7 @@ func _shoot(g: Game, w: Dictionary, power := 0.0) -> void:
 		m = pivot()
 	for shot in 2 if randf() < Data.DOUBLE_SHOT * g.perk("double") else 1:
 		for i in int(w.pellets):
-			var a := aim + deg_to_rad(randf_range(-1.0, 1.0) * spread_now())
+			var a := aim_of(hand, g.input.aim) + deg_to_rad(randf_range(-1.0, 1.0) * spread_now())
 			if w.has("slug") and i == 0:  # 부채꼴 한가운데로 곧게 나가는 큰 탄환
 				g.add_bullet(m - Vector2.from_angle(aim) * 14.0 * shot, aim, w, dmg * float(w.slug), opt)
 				g.bullets[-1].life *= 2.0
@@ -497,7 +508,7 @@ func _shoot(g: Game, w: Dictionary, power := 0.0) -> void:
 	racked = not (w.has("shell") or Data.BOLTS.has(w.base))
 	if racked:
 		g.fx.casing(pivot() + Vector2.from_angle(aim) * 13.0, face, weapon, Data.GROUND + d)
-	Sfx.play(w.base)
+	Sfx.shot(weapon, w.base, Data.stage(g.night) > 0)
 
 
 func _kickback(g: Game, w: Dictionary) -> void:
@@ -572,6 +583,14 @@ func _holster(dt: float, g: Game) -> void:
 func _eject(g: Game) -> void:
 	dropped = true
 	var a := Holds.local(aim, face)
+	if weapon == "pistol2":  # 탄창이 아니라 총을 통째로 버린다
+		var two := Holds.twin(a, Holds.TOSS - 0.001)
+		for i in 2:
+			var at: Vector2 = pivot() + Vector2(two[i][0].x * face, two[i][0].y)
+			g.fx.litter("twin%d" % (i + 1), at, d, Vector2(face * [95.0, -60.0][i] + vx * 0.4, [-150.0, -95.0][i]), face)
+			g.fx.pieces[-1].rot = two[i][1] * face
+			g.fx.pieces[-1].spin = face * [-13.0, 11.0][i]
+		return
 	var list: Array = Data.DROPS.get(weapon, [])
 	for i in list.size():
 		var at := (Holds.HIP.get(weapon, Vector2.ZERO) as Vector2) + Holds.port(weapon).rotated(a)

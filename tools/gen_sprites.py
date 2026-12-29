@@ -523,7 +523,7 @@ def kneeling(look, lean, n=8):
 def hero():
     look = Look(JACKET, SLEEVE, JEANS, gas_mask, coat=True, extra=coat_gear)
     row = [person(look, **q) for q in hero_steps()]
-    SETS["hero"] = {"walk": STEP, "run": STEP, "idle": STEP * 2, "idles": BREATH, "jump": len(row), "jumps": 6, "roll": len(row) + 6, "rolls": 12, "kneel": len(row) + 18, "kneels": 8}
+    SETS["hero"] = {"walk": STEP, "run": STEP, "idle": STEP * 2, "idles": BREATH, "jump": len(row) - 6, "jumps": 6, "roll": len(row), "rolls": 12, "kneel": len(row) + 12, "kneels": 8}
     row += [roll_frame(look, k / 3) for k in range(12)] + kneeling(look, 0.03)
     sheet([row], "hero.png")
 
@@ -749,6 +749,9 @@ def upright(s, path, gaits):
         n = 24
         sets["kinds"], sets["swell"] = 1, n
         out += [(mix(stand, wide, i / (n - 1)), i / (n - 1), 0) for i in range(n)]
+        knee = ([(1.3, 1.4), (-0.1, 1.55)], [(0.7, 0.9), (0.35, 0.5)], 0.22, 0.4, 0.2)  # 배가 무거워 넘어지지는 않고 한쪽 무릎만 꿇는다
+        sets["kneel"], sets["kneels"] = len(out), 8
+        out += [(mix(stand, knee, (i / 7) ** 1.4), 0.0, 0) for i in range(8)]
     else:
         all_ = attacks(s)
         sets["kinds"] = len(all_)
@@ -1354,8 +1357,8 @@ DOGS = [
 ]
 
 
-DOG_SETS = {"run": 0, "prowl": 24, "crouch": 48, "leap": 54, "leaps": 12, "skid": 66, "skids": 4, "bite": 70, "wind": 5, "hit": 6, "hurt": 81, "hurts": 5, "tumble": 86, "tumbles": 14, "lie": 99}
-DOG_CELLS = 100
+DOG_SETS = {"run": 0, "prowl": 24, "crouch": 48, "leap": 54, "leaps": 12, "skid": 66, "skids": 4, "bite": 70, "wind": 5, "hit": 6, "hurt": 81, "hurts": 5, "tumble": 86, "tumbles": 14, "lie": 99, "cower": 100, "cowers": 14}
+DOG_CELLS = 114
 
 
 def dog_still(front, back, bend=0.35):
@@ -1408,6 +1411,16 @@ def dog_poses():
     for i in range(n):
         q = i / (n - 1) * 7
         out.append(dict(pitch=0.0, up=0.0, head=(-1, -1), leg=still(0.5 - 0.06 * q, 0.1 + 0.05 * q, 0.9), jaw=0.6, turn=-math.pi * 0.94 * (q / 7) ** 0.8, tail=-2))
+    # 깨갱: 0~2 고개를 젖히며 움찔, 3~8 꼬리를 말고 낮게 뒷걸음, 9~11 웅크려 떤다, 12~13 일어선다
+    yelp = dict(pitch=-0.3, up=-2.0, head=(-6, -4), leg=still(0.75, 0.35, 0.8), jaw=2.0, tail=6, shy=True)
+    cower = dict(pitch=-0.16, up=-6.0, head=(-7, 7), leg=still(0.75, 1.0, 1.75), jaw=0.2, tail=9, shy=True)
+    out += [dict(dog_mix(hurt, yelp, t), shy=True) for t in (0.6, 1.0, 0.8)]
+    for i in range(6):
+        ph = -i / 6 * math.tau
+        out.append(dict(pitch=-0.12, up=-4.6 + 0.5 * math.sin(ph * 2), head=(-6, 6), jaw=0.5, tail=9, shy=True,
+                        leg=lambda off, front, ph=ph: (math.sin(ph + off) * 0.34 + (0.45 if front else 0.6), 1.15 + max(0, math.cos(ph + off)) * 0.5)))
+    out += [dict(cower, head=(-7 + q, 7), up=-6.0 + r) for q, r in ((0, 0), (0.8, 0.3), (-0.6, 0))]
+    out += [dict(dog_mix(cower, stand, 0.4), shy=True), dog_mix(cower, stand, 0.75)]
     assert len(out) == DOG_CELLS
     return out
 
@@ -1444,7 +1457,11 @@ def dog():
                 c.turned = (math.cos(t), math.sin(t), 0.0, by, 0.0, by)
             leg(fx - 1, fy, 1.2, True, dark)
             leg(bx + 1, by, 4.0, False, dark)
-            c.limb((bx - 3, by - 2), (bx - 2 - b["tail"], by - 2 - b["tail"] * 0.3 + pose.get("tail", 0)), 1.6, 0.7, coat)
+            if pose.get("shy"):  # 꼬리를 뒷다리 사이로 만다
+                c.limb((bx - 3, by - 1), (bx - 5, by + 4), 1.6, 1.2, coat)
+                c.limb((bx - 5, by + 4), (bx - 5 + b["tail"] * 0.8, by + 9), 1.2, 0.7, coat)
+            else:
+                c.limb((bx - 3, by - 2), (bx - 2 - b["tail"], by - 2 - b["tail"] * 0.3 + pose.get("tail", 0)), 1.6, 0.7, coat)
             mid = (0, (fy + by) / 2)
             c.limb((bx, by - 1), mid, 4.6 * T, 4.2 * T, coat)
             c.limb(mid, (fx, fy - 0.5), 4.8 * T, 6.2 * T, coat)
@@ -1463,7 +1480,9 @@ def dog():
             c.limb((nx + 2, ny + 4), (nx + far, ny + 5 + 1.8 * jaw), 1.4, 0.9, face)
             c.line((nx + 3, ny + 3.6), (nx + 1.5 + far, ny + 3.4), "#d8ceb0")
             c.dot(nx + 2 + far, ny + 0.6, "#120e14", 2, 2)
-            if b["ear"] == "flop":
+            if pose.get("shy"):  # 귀를 뒤로 눕힌다
+                c.limb((nx - 1, ny - 2.5), (nx - 6.5, ny - 1.0), 1.7, 1.0, dark)
+            elif b["ear"] == "flop":
                 c.limb((nx - 1.5, ny - 2.5), (nx - 2.5, ny + 2.5), 1.6, 1.3, dark)
             else:
                 w = 4.5 if b["ear"] == "up" else 3.2

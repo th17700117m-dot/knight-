@@ -41,7 +41,7 @@ func _ready() -> void:
 	Save.load_game()
 	# ONLY=_evo_rules,_wave_rules 처럼 고르면 그것만 돌린다. 여러 개를 나눠 한꺼번에 돌릴 때 쓴다
 	var only := OS.get_environment("ONLY")
-	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_sound_rules", "_full_runs", "_bestiary_rules", "_intro_rules", "_detail_rules", "_laser_rules", "_wound_rules", "_frame_rules"]:
+	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_sound_rules", "_full_runs", "_bestiary_rules", "_intro_rules", "_detail_rules", "_laser_rules", "_wound_rules", "_frame_rules", "_feel_rules"]:
 		if only == "" or only.split(",").has(rule):
 			call(rule)
 	for spare in ["", ".bak", ".tmp", ".broken"]:
@@ -3071,4 +3071,142 @@ func _sound_rules() -> void:
 	Save.music = before[2]
 	Sfx.apply_volume()
 	Save.run = {}
+	g.free()
+
+
+## v0.5를 해 보고 나온 의견들
+func _feel_rules() -> void:
+	# 총구에서 곧게 나간 줄이 조준점을 지난다
+	for id: String in Data.WEAPONS:
+		for to in [Vector2(260, -30), Vector2(140, 60), Vector2(300, 5)]:
+			var a := Holds.aim(id, to)
+			var from := Vector2.ZERO
+			for k in Hitbox.MUZZLES[id].size():
+				from += Holds.muzzle(id, a, k) / Hitbox.MUZZLES[id].size()
+			_near(1.0 + absf((to - from).dot(Vector2.from_angle(a).orthogonal())), 1.0, id + " 탄이 조준점을 지난다")
+	# 설명은 두 줄을 넘지 않고, 이름은 칸에 다 들어간다
+	for id: String in Data.WEAPONS:
+		check(Ui.SMALL.get_string_size(Data.WEAPONS[id].name, 0, -1, 10).x <= 78.0, id + " 이름이 칸에 들어간다")
+	for id: String in Data.ACTIVES:
+		check(Ui.SMALL.get_string_size(Data.ACTIVES[id].name, 0, -1, 10).x <= 60.0, id + " 이름이 칸에 들어간다")
+	for list: Dictionary in [Data.PERKS, Data.ACTIVES, Data.WEAPONS, Data.MELEE]:
+		for id in list:
+			var text := str(list[id].get("desc", ""))
+			check(not "처치하면" in text and not "처치할 때" in text, "문구: " + text)
+	var g := new_game()
+	g.night = 4
+	g.phase = "fight"
+	_quiet(g)
+	g.to_spawn = 1
+	g.spawn_t = 9999.0
+	g.zombies.clear()
+	g.player.x = 200.0
+	g.cam_x = 320.0
+	# 걸음은 거리와 상관없이 늘 같다
+	var gone := []
+	for far in [400.0, 1200.0]:
+		g.zombies.clear()
+		var w := _dummy(g, "walker", g.player.x + far)
+		w.d = g.player.d
+		w.gait = 0
+		w.anim = 0.0
+		w.lane = 0.0
+		w.speed = 30.0
+		w.arm = ""
+		var was := w.x
+		for i in 120:
+			g.player.x = 200.0
+			w.tick(1.0 / 60.0, g)
+		gone.append(was - w.x)
+	_near(gone[1], gone[0], "멀리 있는 좀비도 같은 빠르기로 걷는다")
+	g.wave = 1
+	check(g._spawn_x() > g.cam_x + 340.0, "첫 무리는 화면 밖에서 나온다")
+	g.wave = 2
+	check(g._spawn_x() > g.cam_x + 340.0, "다음 무리도 화면 밖에서 나온다")
+	# 폭발 좀비는 무릎만 꿇는다
+	g.zombies.clear()
+	var b := _dummy(g, "bomber", 500.0)
+	b.topple(1)
+	check(b.down <= 0.0 and b.stun_t > 0.0 and b.knee_t > 0.0 and not b.can_fall(), "폭발 좀비는 무릎만 꿇는다")
+	b.cripple()
+	check(not b.crawl, "폭발 좀비는 기지 않는다")
+	b.knee_t = -Data.KNEE_REST - 0.1
+	b.stun_t = 0.0
+	b.fuse = 0.5
+	b.topple(1)
+	check(b.knee_t < 0.0, "터지려는 중에는 무릎을 꿇지 않는다")
+	# 기어 오는 침 좀비는 하늘로 쏘지 않는다
+	g.zombies.clear()
+	var s := _dummy(g, "spitter", 380.0)
+	s.cripple()
+	for i in 600:
+		g.player.hp = 100.0
+		s.x = maxf(s.x, 320.0)
+		s.tick(1.0 / 60.0, g)
+	check(g.acids.is_empty(), "기어 오는 침 좀비는 하늘로 쏘지 않는다")
+	# 개는 움츠려 물러나고 원숭이는 뒤로 뛴다. 연달아 맞아도 묶이지 않는다
+	for id in ["dog", "monkey"]:
+		g.zombies.clear()
+		var z := _dummy(g, id, 420.0)
+		z.d = g.player.d
+		z.topple(1)
+		check(z.down > 0.0 and not z.crawl, id + " 넘어진 것으로 친다")
+		var top := z.y
+		var at := z.x
+		for i in 70:
+			g.player.hp = 100.0
+			z.tick(1.0 / 60.0, g)
+			top = minf(top, z.y)
+			at = maxf(at, z.x)
+			check(z.frame() >= 0 and z.frame() < int(Art.info(z.skin()).cols), id + " 그림 칸")
+		check(at > 440.0, id + " 물러난다 %.0f" % at)
+		check(top < Data.GROUND - 12.0 if id == "monkey" else top == Data.GROUND, id + " 높이")
+		for i in 60:
+			z.tick(1.0 / 60.0, g)
+		check(z.down <= 0.0, id + " 다시 덤빈다")
+		z.topple(1)
+		check(z.down <= 0.0, id + " 바로 또 묶이지 않는다")
+	# 거인은 쓰러지고, 피와 조각은 수가 정해져 있고, 새 밤에는 흔적이 없다
+	g.kill_zombie(_dummy(g, "brute"), {})
+	check(g.fx.corpses[-1].has("fall"), "거인 시체가 쓰러진다")
+	var had := [g.kills, g.zombies.size(), g.fx.corpses.size()]
+	g.kill_zombie(_dummy(g, "fused"), {})
+	check(g.kills == had[0] + 1 and g.fx.corpses.size() >= had[2] + 4, "혼합 좀비는 일반 좀비 시체로 나뉘고 한 마리로 친다")
+	check(g.zombies.filter(func(z): return not z.dead).is_empty() or g.zombies.size() <= had[1] + 1, "나뉜 좀비는 살아 있지 않다")
+	for i in 60:
+		g.kill_zombie(_dummy(g, "walker"), {"dir": Vector2.RIGHT, "boom": i % 2 == 0, "chain": true})
+	check(g.fx.bits.drops.size() <= Gore.MAX_DROPS and g.fx.bits.bits.size() <= Gore.MAX_BITS and g.fx.bits.spurts.size() <= Gore.MAX_SPURTS, "피와 조각의 상한")
+	for i in 60:
+		g.fx.tick(1.0 / 60.0)
+	check(g.fx.bits.bits.any(func(q): return q.hits > 1), "조각이 바닥에 눕는다")
+	g.phase = "shop"
+	g.start_night()
+	check(g.fx.corpses.is_empty() and g.fx.bits.bits.is_empty() and g.fx.stains.is_empty(), "새 밤에는 전날 흔적이 없다")
+	# 뛸 때와 구를 때의 그림, 두 총의 조준선
+	var hero: Dictionary = Hitbox.SETS.hero
+	check(int(hero.kneel) + int(hero.kneels) == int(Art.info("hero").cols), "주인공 그림 칸")
+	var p := g.player
+	p.y = Data.GROUND - 20.0
+	p.vy = 0.0
+	check(p.frame() >= int(hero.jump) and p.frame() < int(hero.roll), "뛰는 동안 구르는 그림이 안 나온다")
+	p.y = Data.GROUND
+	p.weapon = "pistol2"
+	p.face = 1
+	for far in [60.0, 160.0, 300.0]:
+		var spot := p.pivot() + Vector2(far, 12)
+		p.aim = Holds.aim("pistol2", spot - p.pivot())
+		for i in 2:
+			var from := p.muzzle_of(i)
+			var miss := absf((spot - from).dot(Vector2.from_angle(p.aim_of(i, spot)).orthogonal()))
+			check(miss < (1.0 if far > 100.0 else 4.0), "두 총이 조준점에서 만난다 %.1f" % miss)
+	for i in 41:
+		for one in Holds.twin(0.1, i / 40.0):
+			check(one[3].length() < 26.0, "손이 닿는 자리")
+	# 탄두는 끼운 뒤에야 보인다
+	for id in ["rpg", "rpg2"]:
+		check(Holds.shown(id, true, 0.3) == id + "_empty" and Holds.shown(id, true, 0.8) == id, id + " 탄두")
+		for i in 21:
+			var pose := Holds.gun_pose(id, 0.2, 1.0, i / 20.0)
+			check(pose[4] == "" or Hitbox.DROPS.has(pose[4]), id + " 손에 든 탄두")
+	check(is_equal_approx(Holds.gun_pose("rpg", 0.2, 1.0, 1.0)[1], 0.2), "장전이 끝나면 다시 겨눈다")
 	g.free()

@@ -144,11 +144,12 @@ func _pointer() -> void:
 		return
 	# 쌍권총은 두 총구에서 한 줄씩 나간다
 	for i in Hitbox.MUZZLES[p.weapon].size():
-		_laser(p, p.muzzle_of(i))
+		_laser(p, p.muzzle_of(i), p.aim_of(i, g.input.aim), Hitbox.MUZZLES[p.weapon].size() > 1)
 
 
-func _laser(p: Player, from: Vector2) -> void:
-	var to := g.ray_end(from, p.aim)
+func _laser(p: Player, from: Vector2, angle: float, meet: bool) -> void:
+	var to := g.ray_end(from, angle)
+	var far := to
 	for z in g.zombies:
 		var hit := z.hit(from, to, 1.0)
 		if not hit.is_empty():
@@ -156,6 +157,13 @@ func _laser(p: Player, from: Vector2) -> void:
 	var k := 0.35 if p.overheated and Data.WEAPONS[p.weapon].has("heat") else (1.0 - p.tilt) * (1.0 if p.drawn >= 1.0 else 0.0)  # 장전하느라 총을 세우면 꺼진다
 	if k <= 0.0:
 		return
+	if meet and to == far:  # 두 줄은 조준점에서 만나고, 지나서는 흐려져 끝난다
+		var mid := from + Vector2.from_angle(angle) * minf(from.distance_to(g.input.aim), from.distance_to(to))
+		if from.distance_to(to) > from.distance_to(mid) + 1.0:
+			to = mid
+			for i in 5:
+				var a := mid + Vector2.from_angle(angle) * i * 9.0
+				draw_line(a, a + Vector2.from_angle(angle) * 9.0, Color(1.0, 0.14, 0.1, 0.5 * k * (1.0 - (i + 0.5) / 5.0)), 0.8, true)
 	# 모니터 해상도로 부드럽게 그린다. 한 칸보다 가늘어서 계단이 안 보인다
 	draw_line(from, to, Color(1.0, 0.1, 0.08, 0.16 * k), 2.4, true)
 	draw_line(from, to, Color(1.0, 0.14, 0.1, 0.75 * k), 0.8, true)
@@ -299,19 +307,36 @@ func _player(p: Player) -> void:
 	var id := p.weapon
 	if int(p.ammo[id]) <= 0 and Hitbox.ITEMS.has(id + "_empty"):
 		id += "_empty"
+	if p.reload_t > 0.0:
+		id = Holds.shown(id, true, 1.0 - p.reload_t / p.reload_total)
 	var at := gun_from(p)
 	var pose := gun_now(p, id)
 	if id == "lmg2":
 		_belt(p, pose, at)
 		id = "lmg2_t%d" % int(p.turn * 4.0)
-	Holds.draw(self, id, pose, at, p.face, white)
+	if id == "pistol2":
+		_holsters(p, feet)
+	if id == "pistol2" and p.reload_t > 0.0:
+		Holds.draw_twin(self, Holds.local(p.aim, p.face), 1.0 - p.reload_t / p.reload_total, at, p.face, white)
+	else:
+		Holds.draw(self, id, pose, at, p.face, white)
 	g.fx.marks.tip = gun_tip(p, p.hand)
 	if p.hot > 0.02:  # 오래 쏘면 총열이 달아오른다
 		var tip := Vector2(57, 0)
 		for i in 5:
 			var a: Vector2 = pose[0] + Vector2(34 + i * 4.8, 0).rotated(pose[1])
 			var b: Vector2 = pose[0] + tip.rotated(pose[1])
-			draw_line(at + Vector2(a.x * p.face, a.y), at + Vector2(b.x * p.face, b.y), Color(1.0, 0.22 + 0.08 * i, 0.05, 0.13 * p.hot), 9.0)
+			draw_line(at + Vector2(a.x * p.face, a.y), at + Vector2(b.x * p.face, b.y), Color(0.7, 0.16, 0.06, 0.09 * p.hot), 6.0)
+
+
+## 쌍권총을 쓰는 동안 허리에 찬 권총집
+func _holsters(p: Player, feet: Vector2) -> void:
+	for x in [-6.0, 2.0]:
+		var at := (feet + Vector2(x * p.face - 2.0, -27.0)).round()
+		draw_rect(Rect2(at + Vector2(0, -1), Vector2(5, 9)), Color("14100e"))
+		draw_rect(Rect2(at + Vector2(1, 0), Vector2(3, 7)), Color("5a3a22"))
+		draw_rect(Rect2(at + Vector2(1, 0), Vector2(1, 6)), Color("7c5432"))
+		draw_rect(Rect2(at + Vector2(1, 2), Vector2(3, 1)), Color("c8a050"))
 
 
 ## 총을 쥔 어깨
@@ -482,12 +507,9 @@ func _zombie(z: Zombie) -> void:
 	elif windup and fmod(z.timer, 0.16) > 0.08:
 		tint = Color(1.35, 0.8, 0.76) if z.big() or z.is_boss() else Color(1.7, 0.65, 0.6)
 	var feet := Vector2(z.x, z.y + z.d)
-	if z.down > 0.0 and not z.crawl:
+	if z.down > 0.0 and not z.crawl and not z.shy():
 		# 넘어지는 쪽에 맞춰 쓰러졌다가, 일어날 땐 되짚어 선다
 		var hop := maxf(0.0, sin((z.fall_t - 0.45) / 0.16 * PI)) * 3.0 if z.fall_t > 0.45 and z.fall_t < 0.61 else 0.0
-		if z.type == "dog":
-			_body(id, row, z.frame(), feet - Vector2(0, hop), z.face, tint, white)
-			return
 		var low := z.type + "_low"
 		var s: Dictionary = Hitbox.SETS[low]
 		var front := z.fall_dir == z.face

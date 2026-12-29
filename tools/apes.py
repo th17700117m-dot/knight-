@@ -102,8 +102,8 @@ MONKEYS = [
     dict(seed=14, kind="chimp", s=1.16, arm=(11.0, 10.8), leg=(7.8, 7.6), fat=1.06, tail=0),  # 침팬지
 ]
 M_SETS = {"run": 0, "hang": 24, "hangs": 16, "crouch": 40, "crouches": 6, "leap": 46, "leaps": 12, "land": 58, "lands": 6, "grab": 64, "grabs": 8,
-          "bite": 72, "wind": 5, "hit": 6, "hurt": 83, "hurts": 5, "tumble": 88, "tumbles": 14, "lie": 101, "walk": 24, "gaits": 1, "cycles": [54.0]}
-M_CELLS = 102
+          "bite": 72, "wind": 5, "hit": 6, "hurt": 83, "hurts": 5, "tumble": 88, "tumbles": 14, "lie": 101, "hop": 102, "hops": 6, "brace": 108, "braces": 6, "walk": 24, "gaits": 1, "cycles": [54.0]}
+M_CELLS = 114
 
 
 def monkey_poses(b):
@@ -145,6 +145,14 @@ def monkey_poses(b):
     n = M_SETS["tumbles"]
     out += [dict(ball, turn=-math.pi * (1.0 if i == n - 1 else 2 * i / (n - 1) * 1.5), hn=(16 * s, (4 - 3 * math.sin(i)) * s)) for i in range(n - 1)]
     out.append(dict(ball, hip=(-7 * s, 0), sh=(6 * s, 1 * s), head=(7 * s, 2 * s), tilt=0.1, hn=(15 * s, 9 * s), hf=(20 * s, -5 * s), fn=(-15 * s, 11 * s), ff=(-20 * s, 3 * s), turn=math.pi))
+    # 뒤로 폴짝: 0~5 몸을 젖혀 뜨고 다리를 모았다가 내려 디딘다, 6~11 한 손을 짚고 악을 쓴 뒤 일어선다
+    kick = dict(hip=at(-6, -14), sh=at(-2, -26), head=at(3, -5), tilt=-0.45, jaw=1.2, tail=0.8, hn=at(16, -30), hf=at(15, -20), fn=at(9, -4), ff=at(5, -2))
+    tuck = dict(kick, hip=at(-6, -19), sh=at(-1, -30), hn=at(14, -38), hf=at(15, -24), fn=at(9, -14), ff=at(5, -11), tilt=-0.3)
+    fall = dict(kick, hip=at(-9, -15), sh=at(4, -22), hn=at(15, -10), hf=at(12, -30), fn=at(-10, -2), ff=at(-3, -3), tilt=-0.1, tail=-0.4)
+    out += through([kick, tuck, fall], 6)
+    hold = dict(hip=at(-10, -9), sh=at(5, -13), head=at(7, -3), tilt=0.0, jaw=0.5, tail=0.9, hn=(13 * s, -1.4), hf=at(-6, -20), fn=(-13 * s, -1.4), ff=(-5 * s, -1.4))
+    yell = dict(hold, sh=at(4, -15), head=at(7, -5), tilt=-0.3, jaw=1.5, hf=at(-4, -26))
+    out += through([hold, yell, yell, stand], 6)
     assert len(out) == M_CELLS, len(out)
     return out
 

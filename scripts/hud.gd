@@ -432,10 +432,23 @@ func _belt() -> void:
 		var hot: bool = Data.WEAPONS[id].has("heat")
 		var n := int(p.ammo[id])
 		var full := g.mag_size(id)
-		var col := Ui.RED if (hot and p.overheated or n == 0) else Ui.HOT if n <= full * 0.25 and full > 4 else Ui.TEXT
+		var col := Ui.TEXT if hot else Ui.RED if n == 0 else Ui.HOT if n <= full * 0.25 and full > 4 else Ui.TEXT
 		var load := on and p.reload_t > 0.0
-		_slot(r, str(i + 1), Data.WEAPONS[id].name, on, Ui.TEXT, 1.0 - p.reload_t / p.reload_total if load else p.heat if hot and on else 0.0,
-			"%d%%" % roundi(p.heat * 100) if hot else str(n), col, id, Color("7a4a1c") if load else Color("7a2620"))
+		var fill := 0.0
+		var tone := Color("c8741e")
+		var cells := 0
+		if load:
+			fill = 1.0 - p.reload_t / p.reload_total
+			if Data.WEAPONS[id].has("shell"):  # 한 발 넣을 때마다 한 칸씩 찬다
+				fill = (n + fill) / full
+				cells = full if full <= 14 else 0
+		elif hot:  # 달아오를수록 어두운 붉은색에서 주황으로
+			fill = p.heat if on or p.heat > 0.02 else 0.0
+			tone = Color("7a1a1c").lerp(Color("ff7a2a"), p.heat * p.heat)
+		_slot(r, str(i + 1), Data.WEAPONS[id].name, on, Ui.TEXT, minf(fill, 0.999), "%d%%" % roundi(p.heat * 100) if hot else str(n), col, id, tone, 0.55 if load else 0.0, cells)
+		if hot and p.overheated:
+			var blink := 0.5 + 0.5 * sin(g.time_played * 16.0)
+			Plate.outline(view.get_canvas_item(), Plate.shape(r, Plate.cut(r)), Color(1.0, 0.16, 0.12, blink), 1.6)
 	if g.melee_id == "":
 		_hole(Rect2(196, BELT, 90, TALL), "3")
 	else:
@@ -482,45 +495,47 @@ func _hole(r: Rect2, key: String) -> void:
 	view.draw_string(Ui.TINY, Vector2(r.position.x + 5.5, r.end.y - 4.0), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.6, 0.63, 0.68, 0.55))
 
 
-## 칸에 다 들어가는 가장 큰 글씨로 이름을 쓴다
-func _name(at: Vector2, text: String, room: float, col: Color) -> void:
-	var small := Ui.SMALL.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x > room
-	view.draw_string(Ui.TINY if small else Ui.SMALL, at, text, HORIZONTAL_ALIGNMENT_LEFT, room, 8 if small else 10, col)
-
-
-## 아래쪽 칸 하나. 왼쪽에 그림과 단축키, 그 오른쪽 위에 이름, 오른쪽 아래에 남은 수. 그림이 없으면 단축키 옆에 이름을 쓴다
+## 아래쪽 칸 하나. 윗줄은 이름, 아랫줄은 단축키, 그림, 남은 수. 이름은 길이와 상관없이 같은 글씨다
 var filled := {}  ## 칸마다 바로 전에 차 있던 정도
 var shine := {}  ## 막 다 찬 칸의 반짝임이 남은 시간
 
 
-## 칸 모양 그대로 아래에서 위로 차오른다. 아직 안 찬 위쪽은 어둡다
-func _rise(r: Rect2, fill: float, col: Color) -> void:
+## 칸 모양 그대로 왼쪽에서 오른쪽으로 찬다. 끝은 도트로 울퉁불퉁하고, 아직 안 찬 쪽은 shade 만큼 어둡다
+## cells: 한 발씩 넣는 총은 그만큼 칸이 나뉜다
+func _pour(r: Rect2, fill: float, col: Color, shade := 0.55, cells := 0) -> void:
 	var in_ := r.grow(-1.0)
 	var pts := Plate.shape(in_, Plate.cut(r))
-	var y := in_.end.y - in_.size.y * fill
-	for part in [[Rect2(in_.position, Vector2(in_.size.x, y - in_.position.y)), Color(0.02, 0.02, 0.03, 0.62)], [Rect2(in_.position.x, y, in_.size.x, in_.end.y - y), Color(col, 0.5)]]:
-		var b: Rect2 = part[0]
-		if b.size.y < 0.2:
-			continue
-		for cut in Geometry2D.intersect_polygons(pts, PackedVector2Array([b.position, Vector2(b.end.x, b.position.y), b.end, Vector2(b.position.x, b.end.y)])):
-			view.draw_colored_polygon(cut, part[1])
-			if part[1].a < 0.6:  # 차오르는 윗면
-				var left := INF
-				var right := -INF
-				for p in cut:
-					if absf(p.y - y) < 0.1:
-						left = minf(left, p.x)
-						right = maxf(right, p.x)
-				if right > left:
-					view.draw_rect(Rect2(left, y, right - left, 1.0), Color(col.lightened(0.45), 0.9))
+	var x := in_.position.x + in_.size.x * fill
+	var edge := PackedVector2Array()  # 채워진 쪽의 끝선 (위에서 아래로)
+	var rows := ceili(in_.size.y / 2.0)
+	for i in rows:
+		var bump: float = x + [0.0, 1.5, 0.5, 2.0, 1.0, 0.0, 1.5][(i * 3 + int(g.time_played * 7.0)) % 7] - 1.0
+		edge.append(Vector2(bump, in_.position.y + i * 2.0))
+		edge.append(Vector2(bump, minf(in_.end.y, in_.position.y + (i + 1) * 2.0)))
+	var back := edge.duplicate()
+	back.reverse()
+	var full := PackedVector2Array([in_.position - Vector2(2, 0)]) + edge + PackedVector2Array([Vector2(in_.position.x - 2.0, in_.end.y)])
+	var rest := PackedVector2Array([Vector2(in_.end.x + 3.0, in_.position.y), Vector2(in_.end.x + 3.0, in_.end.y)]) + back
+	for cut in Geometry2D.intersect_polygons(pts, full):
+		view.draw_colored_polygon(cut, Color(col, 0.55))
+	if shade > 0.0:
+		for cut in Geometry2D.intersect_polygons(pts, rest):
+			view.draw_colored_polygon(cut, Color(0.02, 0.02, 0.03, shade))
+	for i in rows:  # 밝은 끝선
+		var at := edge[i * 2]
+		if Geometry2D.is_point_in_polygon(at + Vector2(-1.0, 1.0), pts):
+			view.draw_rect(Rect2(at.x - 1.0, at.y, 1.0, edge[i * 2 + 1].y - at.y), Color(col.lightened(0.45), 0.9))
+	for i in range(1, cells):
+		var cx := in_.position.x + in_.size.x * i / cells
+		view.draw_rect(Rect2(cx, in_.position.y + 2.0, 0.6, in_.size.y - 4.0), Color(0.02, 0.02, 0.03, 0.55))
 
 
-func _slot(r: Rect2, key: String, text: String, on: bool, col: Color, fill := 0.0, count := "", count_col := Ui.TEXT, art := "", fill_col := Color("2f4a5e")) -> void:
+func _slot(r: Rect2, key: String, text: String, on: bool, col: Color, fill := 0.0, count := "", count_col := Ui.TEXT, art := "", fill_col := Color("5c6672"), shade := 0.55, cells := 0) -> void:
 	var to := view.get_canvas_item()
 	var line := r.end.y - 4.0
 	Plate.paint(to, r, Color("4a4238") if on else Color("282c32"), Ui.HOT if on else Color("5a616b"))
 	if fill > 0.0 and fill < 1.0:
-		_rise(r, fill, fill_col)
+		_pour(r, fill, fill_col, shade, cells)
 	if key != "":  # 쿨타임이나 장전이 막 끝나면 테두리가 한 번 반짝인다
 		var was := float(filled.get(key, 1.0))
 		if fill >= 1.0 and was > 0.0 and was < 1.0 or fill == 0.0 and was > 0.9 and was < 1.0:
@@ -533,23 +548,23 @@ func _slot(r: Rect2, key: String, text: String, on: bool, col: Color, fill := 0.
 			Plate.outline(to, pts, Color(1.0, 0.95, 0.8, glint / 0.4), 1.6)
 	var x := r.position.x + 5.5
 	var bright := 1.0 if on else 0.85
-	var left := 0.0  # 그림이 차지한 폭
 	if art != "":
-		left = 25.0 if r.size.x > 70.0 else 14.0 if key == "" else r.size.x - 11.0 if count == "" else 15.0
-		_art(art, Rect2(x, r.position.y + (2.5 if key != "" else 3.0), left, 11.5 if key != "" else 21.0), bright)
+		if text != "":
+			_art(art, Rect2(x + 9.0, r.position.y + 13.5, 34.0 if count != "" else 48.0, 11.0), bright)
+		else:
+			var left := 14.0 if key == "" else r.size.x - 11.0 if count == "" else 15.0
+			_art(art, Rect2(x, r.position.y + (2.5 if key != "" else 3.0), left, 11.5 if key != "" else 21.0), bright)
 	if key != "":
 		view.draw_string(Ui.TINY, Vector2(x, line), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("ffd9a8") if on else Color("8f959f"))
 	var width := 0.0
 	if count != "":
-		var big := count.length() < 3
-		var font: Font = Ui.BOLD if big else Ui.SMALL if r.size.x > 60.0 else Ui.TINY
-		var size := 12 if big else 10 if r.size.x > 60.0 else 8
+		# 자릿수가 바뀌어도 글자 크기와 밑선은 그대로다
+		var font: Font = Ui.TINY if key == "" else Ui.SMALL
+		var size := 8 if key == "" else 10
 		width = font.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 2.0
 		view.draw_string(font, Vector2(r.end.x - width - 4.0, line), count, HORIZONTAL_ALIGNMENT_LEFT, -1, size, count_col)
-	if art != "" and text != "":
-		_name(Vector2(x + left + 3.0, r.position.y + (12.0 if count != "" else 17.0)), text, r.end.x - 3.0 - x - left - 3.0, col)
-	elif text != "":
-		_name(Vector2(x + 2.0, r.position.y + 12.0), text, r.end.x - 4.0 - x, col)
+	if text != "":
+		view.draw_string(Ui.SMALL, Vector2(r.position.x + 8.0, r.position.y + 11.5), text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 10.0, 10, col)
 
 
 ## 물건 그림을 칸 안에 꽉 차게 그린다. 무기는 손에 든 것과 같은 누운 그림을 쓴다

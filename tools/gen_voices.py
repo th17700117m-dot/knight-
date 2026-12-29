@@ -233,6 +233,15 @@ def bark(i):
     return mix(one(f), at(0.26, one(f * 0.94) * 0.9)) if i != 1 else mix(one(f, 0.2), at(0.05, growl(2)[: count(0.4)] * 0.3 * hump(0.4, 0.05, 0.2)))
 
 
+def yelp(i):
+    """깨갱: 높이 치솟았다 떨어지는 짧은 비명, 뒤에 낑낑"""
+    def one(f, d):
+        s = cords(curve(d, (0, f * 0.7), (0.18, f * 1.5), (0.5, f * 1.15), (1, f * 0.6)), 0.25, 0.3)
+        return mouth(s, [(0, [900, 1700, 3000]), (0.3, [1300, 2300, 3600]), (1, [800, 1600, 2900])], 1.3) * hump(d, 0.01, 0.08)
+    a, b = one([620, 700][i], 0.2), one([540, 600][i], 0.15)
+    return mix(a / np.abs(a).max(), at(0.24, b / np.abs(b).max() * 0.5))
+
+
 def bomber(i):
     d = [1.1, 1.3][i]
     low = throat(d, [(0, 82), (0.5, 92), (1, 70)], [(0, MM), (0.5, OH), (1, MM)], 0.6, 0.3, 0.2, 0.4, 1.3, 0.88)
@@ -467,7 +476,7 @@ def step_ward(i):
 # 이름: (만드는 함수, 변형 수, 들리는 부분의 평균 dB)
 MADE = {
     "moan_m": (lambda i: moan(i, "m"), 3, -21), "moan_f": (lambda i: moan(i, "f"), 3, -21),
-    "runner": (runner, 3, -21), "growl": (growl, 3, -20), "bark": (bark, 3, -18), "bomber": (bomber, 2, -20), "swell": (lambda i: swell(), 1, -15),
+    "runner": (runner, 3, -21), "growl": (growl, 3, -20), "bark": (bark, 3, -18), "yelp": (yelp, 2, -17), "bomber": (bomber, 2, -20), "swell": (lambda i: swell(), 1, -15),
     "spitter": (spitter, 3, -19), "armor": (armor, 3, -20), "firemask": (firemask, 2, -21), "brute": (brute, 2, -16), "brutestep": (brutestep, 2, -15),
     "fused": (fused, 3, -18), "monkey": (monkey, 3, -20), "beat": (lambda i: beat(), 1, -14), "ape": (ape, 2, -10.5), "apehuff": (apehuff, 3, -12),
     "pigeon": (pigeon, 2, -22), "crow": (crow, 2, -23), "eagle": (eagle, 2, -19), "beep": (lambda i: beep(), 1, -17),

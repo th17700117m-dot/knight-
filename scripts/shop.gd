@@ -12,6 +12,7 @@ var tab := 0
 var page := 0
 var arming := false  ## 생존자에게 무기를 주는 창이 열려 있다
 var peek := -1  ## 성능을 보여 줄 줄. 시프트를 누른 채 마우스를 올린, 이미 산 무기 하나뿐이다
+var scrolled := 0.0  ## 가진 것 목록을 내려 본 만큼
 var found := ""  ## 방금 알아낸 조합
 
 
@@ -28,6 +29,7 @@ func _ready() -> void:
 func open() -> void:
 	visible = true
 	arming = false
+	scrolled = 0.0
 	found = ""
 	refresh()
 	if g.offers.any(func(o): return not o.is_empty() and int(o.tier) >= 4):
@@ -485,7 +487,8 @@ func _card(i: int) -> void:
 	Ui.label(root, Rect2(x + 6, y + 3, 90, 16), it.name, col, Ui.BOLD)
 	if owned:  # 이미 가진 스킬
 		var w := Ui.BOLD.get_string_size(it.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-		Ui.label(root, Rect2(x + 8 + w, y + 3, 60, 16), "(업그레이드)", col, Ui.SMALL, 10)
+		var tight := 8 + w + _width("(업그레이드)") > 142.0 - _width(Data.TIERS[tier])
+		Ui.label(root, Rect2(x + 8 + w, y + 3, 60, 16), "(업그레이드)", col, Ui.TINY if tight else Ui.SMALL, 8 if tight else 10)
 	Ui.label(root, Rect2(x + 84, y + 3, 60, 16), Data.TIERS[tier], col, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 	Ui.label(root, Rect2(x + 6, y + 20, 138, 26), desc, Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_LEFT, true)
 	Ui.label(root, Rect2(x + 6, y + 49, 76, 18), kind, Ui.GOLD if kind.begins_with("조합") else Ui.DIM, Ui.SMALL, 10)
@@ -499,25 +502,28 @@ func _owned() -> void:
 	var skills := []
 	var stats := []
 	for a in g.actives:
-		skills.append(["%s (%s)" % [Data.ACTIVES[a.id].name, Data.TIERS[g.rank(a.id)]], Data.TIER_COLORS[g.rank(a.id)]])
+		skills.append(["%s (%s)" % [Data.ACTIVES[a.id].name, Data.TIERS[g.rank(a.id)]], Data.TIER_COLORS[g.rank(a.id)], g.rank(a.id)])
 	for id in g.perks:
 		var it: Dictionary = Data.PERKS[id]
 		if it.has("tier"):
-			skills.append(["%s (%s)" % [it.name, Data.TIERS[g.rank(id)]], Data.TIER_COLORS[g.rank(id)]])
+			skills.append(["%s (%s)" % [it.name, Data.TIERS[g.rank(id)]], Data.TIER_COLORS[g.rank(id)], g.rank(id)])
 		else:
-			stats.append([it.desc % roundi(it.show * g.perk(id)), Data.TIER_COLORS[g.rank(id)]])
-	var y := 224
+			stats.append([it.desc % roundi(it.show * g.perk(id)), Data.TIER_COLORS[g.rank(id)], g.rank(id)])
+	skills.sort_custom(func(a, b): return a[2] > b[2])
+	stats.sort_custom(func(a, b): return a[2] > b[2])
+	var box := ScrollBox.lay(root, Rect2(326, 223, 302, 78), scrolled, func(at): scrolled = at)
+	var y := 1
 	if g.curses.size():
-		_contracts(y)
-		y += 16
+		y += _contracts(box, y)
 	if skills.size():
-		y += _section(y, "스킬", skills, 2 if g.curses.size() else 3)
+		y += _section(box.inside, y, "스킬", skills)
 	if stats.size():
-		y += _section(y, "능력치", stats, 2)
-	if g.curses.is_empty() and skills.is_empty() and stats.is_empty():
-		Ui.label(root, Rect2(332, 224, 292, 14), "업그레이드 목록 없음", Ui.TEXT, Ui.SMALL, 10)
+		y += _section(box.inside, y, "능력치", stats)
+	if y == 1:
+		Ui.label(box.inside, Rect2(6, 1, 288, 14), "업그레이드 목록 없음", Ui.TEXT, Ui.SMALL, 10)
 		y += 16
-	back.size.y = minf(82.0, y - 221.0)
+	box.fit(y)
+	back.size.y = minf(82.0, y + 3.0)
 	var on := Data.SYNERGIES.keys().filter(func(s): return g.synergy(s)).map(func(s): return [Data.SYNERGIES[s].name, Ui.GOLD])
 	# 글자만큼만 가려서 쉬는 동료가 보이게 한다
 	var line := "새 조합 발견! " + found if found != "" else "켜진 조합: 없음" if on.is_empty() else "켜진 조합        " + ", ".join(on.map(func(s): return s[0]))
@@ -527,38 +533,42 @@ func _owned() -> void:
 	elif on.is_empty():
 		Ui.label(root, Rect2(332, 303, 292, 14), "켜진 조합: 없음", Ui.DIM, Ui.SMALL, 10)
 	else:
-		_section(303, "켜진 조합", on, 1, 54)
+		var row := ScrollBox.lay(root, Rect2(326, 303, 302, 14), 0.0, Callable())
+		row.fit(_section(row.inside, 0, "켜진 조합", on, 54) - 2)
 
 
-## 위험한 거래로 얻은 것은 핏빛 띠에 따로 적는다
-func _contracts(y: int) -> void:
-	var band := BloodBand.new()
-	band.position = Vector2(327, y - 3)
-	band.size = Vector2(302, 17)
-	root.add_child(band)
-	Ui.label(root, Rect2(332, y, 40, 14), "계약", Color("c0383a"), Ui.SMALL, 10)
-	var x := 370.0
+## 위험한 거래로 얻은 것은 핏빛 띠에 따로 적는다. 차지한 높이를 돌려준다
+func _contracts(box: ScrollBox, y: int) -> int:
+	var lines := [[]]
+	var x := 44.0
 	for id in g.curses:
-		var it: Dictionary = Data.CURSES[id]
-		var w := _width(it.name)
-		Ui.label(root, Rect2(x, y, w + 2, 14), it.name, Color("ff5a50"), Ui.SMALL, 10)
-		_tip(Rect2(x - 3, y - 1, w + 6, 16), [[[it.name, Color("ff5a50")]], [[it.good, Ui.TEXT]], [["대신 " + it.bad, Color("e08a80")]]], Color("ff5a50"))
+		var w := _width(Data.CURSES[id].name)
+		if x + w > 292.0:
+			lines.append([])
+			x = 44.0
+		lines[-1].append([id, x, w])
 		x += w + 12
-
-
-## 제목과 목록 한 덩이를 그리고 차지한 높이를 돌려준다. 넘치면 "외 n개"로 줄이고, 마우스를 올리면 다 보인다
-func _section(y: int, title: String, items: Array, most: int, indent := 38) -> int:
-	Ui.label(root, Rect2(332, y, indent, 14), title, Ui.DIM, Ui.SMALL, 10)
-	var room := 292.0 - indent
-	var lines := pack(items, room)
-	if lines.size() > most:
-		var n := items.size()
-		while lines.size() > most:
-			n -= 1
-			lines = pack(items.slice(0, n) + [["외 %d개" % (items.size() - n), Ui.DIM]], room)
-		_tip(Rect2(332, y, 292, 14 * most), pack(items, 280.0), Ui.LINE)
 	for i in lines.size():
-		_line(root, Vector2(332 + indent, y + i * 14), lines[i])
+		var band := BloodBand.new()
+		band.position = Vector2(1, y - 1 + i * 15)
+		band.size = Vector2(296, 17)
+		band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.inside.add_child(band)
+	Ui.label(box.inside, Rect2(6, y, 40, 14), "계약", Color("c0383a"), Ui.SMALL, 10)
+	for i in lines.size():
+		for q in lines[i]:
+			var it: Dictionary = Data.CURSES[q[0]]
+			Ui.label(box.inside, Rect2(q[1], y + i * 15, q[2] + 2, 14), it.name, Color("ff5a50"), Ui.SMALL, 10)
+			_tip(Rect2(q[1] - 3, y - 1 + i * 15, q[2] + 6, 16), [[[it.name, Color("ff5a50")]], [[it.good, Ui.TEXT]], [["대신 " + it.bad, Color("e08a80")]]], Color("ff5a50"), box)
+	return lines.size() * 15 + 2
+
+
+## 제목과 목록 한 덩이를 그리고 차지한 높이를 돌려준다
+func _section(parent: Node, y: int, title: String, items: Array, indent := 38) -> int:
+	Ui.label(parent, Rect2(6, y, indent, 14), title, Ui.DIM, Ui.SMALL, 10)
+	var lines := pack(items, 288.0 - indent)
+	for i in lines.size():
+		_line(parent, Vector2(6 + indent, y + i * 14), lines[i])
 	return lines.size() * 14 + 2
 
 
@@ -588,12 +598,12 @@ func _line(parent: Node, at: Vector2, line: Array) -> void:
 
 
 ## r에 마우스를 올리면 위에 뜨는 설명
-func _tip(r: Rect2, lines: Array, edge: Color) -> void:
+func _tip(r: Rect2, lines: Array, edge: Color, box: ScrollBox) -> void:
 	var w := 0.0
 	for s in lines:
 		w = maxf(w, s.reduce(func(sum, it): return sum + _width(it[0]), 0.0))
 	var size := Vector2(w + 16, lines.size() * 14 + 8)
-	var tip := Ui.panel(root, Rect2(Vector2(clampf(r.position.x, 326, 630 - size.x), r.position.y - size.y - 3), size), Color("1c1f24"), edge)
+	var tip := Ui.panel(root, Rect2(Vector2(clampf(box.position.x + r.position.x, 326, 630 - size.x), box.position.y - size.y - 3), size), Color("1c1f24"), edge)
 	tip.z_index = 5
 	tip.visible = false
 	for i in lines.size():
@@ -601,6 +611,7 @@ func _tip(r: Rect2, lines: Array, edge: Color) -> void:
 	var area := Control.new()
 	area.position = r.position
 	area.size = r.size
-	root.add_child(area)
+	area.mouse_filter = Control.MOUSE_FILTER_PASS  # 휠은 창이 받는다
+	box.inside.add_child(area)
 	area.mouse_entered.connect(func(): tip.visible = true)
 	area.mouse_exited.connect(func(): tip.visible = false)

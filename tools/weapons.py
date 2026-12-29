@@ -1211,21 +1211,33 @@ def _cell(f, col, long=9.0):
     f.box(long / 2, -1, long / 2 + 1, 1, COPPER, 0.2)
 
 
-def _tank(f, mat, long=17.0):
-    f.box(-long / 2, -4.2, long / 2, 4.2, mat, 3.0)
-    f.box(-long / 2 + 3, -4.5, -long / 2 + 4.6, 4.5, DARK, 0.3)
-    f.box(long / 2 - 4.6, -4.5, long / 2 - 3, 4.5, DARK, 0.3)
-    f.box(long / 2 - 0.6, -1.2, long / 2 + 2, 1.2, BRASS, 0.3)
-    f.box(-2.4, -1.4, 2.4, 1.6, REDP, 0.3, "flat", shadow=0)
+def _tank(f):
+    """화염방사기 밑에 달린 올리브색 연료통"""
+    f.tube(-6.4, 0, 6.4, 0, 2.9, OLIVE)
+    f.box(-3.6, -3.2, -2.4, 3.2, DARK, 0.3)
+    f.box(2.4, -3.2, 3.6, 3.2, DARK, 0.3)
+    f.box(6.6, -0.9, 8, 0.9, BRASS, 0.3)
+
+
+def _phosphor(full):
+    """백린 방사기 밑의 통 두 개. 다 쓴 통은 푸른빛이 꺼져 있다"""
+    def draw(f):
+        for v in (-1.75, 1.75):
+            f.tube(-5.7, v, 5.7, v, 1.75, CHROME)
+            f.box(-2.3, v - 1.6, 2.3, v + 1.6, CYAN if full else GUNMETAL, 0.2, wear=0, shadow=0)
+        f.box(-4.5, -3.6, -3.3, 3.6, DARK, 0.3)
+        f.box(3.3, -3.6, 4.5, 3.6, DARK, 0.3)
+    return draw
 
 
 def _drum(f):
     f.disc(0, 0, 4.6, DARK)
     f.ring(0, 0, 4.6, 0.9, GUNMETAL)
-    f.disc(0, 0, 1.2, SILVER)
-    for i in range(6):
-        a = i * math.pi / 3
-        f.screw(3 * math.cos(a), 3 * math.sin(a), 0.4)
+    f.disc(0, 0, 3.6, DARK, shadow=0)
+    for i in range(10):
+        a = i * math.tau / 10
+        f.disc(2.8 * math.cos(a), 2.8 * math.sin(a), 0.62, BRASS, shadow=0)
+    f.disc(0, 0, 1.3, SILVER)
 
 
 def _ammo_box(f, mat):
@@ -1242,20 +1254,58 @@ def _links(f):
 
 
 def _tube(f):
-    f.tube(-11, 0, 11, 0, 2.6, OLIVE)
-    f.box(-11.6, -3, -10, 3, DARK, 0.3)
-    f.box(10, -3, 11.6, 3, DARK, 0.3)
-    f.flat(f.mask(box=(11, -1.6, 12, 1.6), r=0.4), "#07070a")
-    f.stroke((-6, 1), (4, 1), 0.7, "#d8a030")
+    """유도탄 두 발을 묶었던 빈 통"""
+    for v in (-2.7, 2.7):
+        f.tube(-8, v, 8, v, 2.2, DARK)
+        f.flat(f.mask(box=(6.8, v - 1.3, 8.6, v + 1.3), r=0.4), "#07070a")
+    f.box(-5, -5, -3, 5, GUNMETAL, 0.2)
+    f.box(3, -5, 5, 5, GUNMETAL, 0.2)
+
+
+def _rocket(f):
+    """발사관 앞에 끼우는 탄두. 왼쪽이 관에 들어가는 자루"""
+    f.tube(-13, 0, 0, 0, 1.1, SILVER)
+    f.box(-13.4, -1.7, -11.6, 1.7, DARK, 0.2)
+    f.box(-7, -1.5, -6, 1.5, BRASS, 0.1)
+    f.poly([(0, -0.9), (2.8, -3.3), (6, -3.3), (10, -0.6), (10, 0.6), (6, 3.3), (2.8, 3.3), (0, 0.9)], OLIVE, "cyl")
+    f.box(4.8, -3.4, 5.8, 3.4, SAND, 0.1, "cyl", shadow=0)
+    f.tube(9.6, 0, 11.6, 0, 0.8, REDP, 0.3)
+
+
+def _missiles(f):
+    """두 발이 한 묶음인 유도탄"""
+    for v, tip in ((-2.7, REDP), (2.7, CYAN)):
+        f.tube(-13, v, 6, v, 1.6, WHITE)
+        f.box(-13.4, v - 2, -10.6, v + 2, DARK, 0.2)
+        f.tube(6, v, 8.6, v, 1.4, tip, 0.4, wear=0)
+    f.box(-6, -4.5, -4, 4.5, GUNMETAL, 0.2)
+
+
+def _twin(m):
+    """쌍권총 한 자루. 겨눈 그림(pistol2)과 같은 총이다"""
+    def draw(f):
+        u, v = -20.0, 1.0
+        grip(f, 15.2 + u, -0.2 + v, 6.4 + v, 3.2, 0.9, WALNUT)
+        f.disc(16.6 + u, 2.6 + v, 0.75, BRASS)
+        guard(f, 18.4 + u, 21 + u, 0.2 + v, 2.6 + v)
+        f.box(15 + u, -0.8 + v, 25.4 + u, 1 + v, SILVER if m is DARK else DARK, 0.3, "flat")
+        f.box(14.6 + u, -3.6 + v, 26 + u, -0.4 + v, m, 0.4)
+        f.ticks(15.2 + u, 17.8 + u, 0.62, -3.2 + v, -0.8 + v)
+        f.slot(19 + u, -3 + v, 21.8 + u, -1.7 + v)
+        f.stroke((22.4 + u, -1.2 + v), (25.4 + u, -1.2 + v), 0.3, "#ffcf5a")
+        f.box(25.8 + u, -2.9 + v, 27.4 + u, -1.1 + v, BRASS, 0.3)
+    return draw
 
 
 DROPS = {
+    "twin1": _twin(DARK), "twin2": _twin(CHROME),
+    "rocket": _rocket, "rocket2": _missiles,
     "pistol": lambda f: _clip(f, 7.5, 2.8, GUNMETAL, 0, 3), "smg": lambda f: _clip(f, 11.5, 2.7, DARK, 0.4, 4), "smg2": _drum,
     "rifle": lambda f: _clip(f, 10, 3.7, GUNMETAL, 2.4, 3), "rifle2": lambda f: _clip(f, 10, 4.2, SAND, 2.6, 3),
     "shell": lambda f: _case(f, 5.4, 1.25, REDP), "slug": lambda f: _case(f, 6.4, 1.5, OLIVE), "long": lambda f: _case(f, 6.8, 0.95, BRASS), "huge": lambda f: _case(f, 9, 1.35, BRASS),
     "sniper": lambda f: _clip(f, 7, 4, DARK, 0, 2), "sniper2": lambda f: _clip(f, 9, 5.4, GUNMETAL, 0, 2),
     "breaker": lambda f: _case(f, 8.4, 1.9, COPPER), "breaker2": lambda f: _case(f, 10, 2.4, CHROME, REDP),
-    "can": lambda f: _ammo_box(f, OLIVE), "links": _links, "flame": lambda f: _tank(f, REDP), "flame2": lambda f: _tank(f, WHITE), "tube": _tube,
+    "can": lambda f: _ammo_box(f, OLIVE), "links": _links, "flame": _tank, "flame2": _phosphor(False), "flame2_full": _phosphor(True), "tube": _tube,
     "cell": lambda f: _cell(f, CYAN), "cell2": lambda f: _cell(f, CYAN, 12),
 }
 

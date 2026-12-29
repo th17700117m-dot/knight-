@@ -123,7 +123,7 @@ func pause() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Ui.clear(root)
 	Ui.panel(root, Ui.FULL, Color(0.02, 0.02, 0.025, 0.72), Color(0, 0, 0, 0))
-	_window(Rect2(100, 32, 440, 296), "일시정지")
+	_window(Rect2(100, 24, 440, 296), "일시정지")
 	var map := PauseMap.new()
 	map.day = game.night
 	map.position = Vector2(110, 60)

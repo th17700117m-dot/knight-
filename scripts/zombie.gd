@@ -78,6 +78,7 @@ var bomb := false  ## 수류탄을 쥔 새
 var mutant := false
 var told := -9.0  ## "면역"을 마지막으로 띄운 시각
 var same_lane := false
+var knee_t := -99.0  ## 폭발 좀비가 무릎을 꿇고 있을 시간. 0 아래로는 일어난 뒤 지난 시간
 var entrance := false  ## 고릴라가 들어서며 울었는가
 var stage := 1  ## 최종 보스의 단계: 1 인간, 2 반쪽, 3 괴물
 var aim := 0.0
@@ -193,6 +194,8 @@ func frame() -> int:
 		return s.roll + posmod(int(anim / TAU * s.rolls), s.rolls) if state == "roll" else step if state == "walk" else int(s.stand)
 	if crawl and down > 0.0:
 		return s.fall + mini(int(fall_t / 0.42 * s.falls), s.falls - 1)
+	if knee_t > 0.0 and fuse <= 0.0 and s.has("kneel"):
+		return s.kneel + _along(s.kneels, minf((Data.KNEE_TIME - knee_t) / 0.16, knee_t / 0.24))
 	if fuse > 0.0 and s.has("swell"):
 		return s.attack + mini(int((1.0 - fuse / Data.FUSE) * s.swell), s.swell - 1)
 	if down > 0.0:
@@ -250,7 +253,9 @@ func _big_frame(s: Dictionary) -> int:
 func _monkey_frame(s: Dictionary, step: int) -> int:
 	var k := 1.0 - timer / maxf(state_len, 0.01)
 	if down > 0.0:
-		return s.tumble + mini(int(minf(fall_t / 0.56, down / 0.4) * s.tumbles), s.tumbles - 2)
+		if y < Data.GROUND or vy < 0.0:
+			return s.hop + clampi(int(remap(vy, -185.0, 185.0, 0.0, s.hops)), 0, s.hops - 1)
+		return s.brace + _along(s.braces, 1.0 - down / 0.7)
 	match state:
 		"perch": return s.hang + posmod(int(idle_t * 10.0), s.hangs)
 		"crouch": return s.crouch + _along(s.crouches, k)
@@ -269,7 +274,11 @@ func _monkey_frame(s: Dictionary, step: int) -> int:
 
 func _dog_frame(s: Dictionary, step: int) -> int:
 	if down > 0.0:
-		return s.tumble + mini(int(minf(fall_t / 0.56, down / 0.48) * s.tumbles), s.tumbles - 1)
+		if fall_t < 0.14:
+			return s.cower + int(fall_t / 0.14 * 3.0)
+		if fall_t < 0.8:
+			return s.cower + 3 + int((fall_t - 0.14) / 0.075) % 6
+		return s.cower + (9 + int(fall_t * 16.0) % 3 if down > 0.2 else 12 if down > 0.1 else 13)
 	var k := 1.0 - timer / maxf(state_len, 0.01)
 	match state:
 		"crouch":
@@ -431,6 +440,9 @@ func hit(a: Vector2, b: Vector2, grow := 0.0) -> Array:
 
 ## 다리를 못 쓰게 됐다. 가던 쪽으로 엎어지고, 그 뒤로는 기어 온다
 func cripple() -> void:
+	if type == "bomber":
+		bend()
+		return
 	crawl = true
 	arm = ""
 	down = Data.CRAWL_STUN
@@ -445,9 +457,15 @@ func cripple() -> void:
 
 
 func topple(dir: int) -> void:
+	if type == "bomber":
+		bend()
+		return
 	if crawl:  # 이미 엎어져 있다. 잠깐 멈추기만 한다
 		down = 0.7
 		state = "walk"
+		return
+	if shy():
+		_recoil()
 		return
 	fall_t = 0.0
 	down = Data.DOWN_TIME
@@ -456,6 +474,48 @@ func topple(dir: int) -> void:
 	state = "walk"
 	w = tall
 	h = maxf(wide, 13.0)
+
+
+## 넘어지는 대신 물러나 움츠리는 놈들
+func shy() -> bool:
+	return Data.SHY_TIME.has(type)
+
+
+## 개는 깨갱 하고 뒷걸음치고, 원숭이는 뒤로 폴짝 뛴다. 넘어진 것으로 친다
+func _recoil() -> void:
+	leg_dmg = 0.0
+	if down > 0.0 or knee_t > -Data.SHY_REST:
+		return
+	fall_t = 0.0
+	down = Data.SHY_TIME[type]
+	knee_t = down
+	state = "walk"
+	strike = 0.0
+	way = 0
+	if type == "monkey" and fling_v == 0.0:
+		vy = -185.0
+	Sfx.cry_out(self)
+
+
+## 물러나는 빠르기. 주인공 반대쪽으로 간다
+func _shrink(side: int, g: Game) -> float:
+	face = side
+	if fling_v != 0.0 or not g.wall_ahead(self, -side, x - side * 34.0).is_empty():
+		return 0.0
+	if type == "dog":
+		return -side * 74.0 * smoothstep(0.08, 0.2, fall_t) * (1.0 - smoothstep(0.6, 0.85, fall_t))
+	return -side * 125.0 if y < Data.GROUND or vy < 0.0 else 0.0
+
+
+## 폭발 좀비는 넘어지지 않는다. 한쪽 무릎을 꿇고 멈췄다가 일어나 다시 걸어온다
+func bend() -> void:
+	leg_dmg = 0.0
+	if fuse > 0.0 or knee_t > -Data.KNEE_REST:
+		return
+	knee_t = Data.KNEE_TIME
+	stun_t = maxf(stun_t, Data.KNEE_TIME)
+	state = "walk"
+	strike = 0.0
 
 
 func _stand() -> void:
@@ -508,7 +568,7 @@ func _flung(dt: float) -> void:
 
 ## 넘어뜨릴 수 있는가
 func can_fall() -> bool:
-	return not is_boss() and not big() and type != "bird" and down <= 0.0 and held_by == null
+	return not is_boss() and not big() and type != "bird" and down <= 0.0 and (type != "bomber" or fuse <= 0.0 and knee_t <= -Data.KNEE_REST) and (not shy() or knee_t <= -Data.SHY_REST) and held_by == null
 
 
 ## 기절. 보스에게는 안 통한다
@@ -569,6 +629,7 @@ func tick(dt: float, g: Game) -> void:
 	flinched += dt
 	idle_t += dt
 	fall_t += dt
+	knee_t -= dt
 	guard_t = maxf(0.0, guard_t - dt) if stun_t <= 0.0 and down <= 0.0 else 0.0
 	if fuse > 0.0 and ice_t <= 0.0:
 		fuse -= dt
@@ -657,8 +718,6 @@ func tick(dt: float, g: Game) -> void:
 	var dd := p.d - d
 	if g.flare_t > 0.0:
 		slow *= 1.0 - g.flare_power
-	if state == "walk" and dist > (Data.HURRY_DIST if g.to_spawn > 0 or g.zombies.size() > Data.TAIL else 300.0):
-		slow *= Data.HURRY
 	if lured:
 		d = move_toward(d, pull.d, maxf(speed, 26.0) * Data.DEPTH_SPEED * slow * dt)
 	elif state == "walk" and down <= 0.0 and stun_t <= 0.0 and not (type == "final" and stage == 1):
@@ -681,7 +740,8 @@ func tick(dt: float, g: Game) -> void:
 	same_lane = absf(dd) < Data.LANE + (8.0 if is_boss() else 0.0)
 	match "down" if down > 0.0 or stun_t > 0.0 else "fuse" if fuse > 0.0 else "lured" if lured else "break" if breaking else type:
 		"down", "fuse":
-			pass
+			if down > 0.0 and shy() and stun_t <= 0.0:
+				move = _shrink(side, g)
 		"lured":
 			var gap_x: float = pull.x - x
 			face = 1 if gap_x >= 0.0 else -1
@@ -844,6 +904,8 @@ func _spitter(dist: float, g: Game) -> float:
 		front = dist < Data.SPIT_FAR and y >= Data.GROUND
 		if front:
 			set_state("windup", 0.4)
+		elif crawl:  # 엎드려서는 하늘로 못 쏜다. 앞으로 뱉을 거리까지 기어간다
+			return face * speed
 		elif g.acids.size() >= Data.ACID_MAX:
 			cooldown = 0.5
 		else:
@@ -853,7 +915,7 @@ func _spitter(dist: float, g: Game) -> float:
 		return 0.0
 	if dist < 120.0:
 		return -face * speed * 0.7
-	return face * speed if dist > 220.0 else 0.0
+	return face * speed if dist > (minf(220.0, Data.SPIT_FAR - 12.0) if crawl else 220.0) else 0.0
 
 
 func _bomber(dist: float, _g: Game) -> float:

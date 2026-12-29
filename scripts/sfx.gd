@@ -2,14 +2,14 @@ extends Node
 ## 효과음, 좀비의 목소리, 주인공의 신음. 같은 소리가 한순간에 겹쳐 찢어지지 않게 간격을 둔다.
 ## 좀비 소리는 마리마다 내지 않고 crowd()가 종류마다 차례를 돌린다. 그래서 80마리여도 겹치는 수가 같다.
 
-const IDS := ["pistol", "smg", "shotgun", "rifle", "sniper", "lmg", "bow", "flame", "laser", "reload", "ready",
+const IDS := ["pistol", "smg", "shotgun", "rifle", "sniper", "sniper2", "sniper_in", "sniper2_in", "bolt", "bolt2", "lmg", "bow", "flame", "laser", "reload", "ready",
 	"hit", "head", "die", "explode", "coin", "gold", "buy", "deny", "nope", "hurt", "dash", "jump",
 	"spit", "roar", "stomp", "night", "win", "lose", "click", "turret", "swing", "saw", "tesla", "breaker", "rpg", "radio", "clank", "acid", "evolve", "burst",
 	"shield", "heart", "gasp", "step_road1", "step_road2", "step_road3", "step_subway1", "step_subway2", "step_subway3", "step_ward1", "step_ward2", "step_ward3",
 	"intro_radio", "intro_water", "intro_step"]
 const MIN_GAP_MS := 35
 ## 파일마다 다른 크기를 맞추는 배수. 없으면 1
-const GAIN := {"night": 0.7, "tesla": 1.7, "saw": 1.5, "reload": 1.6, "click": 1.5, "radio": 1.4}
+const GAIN := {"bolt": 1.4, "bolt2": 1.4, "night": 0.7, "tesla": 1.7, "saw": 1.5, "reload": 1.6, "click": 1.5, "radio": 1.4}
 
 const BUS := "소리"
 const HORDE := "좀비"  ## 신음이 모이는 버스. 위험을 알리는 소리가 나면 이것만 줄인다
@@ -26,6 +26,7 @@ const VOICES := {
 	"moan_f": {"n": 3, "vol": 0.65, "max": 2, "gap": [1.6, 5.0], "far": 520.0, "vary": 0.08},
 	"runner": {"n": 3, "vol": 0.65, "max": 2, "gap": [1.2, 1.9], "far": 480.0, "vary": 0.08},
 	"growl": {"n": 3, "vol": 0.6, "max": 2, "gap": [1.4, 2.8], "far": 480.0, "vary": 0.08},
+	"yelp": {"n": 2, "vol": 0.75, "max": 2, "gap": [9.0, 9.0], "far": 560.0, "vary": 0.06},
 	"bark": {"n": 3, "vol": 0.55, "max": 2, "gap": [1.5, 3.2], "far": 560.0, "vary": 0.08},
 	"bomber": {"n": 2, "vol": 0.7, "max": 1, "gap": [1.8, 2.8], "far": 520.0, "vary": 0.07, "alert": true},
 	"swell": {"n": 1, "vol": 1.0, "max": 3, "gap": [0.1, 0.1], "far": 700.0, "vary": 0.03, "alert": true},
@@ -153,6 +154,14 @@ func play(id: String, vol := 1.0, vary := 0.08) -> void:
 	_loud(id, p.stream.get_length())
 
 
+## 총소리. 저격총은 진화와 장소(지하철, 병원은 울림이 길다)에 따라 소리가 다르다
+func shot(id: String, base: String, indoor: bool, vol := 1.0) -> void:
+	if base == "sniper":
+		play(id + ("_in" if indoor else ""), vol, 0.025)
+	else:
+		play(base, vol)
+
+
 ## 큰 소리가 나면 음악과 신음이 비켜 준다
 func _loud(id: String, sec: float) -> void:
 	music.dip(id)
@@ -235,6 +244,14 @@ func cry(z: Zombie) -> void:
 	var kind := voice_of(z)
 	if kind != "" and say(kind, z.x, pitch_of(z)):
 		due[kind] = clock + float(VOICES[kind].gap[1])
+
+
+## 맞고 물러나며 지르는 소리
+func cry_out(z: Zombie) -> void:
+	if z.type == "dog":
+		say("yelp", z.x, pitch_of(z))
+	else:
+		cry(z)
 
 
 ## 매 순간 한 번. 종류마다 차례가 되면 가까운 놈 하나를 골라 소리 낸다

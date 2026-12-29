@@ -387,7 +387,7 @@ func _next_wave() -> void:
 
 ## 첫 웨이브는 맵 끝에서 걸어오고, 다음부터는 화면 바로 밖에서 온다
 func _spawn_x() -> float:
-	return Data.WORLD_W + 25.0 if wave <= 1 else minf(Data.WORLD_W + 25.0, cam_x + 380.0)
+	return minf(Data.WORLD_W + 25.0, cam_x + (Data.SPAWN_FAR if wave <= 1 else Data.SPAWN_NEAR))
 
 
 func _world(dt: float) -> void:
@@ -1908,7 +1908,7 @@ func melee_sweep(m: Dictionary, who: RefCounted, power: float) -> bool:
 
 func add_bullet(from: Vector2, angle: float, w: Dictionary, dmg: float, opt := {}) -> void:
 	bullets.append({"p": from, "o": from, "from": from, "stop": opt.get("stop", 99999.0), "v": Vector2.from_angle(angle) * float(w.speed),
-		"dmg": dmg, "blast": float(w.get("blast", 0.0)), "knock": float(w.knock), "life": float(w.life),
+		"dmg": dmg, "blast": float(w.get("blast", 0.0)), "knock": float(w.knock), "life": float(w.life), "span": float(w.life),
 		"pierce": int(w.pierce) + (0 if opt.has("bounced") else int(perk("pierce"))),
 		"hit": opt.get("skip", []), "bounced": opt.has("bounced"), "turret": opt.has("turret"), "last": opt.has("last"),
 		"arrow": w.has("arrow") or w.has("piercing"), "flame": w.has("flame")})
@@ -2184,7 +2184,7 @@ func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2, part: String) -> void:
 	elif fire > 0.0:
 		z.ignite(Data.FIRE_TIME, fire_dps)
 	damage_zombie(z, dmg, signf(b.v.x) * b.knock * (1.0 + share("shove") if direct else 1.0), at, {"head": head, "part": part, "crit": crit,
-		"block": armored and part != "legs" and not through, "dir": b.v.normalized(), "soft": b.has("beam") or b.flame}.merged({"fling": {"n": 1, "dmg": b.dmg * 0.5}} if b.has("fling") else {}).merged({"ap": true} if mine and perk("ap") > 0.0 else {}))
+		"block": armored and part != "legs" and not through, "dir": b.v.normalized(), "soft": b.has("beam") or b.flame}.merged({"flame": true} if b.flame else {}).merged({"fling": {"n": 1, "dmg": b.dmg * 0.5}} if b.has("fling") else {}).merged({"ap": true} if mine and perk("ap") > 0.0 else {}))
 	if mine:
 		hud.mark_hit(head, z.dead)
 	if head and not b.turret:
@@ -2252,7 +2252,7 @@ func _afflict(z: Zombie, dmg: float) -> void:
 
 ## 다리에 피해가 쌓이면 넘어진다. 총에 맞아 넘어지면(shot) 앞으로 엎어져 기어 온다. 보스는 안 넘어진다.
 func hurt_legs(z: Zombie, dmg: float, dir: float, shot := false) -> void:
-	if z.is_boss() or z.type == "bird" or z.down > 0.0 or z.crawl:
+	if z.is_boss() or z.type == "bird" or z.down > 0.0 or z.crawl or z.type in ["bomber", "dog", "monkey"] and not z.can_fall():
 		return
 	z.leg_dmg += dmg
 	if z.big():
@@ -2300,12 +2300,12 @@ func damage_zombie(z: Zombie, dmg: float, knock: float, at: Vector2, opt := {}) 
 		if not opt.has("dot"):
 			if not opt.get("block", false):
 				z.flinch(dmg, opt.get("head", false))
-			z.flash = 0.02 if opt.get("soft", false) else 0.07  # 계속 지지는 무기는 덜 번쩍인다
+			z.flash = 0.0 if opt.has("flame") else 0.02 if opt.get("soft", false) else 0.07  # 계속 지지는 무기는 덜 번쩍이고, 불은 불꽃이 대신한다
 			if opt.get("block", false):
 				fx.spark(at)
 				Sfx.play("clank", 0.8)
 			else:
-				fx.blood(at, opt.get("dir", Vector2.UP), 9 if opt.get("head", false) else 5, z.d)
+				fx.bleed(at, opt.get("dir", Vector2.UP), opt.get("head", false), z.d)
 				Sfx.play("head" if opt.get("head", false) else "hit", 0.8)
 		fx.number(at, dmg, opt.get("crit", false), opt.get("head", false), opt.has("dot"), opt.get("block", false))
 	if z.hp <= 0.0:
@@ -2341,9 +2341,12 @@ func kill_zombie(z: Zombie, opt := {}) -> void:
 	if z.bomb:  # 쥐고 있던 수류탄이 떨어져 아래의 좀비들이 맞는다
 		drop_grenade(z, Vector2(z.x, z.d), false)
 	fx.drop(z)
-	fx.gore(z, opt.get("dir", Vector2.UP))
+	fx.gore(z, opt)
 	if opt.has("fling") and not z.is_boss():
 		flyers.append({"id": z.sheet(), "row": z.row(), "x": z.x, "from": z.x, "d": z.d, "face": 1 if z.x >= player.x else -1, "t": 0.0, "n": opt.fling.n, "dmg": opt.fling.dmg, "low": z.crawl})
+	elif z.type == "fused":
+		fx.unravel(z, opt)
+		Sfx.play("burst", 0.7)
 	elif z.type != "bomber":
 		fx.corpse(z, opt)
 	Sfx.play("die", 0.7)
@@ -2400,7 +2403,7 @@ func explode(at: Vector2, radius: float, dmg: float, player_dmg := 0.0, extra :=
 				hit *= Data.ARMOR_BLAST
 			hurt_legs(z, hit, dir)
 			damage_zombie(z, hit, dir * 240.0, z.center(),
-				{"chain": true, "dir": Vector2(dir, -0.6).normalized()}.merged(extra))
+				{"chain": true, "boom": true, "dir": Vector2(dir, -0.6).normalized()}.merged(extra))
 	if player_dmg > 0.0:
 		for b: Dictionary in bars.duplicate():
 			if floor_dist(at, b.x, b.d) < radius:
