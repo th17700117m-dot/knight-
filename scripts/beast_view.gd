@@ -83,4 +83,4 @@ func _draw() -> void:
 		Art.stamp(self, id, row, _frame(), Color.WHITE if known else Color(0.02, 0.02, 0.025))
 	draw_set_transform(Vector2.ZERO)
 	if not known:
-		Ui.outlined(self, Vector2(size.x / 2.0, size.y / 2.0 + (8.0 if face_up else 12.0)), "?", Color("b8bcc4"), Ui.FONT, 20 if face_up else 32)
+		Ui.outlined(self, Vector2(size.x / 2.0, size.y / 2.0 + (8.0 if face_up else 12.0)), "?", Color("b8bcc4"), Ui.FONT, 16 if face_up else 24)

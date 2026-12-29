@@ -515,8 +515,7 @@ func slam(z: Zombie) -> void:
 	var at: Vector2 = z.slam_at
 	shake(8.0)
 	Sfx.play("stomp")
-	fx.dust(Vector2(at.x, Data.GROUND + at.y), 18)
-	fx.ring(Vector2(at.x, Data.GROUND + at.y), Data.SLAM_RADIUS, Color("b8a890"), true)
+	fx.stomp(at)
 	for b in bars.duplicate():
 		if floor_dist(at, b.x, b.d) < Data.SLAM_RADIUS + 12.0:
 			hurt_barricade(bar_max * 0.5 + 1.0, b)
@@ -974,7 +973,7 @@ func _sentry(s: Dictionary) -> void:
 		s.flash = 0.05
 		add_bullet(from + Vector2.from_angle(s.aim) * 14.0, s.aim, {"speed": 760.0, "knock": 30.0, "life": 0.6, "pierce": 0},
 			Data.SENTRY.dmg * s.dmg * Data.hp_mult(night), {"turret": true, "bounced": true})
-		fx.casing(from, 1 if cos(s.aim) >= 0.0 else -1, "smg", Data.GROUND + s.d)
+		fx.casing(from, 1 if cos(s.aim) >= 0.0 else -1, "sentry", Data.GROUND + s.d)
 		Sfx.play("turret", 0.9)
 
 
@@ -1970,6 +1969,7 @@ func add_bullet(from: Vector2, angle: float, w: Dictionary, dmg: float, opt := {
 	for k in ["fall", "arc", "burst", "blue", "piercing", "armor_stop", "fling", "home", "ice", "sink", "bolt", "nail"]:
 		if w.has(k):
 			bullets[-1][k] = w[k]
+	bullets[-1].round = int(Data.TRACERS.get(w.get("base", ""), 0))
 	if w.has("slug"):
 		bullets[-1].pellet = true
 
@@ -2381,7 +2381,7 @@ func damage_zombie(z: Zombie, dmg: float, knock: float, at: Vector2, opt := {}) 
 				fx.spark(at)
 				Sfx.play("clank", 0.8)
 			else:
-				fx.bleed(at, opt.get("dir", Vector2.UP), opt.get("head", false), z.d)
+				fx.bleed(z, at, opt.get("dir", Vector2.UP), opt.get("head", false), dmg)
 				Sfx.play("head" if opt.get("head", false) else "hit", 0.8)
 		fx.number(at, dmg, opt.get("crit", false), opt.get("head", false), opt.has("dot"), opt.get("block", false))
 	if z.hp <= 0.0:

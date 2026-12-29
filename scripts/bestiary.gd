@@ -125,7 +125,7 @@ static func _cell(parent: Node, r: Rect2, id: String, pick: Callable) -> void:
 	pic.size = r.size - Vector2(6, 19)
 	var title: String = entry(id)[0] if known else "???" if BOSSES.has(id) else "?"
 	title = title.replace("좀비 ", "").replace(" 좀비", "").replace("변이 ", "").replace("30일째의 ", "")
-	Ui.label(parent, Rect2(r.position + Vector2(0, r.size.y - 16), Vector2(r.size.x, 14)), title, Ui.HOT if on else Ui.TEXT if known else Ui.DIM, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_CENTER)
+	Ui.label(parent, Rect2(r.position + Vector2(0, r.size.y - 16), Vector2(r.size.x, 14)), title, Ui.HOT if on else Ui.TEXT if known else Ui.DIM, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## 오른쪽: 고른 좀비 한 쪽
@@ -144,7 +144,7 @@ static func _page(parent: Node, id: String) -> void:
 	pic.size = Vector2(228, 136)
 	Ui.label(parent, Rect2(x, 20, 160, 20), it[0] if known else "???" if BOSSES.has(id) else "?", Ui.TEXT if known else Ui.DIM, Ui.FONT)
 	if known:
-		Ui.label(parent, Rect2(x + 112, 20, 120, 20), "처치 %d" % count(id), Ui.HOT, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_RIGHT)
+		Ui.label(parent, Rect2(x + 112, 20, 120, 20), "처치 %d" % count(id), Ui.HOT, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_RIGHT)
 	var all := Art.rows(id)
 	if all > 1:  # 모습을 넘겨 본다. 못 잡아 본 모습은 실루엣이다
 		var turn := func(step: int):
@@ -160,6 +160,6 @@ static func _page(parent: Node, id: String) -> void:
 			continue
 		var tall := 32.0 if line[0] in ["약점", "특징"] else 18.0
 		Slab.lay(parent, Rect2(x, y, 232, tall), 0.36)
-		Ui.label(parent, Rect2(x + 8, y, 42, tall), line[0], Ui.DIM, Ui.FONT, 10)
-		Ui.label(parent, Rect2(x + 50, y, 178, tall), line[1], Ui.TEXT if known else Ui.DIM, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_LEFT, true)
+		Ui.label(parent, Rect2(x + 8, y, 42, tall), line[0], Ui.DIM, Ui.FONT, Ui.SIZE)
+		Ui.label(parent, Rect2(x + 50, y, 178, tall), line[1], Ui.TEXT if known else Ui.DIM, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_LEFT, true)
 		y += tall + 3.0

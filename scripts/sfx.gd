@@ -6,7 +6,7 @@ const IDS := ["pistol", "smg", "shotgun", "rifle", "sniper", "sniper2", "sniper_
 	"hit", "head", "die", "explode", "coin", "gold", "buy", "deny", "nope", "hurt", "dash", "jump",
 	"spit", "roar", "stomp", "night", "win", "lose", "click", "turret", "swing", "saw", "tesla", "breaker", "rpg", "radio", "clank", "acid", "evolve", "burst",
 	"shield", "heart", "gasp", "step_road1", "step_road2", "step_road3", "step_subway1", "step_subway2", "step_subway3", "step_ward1", "step_ward2", "step_ward3",
-	"intro_radio", "intro_water", "intro_step"]
+	"intro_radio", "intro_water", "intro_step", "tink1", "tink2", "tink3", "tink4", "hull"]
 const MIN_GAP_MS := 35
 ## 파일마다 다른 크기를 맞추는 배수. 없으면 1
 const GAIN := {"bolt": 1.4, "bolt2": 1.4, "night": 0.7, "tesla": 1.7, "saw": 1.5, "reload": 1.6, "click": 1.5, "radio": 1.4}
@@ -45,7 +45,7 @@ const VOICES := {
 	"eagle": {"n": 2, "vol": 0.6, "max": 1, "gap": [3.5, 6.0], "far": 680.0, "vary": 0.05},
 	"beep": {"n": 1, "vol": 0.7, "max": 1, "gap": [0.1, 0.1], "far": 1200.0, "vary": 0.0, "alert": true},
 }
-const WOMEN := {"walker": [3, 5, 6, 9]}  ## 여자 그림의 줄
+const WOMEN := {"walker": [2, 5, 6, 8]}  ## 여자 그림의 줄
 const BARKERS := [0, 4]  ## 짖는 개: 셰퍼드, 리트리버. 나머지는 으르렁거린다
 const DOG_PITCH := [1.0, 1.1, 0.8, 0.9, 1.06]  ## 셰퍼드, 도베르만, 불도그, 늑대개, 리트리버
 const BEEP := [0.11, 0.95, 60.0, 620.0]  ## 폭탄 새가 삑 하는 사이: 가까울 때, 멀 때, 그 두 거리

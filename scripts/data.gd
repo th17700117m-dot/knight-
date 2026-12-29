@@ -419,7 +419,14 @@ const DROPS := {"pistol": ["pistol"], "pistol2": ["pistol", "pistol"], "smg": ["
 	"rpg2": ["tube"], "tesla": ["cell"], "tesla2": ["cell2"]}
 const FULL_MAG := {"flame2": "flame2_full"}  ## 장전하며 손에 드는 새 탄창이 빈 것과 다른 총
 ## 쏠 때마다 하나씩 튀어나오는 큰 탄피
-const SHELLS := {"shotgun": "shell", "shotgun2": "slug", "sniper": "long", "sniper2": "huge", "breaker": "breaker", "breaker2": "breaker2"}
+## 총마다 튀어나오는 탄피 (art/casing.png 의 줄. 실제 탄의 크기표는 tools/gen_case.py)
+## 0 9mm, 1 5.56, 2 7.62, 3 .338, 4 .50, 5 12게이지, 6 슬러그, 7 못 화약통, 8 큰 못 화약통, 9 탄띠 고리
+const ROUNDS := {"pistol": [0], "pistol2": [0], "smg": [0], "smg2": [0], "rifle": [1], "rifle2": [1], "lmg": [2, 9], "lmg2": [2, 9], "shotgun": [5], "shotgun2": [6],
+	"sniper": [3], "sniper2": [4], "breaker": [7], "breaker2": [8], "sentry": [1], "drone": [0]}
+const TRACERS := {"rifle": 1, "lmg": 2, "sniper": 3}  ## 구경별 예광탄. 없으면 0 (9mm)
+const HEFT := [0.0, 0.1, 0.2, 0.45, 0.8, 0.35, 0.4, 0.8, 1.0, 0.0]  ## 무거울수록 덜 튀고 천천히 돈다
+const TINKS := ["tink1", "tink2", "tink2", "tink3", "tink4", "hull", "hull", "tink4", "tink4", ""]
+const WOUNDS := [30.0, 105.0]  ## 한 번에 이만큼 넘게 다치면 피가 한 단계씩 커진다
 const BOLTS := ["sniper", "breaker"]  ## 쏠 때마다 노리쇠를 당기는 총
 const HEAVY := ["twin1", "twin2", "can", "flame", "flame2", "tube", "cell2", "smg2"]  ## 둔하게 떨어지는 것
 const DRAW_TIME := 0.18  ## 바꿔 든 총이 올라오는 시간

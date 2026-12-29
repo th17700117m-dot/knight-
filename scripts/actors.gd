@@ -681,7 +681,7 @@ func _zombie_body(z: Zombie) -> void:
 			draw_line(z.gun_at(), z.gun_at() + Vector2.from_angle(z.aim) * 460.0, Color(1.0, 0.65, 0.15, 0.6), 1.0, true)
 		Holds.draw(self, Zombie.RIFLE, z.rifle_pose(), z.gun_at(), z.face, white, 2)
 	if windup:
-		Ui.outlined(self, Vector2(z.x, z.y + z.d - z.h - 8), "!", Color("ff5040"), Ui.FONT, 10)
+		Ui.outlined(self, Vector2(z.x, z.y + z.d - z.h - 8), "!", Color("ff5040"), Ui.FONT, Ui.SIZE)
 
 
 ## 보호막: 몸을 감싸는 얇은 막. 두 번 남으면 노랑, 한 번 남으면 파랑

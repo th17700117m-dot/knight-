@@ -144,7 +144,7 @@ func refresh() -> void:
 	for i in TABS.size():
 		_pick(root, Rect2(32 + i * 82, 18, 78, 20), TABS[i], tab == i, func(): tab = i)
 	Ui.button(root, Rect2(548, 18, 60, 20), "닫기", close, Ui.RED)
-	tip = Ui.label(root, Rect2(34, 300, 572, 16), "", Ui.DIM, Ui.FONT, 10)
+	tip = Ui.label(root, Rect2(34, 300, 572, 16), "", Ui.DIM, Ui.FONT, Ui.SIZE)
 	[_arms, _gear, _skills, _foes, _bosses, _nights][tab].call()
 	Ui.panel(root, Rect2(32, 318, 576, 1), Ui.LINE)
 	_pick(root, Rect2(32, 323, 76, 20), "무적", god, func(): god = not god)
@@ -172,7 +172,7 @@ func _pick(to: Node, r: Rect2, text: String, on: bool, what: Callable, hint := "
 
 
 func _head(at: Vector2, text: String, to: Node = root) -> void:
-	Ui.label(to, Rect2(at, Vector2(300, 14)), text, Ui.DIM, Ui.FONT, 10)
+	Ui.label(to, Rect2(at, Vector2(300, 14)), text, Ui.DIM, Ui.FONT, Ui.SIZE)
 
 
 func _grid(ids: Array, from: Vector2, cols: int, size: Vector2, text: Callable, on: Callable, what: Callable, hint := Callable()) -> void:
@@ -256,7 +256,7 @@ func _gear() -> void:
 func _turn(r: Rect2, text: String, what: Callable) -> void:
 	Slab.lay(root, r, 0.4)
 	Ui.arrow(root, Rect2(r.position, Vector2(24, r.size.y)), -1, _do.bind(what.bind(-1)))
-	Ui.label(root, r, text, Ui.TEXT, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_CENTER)
+	Ui.label(root, r, text, Ui.TEXT, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_CENTER)
 	Ui.arrow(root, Rect2(r.end - Vector2(24, r.size.y), Vector2(24, r.size.y)), 1, _do.bind(what.bind(1)))
 
 
@@ -291,8 +291,8 @@ func _level(to: Node, r: Rect2, kind: String, id: String) -> void:
 	var info: Dictionary = Data.CURSES[id] if kind == "계약" else Data.ACTIVES[id] if kind == "액티브" else Data.PERKS[id]
 	var row := Slab.lay(to, r, 0.55 if n > 0 else 0.25)
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
-	Ui.label(to, Rect2(r.position + Vector2(6, 0), Vector2(120, r.size.y)), info.name, Ui.HOT if n > 0 else Ui.TEXT, Ui.FONT, 10)
-	Ui.label(to, Rect2(r.end - Vector2(44, r.size.y), Vector2(24, r.size.y)), str(n), Ui.HOT if n > 0 else Ui.DIM, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_CENTER)
+	Ui.label(to, Rect2(r.position + Vector2(6, 0), Vector2(120, r.size.y)), info.name, Ui.HOT if n > 0 else Ui.TEXT, Ui.FONT, Ui.SIZE)
+	Ui.label(to, Rect2(r.end - Vector2(44, r.size.y), Vector2(24, r.size.y)), str(n), Ui.HOT if n > 0 else Ui.DIM, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_CENTER)
 	var most := _most(kind, id)
 	Ui.arrow(to, Rect2(r.end - Vector2(62, r.size.y), Vector2(20, r.size.y)), -1, _do.bind(_set_level.bind(kind, id, n - 1))).disabled = n <= 0
 	Ui.arrow(to, Rect2(r.end - Vector2(22, r.size.y), Vector2(20, r.size.y)), 1, _do.bind(_set_level.bind(kind, id, n + 1))).disabled = n >= most

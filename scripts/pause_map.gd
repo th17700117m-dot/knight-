@@ -75,8 +75,8 @@ func _draw() -> void:
 			_dot(spot(n), 2.5 if n % 10 == 0 else 1.5, Color("a3161f") if n < day else Color("2a1c16"))
 	for place in PLACES:
 		_name(place[0] + place[2], place[1])
-	draw_string_outline(Ui.FONT, Vector2(27, 78), "한강", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 2, Color("33413f"))
-	draw_string(Ui.FONT, Vector2(27, 78), "한강", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("a9c0ba"))
+	draw_string_outline(Ui.FONT, Vector2(27, 78), "한강", HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.SIZE, 2, Color("33413f"))
+	draw_string(Ui.FONT, Vector2(27, 78), "한강", HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.SIZE, Color("a9c0ba"))
 	var here := spot(day)
 	var beat := fmod(t, 1.4) / 1.4
 	draw_arc(here, 3.0 + beat * 8.0, 0, TAU, 24, Color(Ui.HOT, 1.0 - beat), 1.4, true)
@@ -93,10 +93,10 @@ func _dot(at: Vector2, r: float, col: Color) -> void:
 
 
 func _name(at: Vector2, text: String) -> void:
-	var w := Ui.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+	var w := Ui.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.SIZE).x
 	at.x = maxf(at.x, w / 2.0 + 6.0)
-	draw_string_outline(Ui.FONT, at - Vector2(w / 2.0, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 5, Color("d2c39a"))
-	draw_string(Ui.FONT, at - Vector2(w / 2.0, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("2a1c16"))
+	draw_string_outline(Ui.FONT, at - Vector2(w / 2.0, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.SIZE, 5, Color("d2c39a"))
+	draw_string(Ui.FONT, at - Vector2(w / 2.0, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.SIZE, Color("2a1c16"))
 
 
 func _put(part: Rect2, at: Vector2) -> void:

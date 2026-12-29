@@ -3079,9 +3079,9 @@ func _feel_rules() -> void:
 			_near(1.0 + absf((to - from).dot(Vector2.from_angle(a).orthogonal())), 1.0, id + " 탄이 조준점을 지난다")
 	# 설명은 두 줄을 넘지 않고, 이름은 칸에 다 들어간다
 	for id: String in Data.WEAPONS:
-		check(Ui.FONT.get_string_size(Data.WEAPONS[id].name, 0, -1, 10).x <= 78.0, id + " 이름이 칸에 들어간다")
+		check(Ui.FONT.get_string_size(Data.WEAPONS[id].name, 0, -1, Ui.SIZE).x <= 78.0, id + " 이름이 칸에 들어간다")
 	for id: String in Data.ACTIVES:
-		check(Ui.FONT.get_string_size(Data.ACTIVES[id].name, 0, -1, 10).x <= 60.0, id + " 이름이 칸에 들어간다")
+		check(Ui.FONT.get_string_size(Data.ACTIVES[id].name, 0, -1, Ui.SIZE).x <= 60.0, id + " 이름이 칸에 들어간다")
 	for list: Dictionary in [Data.PERKS, Data.ACTIVES, Data.WEAPONS, Data.MELEE]:
 		for id in list:
 			var text := str(list[id].get("desc", ""))

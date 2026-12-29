@@ -100,7 +100,7 @@ func _draw() -> void:
 		draw_arc(mid, 30.0 + u * 420.0, 0, TAU, 64, Color(1.0, 0.92, 0.7, maxf(0.0, 0.8 - u * 1.3)), 6.0, true)
 		if u < 0.22:
 			draw_rect(Ui.FULL, Color(1.0, 0.98, 0.9, 0.85 * (1.0 - u / 0.22)))
-		Ui.outlined(self, Vector2(320, 268 - 8.0 * exp(-u * 6.0)), title, Color(Ui.GOLD, fade * clampf(u * 5.0, 0.0, 1.0)), Ui.FONT, 20)
+		Ui.outlined(self, Vector2(320, 268 - 8.0 * exp(-u * 6.0)), title, Color(Ui.GOLD, fade * clampf(u * 5.0, 0.0, 1.0)), Ui.FONT, 16)
 	for s in sparks:
 		var c := Color(1.0, 0.95, 0.7, minf(1.0, s.life * 2.0) * fade)
 		var p: Vector2 = (mid + s.p).round()

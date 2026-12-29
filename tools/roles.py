@@ -565,16 +565,26 @@ def bike_helmet(col, stripe):
 
 
 def sash(col, a=0.0):
-    """도복의 띠: 매듭에서 두 끝이 늘어진다"""
+    """도복의 띠: 넓은 띠를 두 번 감아 앞에서 묶었고, 두꺼운 두 끝이 걸음과 반대로 흔들린다"""
+    dark, mid, lit = "#0c0d11", "#1c1d24", "#3d3f4b"
+
     def f(m, seed, i):
         on = torso(m)
-        for k in range(2):
-            m.c.line(on(0.86 + k * 0.05, -5.2), on(0.86 + k * 0.05, 5.2), col)
-        x, y = on(0.9, 3.2)
-        w = 0.8 * math.sin(m.legs[0][0][0] * 0.3)
-        m.c.dot(x, y - 1, tuple(ramp(col)[3]), 2, 3)
-        m.c.line((x, y + 1), (x - 1.4 + w, y + 8), col, 2)
-        m.c.line((x + 1, y + 1), (x + 3 + w, y + 7), col, 2)
+        w = -max(-1.0, min(1.0, (m.legs[0][0][0] - m.legs[1][0][0]) * 0.09))  # 다리가 뻗는 반대쪽으로 끌린다
+        # 한 덩어리로 채운 띠. 위는 빛을 받고, 감은 겹이 한 줄 보인다
+        m.c.poly([on(0.78, -5.8), on(0.78, 5.8), on(1.02, 6.0), on(1.02, -6.0)], Mat(mid, spread=0.3), 0.4)
+        m.c.line(on(0.78, -5.4), on(0.78, 5.4), lit)
+        m.c.line(on(0.91, -5.6), on(0.91, 5.6), dark)
+        x, y = on(0.9, 4.0)
+        for dx, long, k in ((-2.6, 12.0, 0.7), (2.6, 9.0, 1.1)):  # 늘어진 두 끝
+            q = [(x + dx * 0.4, y), (x + dx + w * 1.6 * k, y + long * 0.5), (x + dx * 1.3 + w * 4.2 * k, y + long)]
+            m.c.line(q[0], q[1], dark, 3)
+            m.c.line(q[1], q[2], dark, 3)
+            m.c.line(q[0], q[1], mid)
+            m.c.line(q[1], q[2], mid)
+            m.c.dot(q[2][0] - 1, q[2][1] - 1, "#c8a24a", 3, 1)  # 단을 나타내는 금실
+        m.c.poly([(x - 2.6, y - 2.4), (x + 2.4, y - 2.8), (x + 3.0, y + 2.0), (x - 2.0, y + 2.6)], Mat(mid, spread=0.3), 0.7)
+        m.c.dot(x - 1, y - 2, lit, 3, 1)
     return f
 
 
@@ -582,7 +592,6 @@ def dobok(m, seed, i):
     """검은 깃이 달린 도복 윗옷"""
     on = torso(m)
     m.c.line(on(-0.12, 0.4), on(0.34, 5.2), "#16171c", 2)
-    write(m, on(0.36, -4.4), "SY", "#26304a")
 
 
 def bib(num, col):
