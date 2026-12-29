@@ -1,87 +1,10 @@
-"""일시정지 창의 구겨진 서울 지도와 소품: art/pause_map.png, art/pause_props.png"""
+"""일시정지 창의 소품: art/pause_props.png. 지도는 gen_map.py"""
 import math
 
 import numpy as np
 from PIL import Image, ImageDraw
 
 from pixel import ART, blotch, noise, rgb
-
-W, H = 212, 176
-RIVER = [(-6, 74), (20, 70), (46, 80), (72, 96), (100, 98), (124, 84), (150, 74), (176, 82), (220, 66)]
-
-
-def smooth(pts, n=12):
-    out = []
-    for i in range(len(pts) - 1):
-        a, b, c, d = pts[max(0, i - 1)], pts[i], pts[i + 1], pts[min(len(pts) - 1, i + 2)]
-        for j in range(n):
-            t = j / n
-            out.append(tuple(0.5 * (2 * q + (r - p) * t + (2 * p - 5 * q + 4 * r - s) * t * t + (3 * q - p - 3 * r + s) * t ** 3) for p, q, r, s in zip(a, b, c, d)))
-    return out + [pts[-1]]
-
-
-def paper():
-    yy, xx = np.mgrid[0:H, 0:W]
-    base = np.array(rgb("#8a7a5c"), float)
-    k = 0.8 + 0.22 * blotch(xx, yy, 34, 3) + 0.1 * np.round(blotch(xx, yy, 9, 5) * 3) / 3
-    im = Image.fromarray(np.clip(base * k[..., None], 0, 255).astype(np.uint8))
-    d = ImageDraw.Draw(im)
-    river = smooth(RIVER)
-    d.line(river, fill=rgb("#4c5a58"), width=19)
-    d.line(river, fill=rgb("#5f7572"), width=15)
-    d.line([(x + 2, y - 3) for x, y in river], fill=rgb("#6f8681"), width=2)
-    wet = np.array(Image.new("1", (W, H)))
-    m = Image.new("1", (W, H))
-    ImageDraw.Draw(m).line(river, fill=1, width=23)
-    wet = np.array(m)
-    streets = Image.new("L", (W, H))
-    s = ImageDraw.Draw(streets)
-    for i in range(-4, 17):  # 골목과 큰길
-        x = i * 17 + 4 * math.sin(i * 2.1)
-        s.line([(x, -4), (x + 26, H + 4)], fill=110 if i % 3 else 220, width=1 if i % 3 else 2)
-    for i in range(12):
-        y = i * 16 + 3 * math.sin(i * 1.7)
-        s.line([(-4, y + 8), (W + 4, y - 12)], fill=110 if i % 4 else 220, width=1 if i % 4 else 2)
-    px = np.array(im).astype(float)
-    g = np.array(streets)
-    px[(g == 110) & ~wet] *= 0.84
-    px[(g == 220) & ~wet] = px[(g == 220) & ~wet] * 0.55 + np.array(rgb("#b8a67c")) * 0.45
-    for n in range(150):  # 건물 자리
-        x, y = int(noise(n, 1, 8) * W), int(noise(n, 2, 8) * H)
-        w, h = 3 + int(noise(n, 3, 8) * 6), 3 + int(noise(n, 4, 8) * 5)
-        if not wet[max(0, y - 1):y + h + 1, max(0, x - 1):x + w + 1].any():
-            px[y:y + h, x:x + w] *= 0.8 if n % 4 else 0.62
-    im = Image.fromarray(px.astype(np.uint8))
-    d = ImageDraw.Draw(im)
-    for x0, y0, x1, y1 in ((62, 74, 66, 116), (120, 68, 128, 104), (170, 64, 174, 98)):  # 다리. 가운데 것은 끊겼다
-        d.line([(x0, y0), (x1, y1)], fill=rgb("#c9b98e"), width=3)
-        d.line([(x0 + 2, y0), (x1 + 2, y1)], fill=rgb("#4a4234"), width=1)
-    d.line(smooth(RIVER)[70:73], fill=rgb("#5f7572"), width=6)
-    px = np.array(im).astype(float)
-    # 접힌 자국과 구김: 한쪽은 밝고 한쪽은 어둡다
-    for a, b, c in ((1, 0, 70), (1, 0.03, 144), (0.02, 1, 60), (-0.04, 1, 118)):
-        v = a * xx + b * yy - c
-        px[np.abs(v) < 0.6] *= 0.62
-        px[(v > 0.6) & (v < 2.2)] *= 1.13
-        px[(v < -0.6) & (v > -9)] *= 0.93
-    for n in range(26):
-        x, y, t, l = noise(n, 5, 2) * W, noise(n, 6, 2) * H, noise(n, 7, 2) * math.tau, 10 + noise(n, 8, 2) * 26
-        for k in range(int(l)):
-            qx, qy = int(x + math.cos(t) * k + 2 * math.sin(k * 0.2)), int(y + math.sin(t) * k)
-            if 0 <= qx < W - 1 and 0 <= qy < H - 1:
-                px[qy, qx] *= 0.82
-                px[qy + 1, qx] *= 1.08
-    edge = np.minimum(np.minimum(xx, W - 1 - xx), np.minimum(yy, H - 1 - yy))
-    px *= np.clip(0.62 + np.round(edge / 5) * 0.13, 0, 1)[..., None]
-    # 핏자국
-    for cx, cy, r, sd in ((186, 146, 21, 4), (22, 30, 12, 9)):
-        q = np.hypot(xx - cx, (yy - cy) * 1.2) / r + (blotch(xx, yy, 5, sd) - 0.5) * 0.9
-        px[q < 0.8] = px[q < 0.8] * 0.35 + np.array(rgb("#5e1016")) * 0.6
-        px[(q >= 0.8) & (q < 0.92)] = px[(q >= 0.8) & (q < 0.92)] * 0.3 + np.array(rgb("#3c0a10")) * 0.7
-    tear = edge < 1.2 + 3.4 * noise(xx // 5, yy // 5, 12) ** 3
-    out = np.dstack([np.clip(px, 0, 255).astype(np.uint8), np.where(tear, 0, 255).astype(np.uint8)])
-    return Image.fromarray(out, "RGBA")
-
 
 BIG = 4  # 화면이 커도 점이 또렷하게 크게 저장한다
 RADIO, CAL = (128, 122), (152, 146)  # 반 점 크기로 그린다
@@ -274,7 +197,7 @@ def calendar():
         x, y = slope(GRID[0] + 2 + k * CELL[0], 11)
         d.line([(x, y + 3), (x + 6, y + 3)], fill="#d9c9a6")
         d.line([(x + 1, y + 5), (x + 5, y + 5)], fill="#b79a7e")
-    # 30일: 파란 펜으로 두 번 두르고, 남은 칸에 구조 헬기를 그려 뒀다
+    # 30일: 파란 펜으로 두 번 두르고, 남은 칸에 병원 십자가와 주사기를 그려 뒀다
     x, y = slope(GRID[0] + CELL[0], GRID[1] + 4 * CELL[1])
     x, y = round(x) + 4, round(y) + 6
     pen = "#234a86"
@@ -282,16 +205,18 @@ def calendar():
     d.ellipse((x - 10, y - 7, x + 8, y + 9), outline=pen)
     d.line([(x + 12, y), (x + 21, y - 1)], fill=pen, width=1)
     d.line([(x + 18, y - 4), (x + 22, y - 1), (x + 18, y + 3)], fill=pen)
-    hx, hy = x + 45, y + 1
-    d.line([(hx - 16, hy - 9), (hx + 17, hy - 10)], fill=pen, width=2)
-    d.line([(hx, hy - 9), (hx, hy - 5)], fill=pen, width=2)
-    d.ellipse((hx - 11, hy - 5, hx + 9, hy + 6), outline=pen, width=2)
-    d.line([(hx - 9, hy + 1), (hx - 2, hy + 1), (hx - 2, hy - 4)], fill=pen)
-    d.line([(hx + 8, hy - 1), (hx + 25, hy - 4)], fill=pen, width=2)
-    d.line([(hx + 24, hy - 8), (hx + 27, hy)], fill=pen, width=2)
-    d.line([(hx - 11, hy + 9), (hx + 9, hy + 9)], fill=pen, width=2)
-    d.line([(hx - 6, hy + 6), (hx - 6, hy + 9)], fill=pen)
-    d.line([(hx + 4, hy + 6), (hx + 4, hy + 9)], fill=pen)
+    hx, hy = x + 35, y  # 병원 십자가
+    cross_ = [(-3, -9), (3, -9), (3, -3), (9, -3), (9, 3), (3, 3), (3, 9), (-3, 9), (-3, 3), (-9, 3), (-9, -3), (-3, -3), (-3, -9)]
+    d.line([(hx + a_, hy + b_) for a_, b_ in cross_], fill=pen, width=2)
+    d.line([(hx - 6, hy + 1), (hx - 4, hy - 1)], fill=pen)
+    sx, sy = x + 51, y + 8  # 주사기: 바늘은 왼쪽 아래, 손잡이는 오른쪽 위
+    d.line([(sx - 3, sy + 3), (sx + 3, sy - 3)], fill=pen)
+    d.polygon([(sx + 2, sy - 5), (sx + 5, sy - 2), (sx + 15, sy - 12), (sx + 12, sy - 15)], outline=pen)
+    d.line([(sx + 6, sy - 6), (sx + 8, sy - 4)], fill=pen)
+    d.line([(sx + 9, sy - 9), (sx + 11, sy - 7)], fill=pen)
+    d.line([(sx + 10, sy - 17), (sx + 17, sy - 10)], fill=pen, width=2)
+    d.line([(sx + 14, sy - 14), (sx + 18, sy - 18)], fill=pen, width=2)
+    d.line([(sx + 16, sy - 20), (sx + 20, sy - 16)], fill=pen, width=2)
     # 핀 두 개와 핏자국
     for x, y in ((22, 5), (120, 8)):
         d.ellipse((x - 3, y - 3, x + 3, y + 3), fill="#0b0b0e")
@@ -339,7 +264,6 @@ def ring():
 
 
 if __name__ == "__main__":
-    paper().save(ART / "pause_map.png")
     out = Image.new("RGBA", (RADIO[0] + CAL[0], CAL[1] + 28))
     out.paste(radio(), (0, 0))
     out.paste(calendar(), (RADIO[0], 0))

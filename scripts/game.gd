@@ -1864,6 +1864,17 @@ func _in_arc(who: RefCounted, z: Zombie) -> bool:
 	return false
 
 
+## 칼이나 방패가 닿은 자리: 뻗은 끝에서 가장 가까운 몸
+func _pricked(z: Zombie, who: RefCounted, reach: float) -> Vector2:
+	var tip := grip(who) + Vector2.from_angle(who.stab()) * reach
+	var best := z.center()
+	for r: Rect2 in z.parts():
+		var at := tip.clamp(r.position, r.end)
+		if at.distance_squared_to(tip) < best.distance_squared_to(tip):
+			best = at
+	return best
+
+
 ## who(주인공이나 생존자)가 앞에 있는 적을 친다. 맞은 적이 있으면 true
 func melee_sweep(m: Dictionary, who: RefCounted, power: float) -> bool:
 	var saw: bool = m.style == "saw"
@@ -1903,7 +1914,7 @@ func melee_sweep(m: Dictionary, who: RefCounted, power: float) -> bool:
 		var head: bool = stabs.has(z) and stabs[z][0] == "head" and z.type != "armor"
 		if head:
 			dmg *= Data.HEAD_MULT
-		damage_zombie(z, dmg, out * m.knock, stabs[z][1] if stabs.has(z) else z.center(), {"dir": Vector2(who.face, -0.4).normalized(), "soft": saw, "head": head})
+		damage_zombie(z, dmg, out * m.knock, stabs[z][1] if stabs.has(z) else _pricked(z, who, reach) if m.style == "thrust" else z.center(), {"dir": Vector2(who.face, -0.4).normalized(), "soft": saw, "head": head})
 		if mine:
 			swept.append(z)
 			fx.marks.cut(melee_id, z.dead)

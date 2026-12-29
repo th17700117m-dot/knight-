@@ -19,7 +19,7 @@ const HOT := Color("ff9a3c")  ## 고른 것
 const BLOOD := Color("c8323a")  ## 위험한 것
 
 
-static func box(bg: Color, border: Color, pad := 4) -> StyleBox:
+static func box(bg: Color, border: Color, pad := 4) -> Plate:
 	return Plate.make(bg, border, pad)
 
 
@@ -53,7 +53,10 @@ static func label(parent: Node, r: Rect2, text: String, col := TEXT, font: Font 
 
 static func panel(parent: Node, r: Rect2, bg := PANEL, border := LINE) -> Panel:
 	var p := Panel.new()
-	p.add_theme_stylebox_override("panel", flat(bg) if r.size.x > 640.0 or r.size.y < 3.0 else box(bg, border))
+	var skin: StyleBox = flat(bg) if r.size.x > 640.0 or r.size.y < 3.0 else box(bg, border)
+	if skin is Plate:
+		skin.grain = posmod(int(r.position.x * 7.0 + r.position.y * 13.0), 97)
+	p.add_theme_stylebox_override("panel", skin)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(p)
 	p.position = r.position
@@ -79,6 +82,11 @@ static func button(parent: Node, r: Rect2, text: String, on_press: Callable, col
 	b.add_theme_stylebox_override("hover", over)
 	b.add_theme_stylebox_override("pressed", box(Color("16181b"), col, pad))
 	b.add_theme_stylebox_override("disabled", box(Color("1b1d21"), Color("30343a"), pad))
+	var down := b.get_theme_stylebox("pressed") as Plate
+	down.down = true
+	down.content_margin_top += 2.0
+	for s in ["normal", "hover", "pressed", "disabled"]:
+		(b.get_theme_stylebox(s) as Plate).grain = posmod(int(r.position.x * 7.0 + r.position.y * 13.0), 97)
 	b.text = text
 	b.disabled = not enabled
 	b.pressed.connect(on_press)
@@ -89,6 +97,12 @@ static func button(parent: Node, r: Rect2, text: String, on_press: Callable, col
 	b.position = r.position
 	b.size = r.size
 	return b
+
+
+## 버튼의 보통 때 판을 바꾼다. 흠집은 제자리에 그대로 있다
+static func skin(b: Button, plate: Plate) -> void:
+	plate.grain = (b.get_theme_stylebox("normal") as Plate).grain
+	b.add_theme_stylebox_override("normal", plate)
 
 
 ## 네모 없이 화살표만 있는 버튼. 누르는 넓이는 그대로다
@@ -159,23 +173,27 @@ static func settings(parent: Node, at: Vector2, gap := 22.0) -> void:
 	parent.get_child(-1).tree_exiting.connect(func(): win.size_changed.disconnect(refresh))
 
 
+const BASE := 15.0  ## 설정 한 줄의 글자 밑선
+
+
 ## bar가 있으면 0~1 값을 숫자와 막대로 보인다
 static func _setting(parent: Node, at: Vector2, all: Array[Callable], text: Callable, step: Callable, usable := Callable(), bar := Callable()) -> void:
-	var l := label(parent, Rect2(at.x + 22, at.y, 104, 20), "", TEXT, FONT, 12, HORIZONTAL_ALIGNMENT_CENTER)
+	var l := label(parent, Rect2(at.x + 22, at.y + 1, 104, 20), "", TEXT, FONT, 12, HORIZONTAL_ALIGNMENT_CENTER)
 	var line: Control = null
-	if not bar.is_null():
+	if not bar.is_null():  # 이름, 막대, 숫자가 같은 밑선에 선다. 숫자는 오른쪽 끝이 고정이라 자리가 안 흔들린다
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		line = Control.new()
-		l.size.x = 30
-		line.position = at + Vector2(54, 0)
-		line.size = Vector2(72, 20)
+		line.position = at
+		line.size = Vector2(148, 20)
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		parent.add_child(line)
 		line.draw.connect(func():
 			var v: float = bar.call()
 			for i in 10:
 				var on: bool = i < roundi(v * 10.0)
-				line.draw_rect(Rect2(i * 4.4, 9.0 - i * 0.45, 3.2, 6.0 + i * 0.45), HOT.darkened(0.25 - i * 0.025) if on else Color("30343a"))
-			line.draw_string(SMALL, Vector2(48, 14), "%d%%" % roundi(v * 100.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, TEXT))
+				var tall := 5.0 + i * 0.5
+				line.draw_rect(Rect2(49.0 + i * 4.0, BASE - tall, 3.0, tall), HOT.darkened(0.25 - i * 0.025) if on else Color("30343a"))
+			line.draw_string(FONT, Vector2(88, BASE), "%d%%" % roundi(v * 100.0), HORIZONTAL_ALIGNMENT_RIGHT, 38, 12, TEXT))
 	var press := func(d: int):
 		step.call(d)
 		Save.save_settings()

@@ -308,43 +308,19 @@ static func _held(c: CanvasItem, kind: String, hand: Vector2, at: Vector2, face:
 	c.draw_set_transform(Vector2.ZERO)
 
 
-## 찌르거나 미는 무기의 잔상. 휘두르는 무기의 것은 fight.gd 에 있다
-static func trail(c: CanvasItem, id: String, a: float, t: float, at: Vector2, face: int, reach: float) -> void:
+## 전기톱의 잔상. 그려진 톱날을 따라 붙는다. 다른 근접 무기의 것은 fight.gd 에 있다
+static func trail(c: CanvasItem, id: String, hand: Vector2, tip: Vector2, at: Vector2, face: int, more: float) -> void:
 	var look: Dictionary = TRAILS[id]
-	var kind := id.trim_suffix("2")
-	if t > Data.SWING + 0.06:
-		return
-	var fade := 1.0 - clampf((t - 0.12) / 0.14, 0.0, 1.0)
+	var dir := (tip - hand).normalized()
+	var long := hand.distance_to(tip) + more
 	c.draw_set_transform(at, 0.0, Vector2(face, 1))
-	if kind == "saw":
-		var dir := Vector2.from_angle(a + 0.08)
-		for side in [-1.0, 1.0]:  # 톱날 위아래로 번지는 핏빛
-			var smear := PackedVector2Array()
-			for i in 9:
-				smear.append(Vector2(-1, 5) + dir * reach * lerpf(0.42, 1.05, i / 8.0) + dir.orthogonal() * side * (3.0 + 6.5 * sin(i / 8.0 * PI)))
-			c.draw_colored_polygon(smear, Color(look.c[1], look.a * fade))
+	for side: float in [-1.0, 1.0]:  # 톱날 위아래로 번지는 핏빛
+		var smear := PackedVector2Array()
 		for i in 9:
-			var side := dir.orthogonal() * randf_range(-9.0, 9.0)
-			var u := randf_range(0.45, 0.8) * reach
-			c.draw_line(Vector2(-1, 5) + dir * u + side, Vector2(-1, 5) + dir * (u + reach * randf_range(0.12, 0.3)) + side * 0.6, Color(look.c[i % 2], look.a), randf_range(1.0, 2.5))
-	else:
-		var dir := Vector2.from_angle(a)
-		var n := dir.orthogonal()
-		var from: Vector2 = Data.GRIP if kind == "spear" else Vector2(0, 3)
-		var k := ease_out(clampf(t / 0.09, 0.0, 1.0))
-		if kind == "shield":
-			for j in 5:
-				var side := n * (j - 2) * 10.0
-				var u := reach * (0.62 + 0.3 * k)
-				c.draw_line(from + dir * u + side, from + dir * (u + 7.0 + 5.0 * absf(2 - j)) + side * 1.15, Color(look.c[1], look.a * fade), 1.5)
-		else:
-			var end := from + dir * reach * k
-			var start := from + dir * reach * maxf(0.25, k - 0.55)
-			var half: float = reach * float(look.w) * 0.32
-			c.draw_primitive(PackedVector2Array([start, end - dir * 8.0 + n * half, end, end - dir * 8.0 - n * half]), PackedColorArray([Color(look.c[0], 0.0), Color(look.c[1], look.a * fade), Color(look.c[1], look.a * fade), Color(look.c[1], look.a * fade)]), PackedVector2Array())
-			if look.has("line"):
-				var bow := PackedVector2Array()
-				for i in 9:
-					bow.append(from + Vector2.from_angle(a + lerpf(-0.45, 0.3, i / 8.0)) * reach * (0.7 + 0.28 * k))
-				c.draw_polyline(bow, Color(look.line, 0.6 * fade), 2.0, true)
+			smear.append(hand + dir * long * lerpf(0.3, 1.08, i / 8.0) + dir.orthogonal() * side * (3.0 + 6.5 * sin(i / 8.0 * PI)))
+		c.draw_colored_polygon(smear, Color(look.c[1], look.a))
+	for i in 9:
+		var off := dir.orthogonal() * randf_range(-9.0, 9.0)
+		var u := randf_range(0.35, 0.8) * long
+		c.draw_line(hand + dir * u + off, hand + dir * (u + long * randf_range(0.12, 0.3)) + off * 0.6, Color(look.c[i % 2], look.a), randf_range(1.0, 2.5))
 	c.draw_set_transform(Vector2.ZERO)

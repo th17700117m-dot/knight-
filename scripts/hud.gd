@@ -2,6 +2,8 @@ class_name Hud
 extends CanvasLayer
 ## 전투 화면 표시: 체력, 돈, 탄창, 남은 좀비, 조준점, 알림
 
+const DIED := preload("res://art/died.png")
+
 var g: Game
 var view := Control.new()
 var hurt := 0.0
@@ -251,7 +253,7 @@ func _paint() -> void:
 	if g.phase == "dying":
 		var t := clampf((2.6 - g.phase_t - 0.4) / 0.8, 0.0, 1.0)
 		view.draw_rect(Ui.FULL, Color(0.02, 0.0, 0.01, 0.75 * t))
-		Ui.outlined(view, Vector2(320, 192), "YOU DIED", Color(0.72, 0.1, 0.12, t), Ui.BIG, 48)
+		view.draw_texture(DIED, (Vector2(320, 176) - DIED.get_size() / 2.0).round(), Color(1, 1, 1, t))
 	if lamp_t > 0.0:  # 탁 켜졌다가 한 번 깜빡인다
 		var on := lamp_t > 0.4 or lamp_t < 0.3
 		view.draw_rect(Ui.FULL, Color(0.9, 1.0, 0.98, 0.5 * lamp_t) if on else Color(0, 0, 0.01, 0.6))
@@ -545,7 +547,7 @@ func _pour(r: Rect2, fill: float, col: Color, shade := 0.55, cells := 0) -> void
 func _slot(r: Rect2, key: String, text: String, on: bool, col: Color, fill := 0.0, count := "", count_col := Ui.TEXT, art := "", fill_col := Color("5c6672"), shade := 0.55, cells := 0) -> void:
 	var to := view.get_canvas_item()
 	var line := r.end.y - 4.0
-	Plate.paint(to, r, Color("4a4238") if on else Color("282c32"), Ui.HOT if on else Color("5a616b"))
+	Plate.paint(to, r, Color("4a4238") if on else Color("282c32"), Ui.HOT if on else Color("5a616b"), false, false, 99.0, int(r.position.x))
 	if fill > 0.0 and fill < 1.0:
 		_pour(r, fill, fill_col, shade, cells)
 	if key != "":  # 쿨타임이나 장전이 막 끝나면 테두리가 한 번 반짝인다

@@ -470,14 +470,14 @@ func _hero_melee(p: Player, feet: Vector2, white: bool) -> void:
 	var m := g.melee()
 	if p.swept and m.has("combo"):
 		m = m.merged(m.combo, true)
-	_melee_body("hero", s, line, cell, feet, p.face, legs, a, g.melee_reach(m), white)
+	var shift := _melee_body("hero", s, line, cell, feet, p.face, legs, a, g.melee_reach(m), white)
 	if p.charge > 0.0 and s[2] < 0:
 		var tip: Vector2 = Fight.path("hero", s[0], line, s[1])[1]
-		_glint(p, feet + tip * Vector2(p.face, 1))
+		_glint(p, feet + (tip + shift) * Vector2(p.face, 1))
 	if g.melee_id == "shield2" and p.warding(g):
 		var hold := Fight.path("hero", "shield2", line, s[1])
 		var w := ((hold[1] as Vector2) - (hold[0] as Vector2)).angle()
-		Holds.plasma(self, [hold[0] - Vector2.from_angle(w) * 17.4, w], feet, p.face, g.ward_t / 0.3, g.time_played)
+		Holds.plasma(self, [hold[0] + shift - Vector2.from_angle(w) * 17.4, w], feet, p.face, g.ward_t / 0.3, g.time_played)
 
 
 func _ally_melee(p: Pet, feet: Vector2, white: bool) -> void:
@@ -487,28 +487,34 @@ func _ally_melee(p: Pet, feet: Vector2, white: bool) -> void:
 	var move := id + "_cut" if saw and p.swung < 0.2 else id
 	var t := fmod(g.time_played * (18.0 if move != id else 5.0), 1.0 if move != id else 0.5) if saw else Fight.at(id, p.swung, 1.0)
 	var line := Fight.row("cop", move, a)
-	_melee_body("cop", [move, t, -1], line, Fight.frame(move, t), feet, p.face, p.frame() if p.moving else -1, a, float(Data.MELEE[id].reach), white)
+	var shift := _melee_body("cop", [move, t, -1], line, Fight.frame(move, t), feet, p.face, p.frame() if p.moving else -1, a, float(Data.MELEE[id].reach), white)
 	if id == "shield2":
 		var hold := Fight.path("cop", id, line, 0.0)
-		Holds.plasma(self, [hold[0] - Vector2(17.4, 0), 0.0], feet, p.face, 0.0, g.time_played)
+		Holds.plasma(self, [hold[0] + shift - Vector2(17.4, 0), 0.0], feet, p.face, 0.0, g.time_played)
 
 
-func _melee_body(who: String, s: Array, line: int, cell: int, feet: Vector2, face: int, legs: int, a: float, reach: float, white: bool) -> void:
+func _melee_body(who: String, s: Array, line: int, cell: int, feet: Vector2, face: int, legs: int, a: float, reach: float, white: bool) -> Vector2:
 	var move: String = s[0]
 	var id := move.get_slice("_", 0)
 	var shift := Fight.draw(self, who, move, line, cell, feet, face, legs, white, _worn(white) if who == "hero" else [])
 	var t: float = s[1]
 	var hit: float = Moves.LIST[move].hit
 	if s[2] >= 0 or id == "shield2" or move.ends_with("_throw"):
-		return
+		return shift
 	if move.ends_with("_cut"):
-		Holds.trail(self, id, a, 0.05, feet - Vector2(0, 40), face, reach)
+		var blade := Fight.path(who, move, line, t)
+		Holds.trail(self, id, blade[0] + shift, blade[1] + shift, feet, face, maxf(0.0, reach - _base_reach(id)))
 	elif id in ["knife", "spear", "shield"] or move == "spear2":
-		if t > hit - 0.05 and t < 1.0:
-			var m: Dictionary = Moves.LIST[move]
-			Holds.trail(self, id, a, maxf(0.0, (t - hit) / (1.0 - hit) * float(m.rest) + 0.03), feet - Vector2(0, 43), face, reach)
+		if t > 0.0 and t < 1.0:
+			Fight.stab(self, who, move, line, cell, feet, face, maxf(0.0, reach - _base_reach(id)), shift)
 	elif hit > 0.0 and t > 0.0 and t < 1.0:
 		Fight.trail(self, who, move, line, t, feet, face, reach, shift)
+	return shift
+
+
+## 강화하지 않았을 때의 공격 범위
+static func _base_reach(id: String) -> float:
+	return float(Data.MELEE[id].reach)
 
 
 var rim := Color(0, 0, 0, 0)  ## 지금 그리는 좀비의 윤곽을 밝히는 색

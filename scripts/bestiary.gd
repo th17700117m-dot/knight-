@@ -114,7 +114,7 @@ static func _cell(parent: Node, r: Rect2, id: String, pick: Callable) -> void:
 	var known := count(id) > 0
 	var on := picked == id
 	var b := Ui.button(parent, r, "", pick.bind(id), Ui.HOT if on else Ui.TEXT)
-	b.add_theme_stylebox_override("normal", Ui.box(Color("3a3027"), Ui.HOT) if on else Ui.box(Color(0.05, 0.055, 0.065, 0.8), Color(1, 1, 1, 0.12)))
+	Ui.skin(b, Ui.box(Color("3a3027"), Ui.HOT) if on else Ui.box(Color(0.05, 0.055, 0.065, 0.8), Color(1, 1, 1, 0.12)))
 	var pic := BeastView.new()
 	pic.id = id
 	pic.known = known

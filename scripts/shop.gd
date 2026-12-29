@@ -69,7 +69,7 @@ func refresh() -> void:
 	for i in TABS.size():
 		var on := tab == i
 		var b := Ui.button(root, Rect2(10 + i * 77, 26, 73, 18), TABS[i][0], _turn.bind(i, 0), Ui.HOT if on else Ui.TEXT)
-		b.add_theme_stylebox_override("normal", Ui.box(Color("3a3027"), Ui.HOT, 2) if on else Ui.box(Color(0.06, 0.065, 0.08, 0.78), Color(1, 1, 1, 0.1), 2))
+		Ui.skin(b, Ui.box(Color("3a3027"), Ui.HOT, 2) if on else Ui.box(Color(0.06, 0.065, 0.08, 0.78), Color(1, 1, 1, 0.1), 2))
 	var list: Array = TABS[tab][2]
 	var pages := ceili(list.size() / float(PER_PAGE))
 	for i in mini(PER_PAGE, list.size() - page * PER_PAGE):

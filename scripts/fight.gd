@@ -149,3 +149,45 @@ static func trail(c: CanvasItem, who: String, move: String, line: int, t: float,
 					var k := 0.25 + j * 0.22
 					c.draw_line(outer[i].lerp(inner[i], k), outer[i + 1].lerp(inner[i + 1], k), Color(look.line, 0.5 * fade * q), 1.0)
 	c.draw_set_transform(Vector2.ZERO)
+
+
+## 찌르거나 미는 무기의 자국. 그려진 칸의 무기 끝에서 나오고, 무기가 놓인 각도를 그대로 따른다
+static func stab(c: CanvasItem, who: String, move: String, line: int, cell: int, feet: Vector2, face: int, more: float, shift: Vector2) -> void:
+	var id := move.get_slice("_", 0)
+	var look: Dictionary = Holds.TRAILS[id]
+	var m: Dictionary = Moves.LIST[move]
+	if cell >= m.t.size():
+		return
+	var t: float = m.t[cell]
+	var past := t - float(m.hit)
+	if past < -0.11 or past > 0.34:
+		return
+	var p := path(who, move, line, t)
+	var dir := ((p[1] as Vector2) - (p[0] as Vector2)).normalized()
+	var n := dir.orthogonal()
+	var tip: Vector2 = p[1] + shift + dir * more
+	var fade := 1.0 - clampf(past / 0.34, 0.0, 1.0)
+	c.draw_set_transform(feet, 0.0, Vector2(face, 1))
+	if id.begins_with("shield"):
+		for j in 5:
+			var side := n * (j - 2) * 9.0
+			var from := tip + side + dir * (3.0 - absf(j - 2) * 1.5)
+			c.draw_line(from, from + dir * (5.0 + 4.0 * absf(2 - j)) + side * 0.12, Color(look.c[1], look.a * fade), 1.5)
+	else:
+		var long := (16.0 if id == "knife" else 40.0) * (0.5 + 0.5 * fade) + more
+		var half := 2.6 if id == "knife" else 4.0
+		var col := Color(look.c[1], look.a * fade)
+		c.draw_primitive(PackedVector2Array([tip - dir * long, tip - dir * 6.0 + n * half, tip, tip - dir * 6.0 - n * half]), PackedColorArray([Color(look.c[0], 0.0), col, col, col]), PackedVector2Array())
+		for side: float in [-1.0, 1.0]:  # 칼날 곁으로 스치는 가는 줄
+			var near := tip - dir * 5.0 + n * side * (half + 2.5)
+			c.draw_line(near, near - dir * long * 0.7, Color(look.c[1], look.a * 0.8 * fade), 1.0)
+		if absf(past) < 0.04:  # 가장 멀리 뻗은 순간 칼끝이 번쩍인다
+			for q: Vector2 in [dir * 5.0, n * 3.5]:
+				c.draw_line(tip - q, tip + q, Color(1, 1, 1, 0.85), 1.0)
+		if look.has("line"):
+			var hand: Vector2 = p[0] + shift
+			var bow := PackedVector2Array()
+			for i in 9:
+				bow.append(hand + dir.rotated(lerpf(-0.4, 0.28, i / 8.0)) * hand.distance_to(tip))
+			c.draw_polyline(bow, Color(look.line, 0.6 * fade), 2.0, true)
+	c.draw_set_transform(Vector2.ZERO)

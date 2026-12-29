@@ -165,7 +165,7 @@ func _do(what: Callable) -> void:
 func _pick(to: Node, r: Rect2, text: String, on: bool, what: Callable, hint := "") -> Button:
 	var b := Ui.button(to, r, text, _do.bind(what), Ui.HOT if on else Ui.TEXT, true, r.size.y < 20.0)
 	if on:
-		b.add_theme_stylebox_override("normal", Ui.box(Color("3a3027"), Ui.HOT, 0))
+		Ui.skin(b, Ui.box(Color("3a3027"), Ui.HOT, 0))
 	if hint != "":
 		b.mouse_entered.connect(func(): tip.text = hint)
 		b.mouse_exited.connect(func(): tip.text = "")
