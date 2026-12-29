@@ -5,7 +5,7 @@ extends Node
 const IDS := ["pistol", "smg", "shotgun", "rifle", "sniper", "lmg", "bow", "flame", "laser", "reload", "ready",
 	"hit", "head", "die", "explode", "coin", "gold", "buy", "deny", "hurt", "dash", "jump",
 	"spit", "roar", "stomp", "night", "win", "lose", "click", "turret", "swing", "saw", "tesla", "breaker", "rpg", "radio", "clank", "acid", "evolve", "burst",
-	"shield", "heart", "step_road1", "step_road2", "step_road3", "step_subway1", "step_subway2", "step_subway3", "step_ward1", "step_ward2", "step_ward3",
+	"shield", "heart", "gasp", "step_road1", "step_road2", "step_road3", "step_subway1", "step_subway2", "step_subway3", "step_ward1", "step_ward2", "step_ward3",
 	"intro_radio", "intro_water", "intro_step"]
 const MIN_GAP_MS := 35
 ## 파일마다 다른 크기를 맞추는 배수. 없으면 1

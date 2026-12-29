@@ -41,7 +41,7 @@ func _ready() -> void:
 	Save.load_game()
 	# ONLY=_evo_rules,_wave_rules 처럼 고르면 그것만 돌린다. 여러 개를 나눠 한꺼번에 돌릴 때 쓴다
 	var only := OS.get_environment("ONLY")
-	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_sound_rules", "_full_runs", "_bestiary_rules", "_intro_rules", "_detail_rules"]:
+	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_sound_rules", "_full_runs", "_bestiary_rules", "_intro_rules", "_detail_rules", "_laser_rules", "_wound_rules"]:
 		if only == "" or only.split(",").has(rule):
 			call(rule)
 	for spare in ["", ".bak", ".tmp", ".broken"]:
@@ -93,6 +93,88 @@ func _intro_rules() -> void:
 
 
 ## 자국: 개수 제한, 사라짐, 밤이 바뀌면 지워짐. 싸움의 규칙에는 손대지 않는다
+## 레이저가 그려진 총의 총구에서 시작하는가. 총마다 서기, 걷기, 달린 직후, 연사, 위아래 조준을 세 가지 FPS로 재서 1도트 안쪽이어야 한다
+func _laser_rules() -> void:
+	var worst := 0.0
+	var count := 0
+	var drawer := Actors.new()
+	for id: String in Data.WEAPONS:
+		var g := new_game()
+		g.night = 2
+		g.phase = "fight"
+		_quiet(g)
+		drawer.g = g
+		var p := g.player
+		var item: String = id + "_t0" if Hitbox.ITEMS.has(id + "_t0") else id
+		var pic: Image = Art.info("items").tex.get_image()
+		var q: PackedInt32Array = Art.info("items").cells
+		var k: int = Hitbox.ITEMS.find(item) * 6
+		for spot: Vector2 in Hitbox.MUZZLES[id]:
+			# 그림에서 총구 높이의 맨 오른쪽 도트. 검은 윤곽 한 도트까지 센 값이라 총구는 그 안쪽 한 도트 언저리다
+			var end := -99.0
+			for y in [floori(spot.y * Cells.K) - 1, floori(spot.y * Cells.K), floori(spot.y * Cells.K) + 1]:
+				var row: int = y + 40 * Cells.K - q[k + 5]
+				for x in q[k + 2]:
+					if row >= 0 and row < q[k + 3] and pic.get_pixel(q[k] + x, q[k + 1] + row).a > 0.5:
+						end = maxf(end, (x + 1.0 + q[k + 4]) / Cells.K - 40.0 + 27.0)
+			if not Data.WEAPONS[id].has("sink"):
+				check(spot.x > end - 1.7 and spot.x < end + 1.2, "%s: 총구 자리가 그림의 총 끝과 맞는다 (%.1f, %.1f)" % [id, end, spot.x])
+		p.weapon = id
+		g.slots[0] = id
+		p.ammo[id] = 999
+		var bad := 0.0
+		for fps: float in [60.0, 100.0, 240.0]:
+			for way in ["서기", "걷기", "달린 뒤", "연사"]:
+				for up: float in [-0.9, 0.0, 0.7]:
+					for face in [1, -1]:
+						p.x = 320.0
+						p.drawn = 1.0
+						p.reload_t = 0.0
+						p.tilt = 0.0
+						p.ammo[id] = 999
+						for i in int(fps * 0.35):
+							var running: bool = way == "달린 뒤" and i < fps * 0.2
+							g.input.merge({"move": float(face) if way != "서기" and way != "연사" else 0.0, "run": running, "fire": way == "연사", "aim": p.pivot() + Vector2(face, tan(up)) * 200.0}, true)
+							p.tick(1.0 / fps, g)
+							if p.running or p.tilt > 0.0 or p.drawn < 1.0:
+								continue
+							for n in Hitbox.MUZZLES[id].size():
+								bad = maxf(bad, p.muzzle_of(n).distance_to(drawer.gun_tip(p, n)))
+								count += 1
+		check(bad <= 1.0, "%s: 레이저가 총구에서 시작한다 (%.3f)" % [id, bad])
+		worst = maxf(worst, bad)
+		g.free()
+	drawer.free()
+	print("레이저와 총구의 가장 큰 차이 %.3f도트, 잰 횟수 %d" % [worst, count])
+
+
+## 체력이 낮을 때 화면 위아래의 피
+func _wound_rules() -> void:
+	var g := new_game()
+	g.night = 2
+	g.phase = "fight"
+	_quiet(g)
+	var w: Wounds = g.hud.wounds
+	var at := func(share: float, sec := 2.0) -> float:
+		g.player.hp = g.max_hp() * share
+		for i in int(sec * 60):
+			w.tick(1.0 / 60)
+		return w.level
+	check(at.call(0.5) == 0.0 and not w.visible, "체력이 넉넉하면 피가 없다")
+	var a: float = at.call(0.3)
+	var b: float = at.call(0.2)
+	var c: float = at.call(0.1)
+	check(a > 0.3 and b > a + 0.2 and c > b + 0.2, "30, 20, 10%%에서 점점 심해진다 (%.2f %.2f %.2f)" % [a, b, c])
+	var d: float = at.call(0.6, 0.3)
+	check(d > 0.0 and d < c, "회복하면 천천히 걷힌다")
+	check(at.call(0.6, 4.0) == 0.0 and not w.visible, "다 걷힌다")
+	at.call(0.1)
+	g.phase = "shop"
+	w.tick(0.1)
+	check(not w.visible, "상점에는 나오지 않는다")
+	g.free()
+
+
 func _detail_rules() -> void:
 	var g := new_game()
 	g.night = 2

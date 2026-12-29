@@ -32,6 +32,7 @@ var shot_rest := 0.0
 var toast_text := ""
 var toast_t := 0.0
 var sight := ColorRect.new()
+var wounds: Wounds
 var vignette := GradientTexture2D.new()
 
 
@@ -55,6 +56,8 @@ func _ready() -> void:
 	sight.material = ShaderMaterial.new()
 	sight.material.shader = preload("res://scripts/sight.gdshader")
 	add_child(sight)
+	wounds = Wounds.new(g)
+	add_child(wounds)
 	Ui.center(self)
 	get_window().size_changed.connect(func(): Ui.center(self))
 	add_child(view)
@@ -117,6 +120,7 @@ func toast(text: String) -> void:
 func _process(dt: float) -> void:
 	hurt = maxf(0.0, hurt - dt * 2.0)
 	lamp_t = maxf(0.0, lamp_t - dt)
+	wounds.tick(dt)
 	if chapter_t > 0.0:
 		chapter_t = maxf(0.0, chapter_t - dt)
 		view.queue_redraw()
@@ -162,10 +166,10 @@ func _paint() -> void:
 	if g.event == "blood" and g.phase == "fight":
 		view.draw_rect(Ui.FULL, Color(0.6, 0.02, 0.04, 0.13))
 	var p := g.player
-	var low := p.hp / g.max_hp() < 0.3
-	var red := maxf(hurt * 0.5, (0.18 + 0.1 * sin(Time.get_ticks_msec() * 0.006)) if low else 0.0)
-	for i in 5:
-		view.draw_rect(Rect2(i * 5 + 2, i * 5 + 2, 636 - i * 10, 356 - i * 10), Color(0.8, 0.05, 0.1, red * (1.0 - i * 0.2)), false, 5.0)
+	var low := p.hp / g.max_hp() <= Wounds.LINE
+	if hurt > 0.0:
+		for i in 5:
+			view.draw_rect(Rect2(i * 5 + 2, i * 5 + 2, 636 - i * 10, 356 - i * 10), Color(0.8, 0.05, 0.1, hurt * 0.5 * (1.0 - i * 0.2)), false, 5.0)
 
 	_health(p.hp / g.max_hp(), low)
 	_text(Vector2(10, 40), "%d$" % g.dollars, Ui.CASH, Ui.BOLD)
@@ -351,7 +355,7 @@ func _health(k: float, low: bool) -> void:
 	if hp_lag > k:
 		view.draw_colored_polygon(_lean(r, maxf(0.0, k), hp_lag), Color("ffe2b0"))
 	if k > 0.004:
-		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.0075) if low else 0.0
+		var beat := wounds.beat if low else 0.0
 		var glow := Color("ff7a6a") * beat * 0.35
 		Plate.fill(to, _lean(r, 0, k), r, Color("e8505a") + glow, Color("8e1626") + glow)
 		var top := _lean(Rect2(r.position + Vector2(r.size.y * 0.36, 1), Vector2(r.size.x - r.size.y * 0.36, 2)), 0, k)
@@ -366,8 +370,8 @@ func _health(k: float, low: bool) -> void:
 		view.draw_colored_polygon(_lean(Rect2(9.5 + i * 11, 26, 10, 3), 0, 1), Data.GUARD_COLORS[mini(g.guard, 4) - 1])
 
 
-const BELT := 332.0  ## 아래 칸들의 윗변
-const TALL := 24.0
+const BELT := 329.0  ## 아래 칸들의 윗변
+const TALL := 27.0
 
 
 ## 아래쪽 줄: 총 둘, 근접, 액티브 둘, 구르기, 동료, 오른쪽 끝에 설치물 셋
@@ -454,7 +458,7 @@ func _slot(r: Rect2, key: String, text: String, on: bool, col: Color, fill := 0.
 	var left := 0.0  # 그림이 차지한 폭
 	if art != "":
 		left = 25.0 if r.size.x > 70.0 else 14.0 if key == "" else r.size.x - 11.0 if count == "" else 15.0
-		_art(art, Rect2(x, r.position.y + (2.5 if key != "" else 3.0), left, 9.5 if key != "" else 18.0), bright)
+		_art(art, Rect2(x, r.position.y + (2.5 if key != "" else 3.0), left, 11.5 if key != "" else 21.0), bright)
 	if key != "":
 		view.draw_string(Ui.TINY, Vector2(x, line), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("ffd9a8") if on else Color("8f959f"))
 	var width := 0.0
@@ -465,9 +469,9 @@ func _slot(r: Rect2, key: String, text: String, on: bool, col: Color, fill := 0.
 		width = font.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 2.0
 		view.draw_string(font, Vector2(r.end.x - width - 4.0, line), count, HORIZONTAL_ALIGNMENT_LEFT, -1, size, count_col)
 	if art != "" and text != "":
-		_name(Vector2(x + left + 3.0, r.position.y + (11.0 if count != "" else 15.5)), text, r.end.x - 3.0 - x - left - 3.0, col)
+		_name(Vector2(x + left + 3.0, r.position.y + (11.0 if count != "" else 17.0)), text, r.end.x - 3.0 - x - left - 3.0, col)
 	elif text != "":
-		_name(Vector2(x + 2.0, r.position.y + 11.0), text, r.end.x - 4.0 - x, col)
+		_name(Vector2(x + 2.0, r.position.y + 10.0), text, r.end.x - 4.0 - x, col)
 
 
 ## 물건 그림을 칸 안에 꽉 차게 그린다. 무기는 손에 든 것과 같은 누운 그림을 쓴다

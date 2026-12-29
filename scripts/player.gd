@@ -86,7 +86,7 @@ func muzzle() -> Vector2:
 
 ## which번째 총구의 자리. 그려진 총과 같은 자리, 같은 각도로 셈한다
 func muzzle_of(which: int) -> Vector2:
-	var m := Holds.muzzle(weapon, Holds.local(aim, face), which)
+	var m := Holds.muzzle(weapon, Holds.local(aim, face) + Holds.tug(weapon, rack()), which)
 	return gun_at() + Vector2(m.x * face, m.y)
 
 

@@ -1293,7 +1293,7 @@ def zombies():
         dict(seed=223, skin="#8d9482", shirt="#4d6a6a", pants="#8d9482", hair=ponytail("#2a2024"), plan=SLIM, on_body=dress("#4d6a6a"), bare_arm=True),
         dict(seed=227, skin="#9a9684", shirt="#7a6a4a", pants="#4a4640", hair=short_hair("#b0aca4"), on_body=ribs),
         dict(seed=229, skin="#87907c", shirt="#46527a", pants="#2e3038", hair=None, on_head=hoodie("#46527a")),
-        dict(seed=233, skin="#90968a", shirt="#d0ccc4", pants="#c4c4c0", boot="#b0b0ac", hair=bob("#5a2c24"), plan=SLIM, on_body=ribs),
+        dict(seed=233, skin="#90968a", shirt="#a9a79c", pants="#858b8a", boot="#45434a", hair=bob("#5a2c24"), plan=SLIM, on_body=ribs),
     ]
     zombie_rows(walkers, "walker.png", low=True, gaits=4, losses=[("_g2", dict(guard=True)), ("_g1", dict(guard=True, lost=1)), ("_a1", dict(lost=1)), ("_a0", dict(lost=2))])
     fallen_arms(walkers)

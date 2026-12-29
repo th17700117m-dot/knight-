@@ -337,27 +337,42 @@ func _player(p: Player) -> void:
 	var id := p.weapon
 	if int(p.ammo[id]) <= 0 and Hitbox.ITEMS.has(id + "_empty"):
 		id += "_empty"
-	var at := p.pivot()
-	var ang := p.aim
-	if p.running:  # 총구를 내리고 뛴다
-		at += Vector2(4.0 * p.face, 2.0 + 1.5 * sin(p.anim * 2.0))
-		ang = 0.75 if p.face > 0 else PI - 0.75
-	var q := clampf(1.0 - p.reload_t / p.reload_total, 0.0, 1.0) if p.reload_t > 0.0 else 0.0
-	if p.drawn < 1.0:  # 바꿔 든 총이 아래에서 올라온다
-		ang += (1.0 - Holds.ease_out(p.drawn)) * 1.1 * p.face
-	var pose := Holds.gun_pose(id, Holds.local(ang, p.face), p.tilt, q, p.rack(), p.loads == 0, not Data.WEAPONS[p.weapon].has("shell") or int(p.ammo[p.weapon]) + 1 >= g.mag_size(p.weapon), p.recoil * Player.KICK)
+	var at := gun_from(p)
+	var pose := gun_now(p, id)
 	if id == "lmg2":
 		_belt(p, pose, at)
 		id = "lmg2_t%d" % int(p.turn * 4.0)
 	Holds.draw(self, id, pose, at, p.face, white)
-	var tipped: Vector2 = pose[0] - Holds.HIP.get(p.weapon, Vector2.ZERO) + Holds.muzzle(p.weapon, pose[1], p.hand)
-	g.fx.marks.tip = at + Vector2(tipped.x * p.face, tipped.y)
+	g.fx.marks.tip = gun_tip(p, p.hand)
 	if p.hot > 0.02:  # 오래 쏘면 총열이 달아오른다
 		var tip := Vector2(57, 0)
 		for i in 5:
 			var a: Vector2 = pose[0] + Vector2(34 + i * 4.8, 0).rotated(pose[1])
 			var b: Vector2 = pose[0] + tip.rotated(pose[1])
 			draw_line(at + Vector2(a.x * p.face, a.y), at + Vector2(b.x * p.face, b.y), Color(1.0, 0.22 + 0.08 * i, 0.05, 0.13 * p.hot), 9.0)
+
+
+## 총을 쥔 어깨
+func gun_from(p: Player) -> Vector2:
+	return p.pivot() + (Vector2(4.0 * p.face, 2.0 + 1.5 * sin(p.anim * 2.0)) if p.running else Vector2.ZERO)  # 총구를 내리고 뛴다
+
+
+## 지금 화면에 그리는 총의 자세
+func gun_now(p: Player, id: String) -> Array:
+	var ang := p.aim
+	if p.running:
+		ang = 0.75 if p.face > 0 else PI - 0.75
+	var q := clampf(1.0 - p.reload_t / p.reload_total, 0.0, 1.0) if p.reload_t > 0.0 else 0.0
+	if p.drawn < 1.0:  # 바꿔 든 총이 아래에서 올라온다
+		ang += (1.0 - Holds.ease_out(p.drawn)) * 1.1 * p.face
+	return Holds.gun_pose(id, Holds.local(ang, p.face), p.tilt, q, p.rack(), p.loads == 0, not Data.WEAPONS[p.weapon].has("shell") or int(p.ammo[p.weapon]) + 1 >= g.mag_size(p.weapon), p.recoil * Player.KICK)
+
+
+## 그려진 총의 총구가 있는 자리
+func gun_tip(p: Player, which: int) -> Vector2:
+	var pose := gun_now(p, p.weapon)
+	var v: Vector2 = pose[0] - Holds.HIP.get(p.weapon, Vector2.ZERO) + Holds.muzzle(p.weapon, pose[1], which)
+	return gun_from(p) + Vector2(v.x * p.face, v.y)
 
 
 ## 주인공의 몸. 방탄조끼를 샀으면 그 위에 덧그린다

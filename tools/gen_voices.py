@@ -409,6 +409,14 @@ def heart():
     return mix(thump(58, 0.17), at(0.27, thump(66, 0.14) * 0.72))
 
 
+def gasp():
+    """방독면 속에서 가쁘게 들이쉬고 내쉬는 숨"""
+    pull = band(noise(0.42), 900, 3000, 2) * hump(0.42, 0.2, 0.18) * 0.7
+    push = band(noise(0.7), 260, 1100, 2) * hump(0.7, 0.1, 0.5)
+    valve = band(noise(0.03), 1500, 4000, 1) * hit(0.03, 120) * 0.5
+    return mix(pull, at(0.47, valve), at(0.52, push))
+
+
 def step_road(i):
     """젖은 도로: 뒤축과 얇은 물"""
     d = 0.2
@@ -435,7 +443,7 @@ MADE = {
     "fused": (fused, 3, -18), "monkey": (monkey, 3, -20), "beat": (lambda i: beat(), 1, -14), "ape": (ape, 2, -14),
     "pigeon": (pigeon, 2, -22), "crow": (crow, 2, -23), "eagle": (eagle, 2, -19), "beep": (lambda i: beep(), 1, -17),
     "groan": (groan, 4, -17), "agony": (agony, 3, -15), "shield": (lambda i: shield(), 1, -17), "heart": (lambda i: heart(), 1, -15),
-    "step_road": (step_road, 3, -23), "step_subway": (step_subway, 3, -23), "step_ward": (step_ward, 3, -23),
+    "gasp": (lambda i: gasp(), 1, -24), "step_road": (step_road, 3, -23), "step_subway": (step_subway, 3, -23), "step_ward": (step_ward, 3, -23),
 }
 
 

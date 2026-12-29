@@ -50,6 +50,11 @@ static func muzzle(id: String, a: float, which := 0) -> Vector2:
 	return (HIP.get(id, Vector2.ZERO) as Vector2) + (spots[which % spots.size()] as Vector2).rotated(a)
 
 
+## 노리쇠를 당기는 동안 총이 들리는 각도
+static func tug(id: String, rack: float) -> float:
+	return -0.05 * sin(clampf(rack, 0.0, 1.0) * PI) if rack > 0.0 and BOLTS.has(base(id)) else 0.0
+
+
 ## 총구에서 곧게 나간 줄이 to(어깨에서 잰 자리)를 지나도록 하는 각도
 static func aim(id: String, to: Vector2) -> float:
 	var far := maxf(46.0, to.length())
@@ -82,7 +87,7 @@ static func gun_pose(id: String, a: float, tilt := 0.0, q := 0.0, rack := 0.0, f
 		var pull := sin(clampf(rack, 0.0, 1.0) * PI)
 		if bolt != Vector2.ZERO:  # 노리쇠를 잡아 뒤로 당겼다 민다
 			near = near.lerp(bolt - Vector2(4.0 * smoothstep(0.35, 0.65, 1.0 - rack) * (1.0 - smoothstep(0.65, 0.85, 1.0 - rack)), 0), clampf(pull * 2.2, 0.0, 1.0))
-			w -= 0.05 * pull
+			w += tug(id, rack)
 		else:  # 펌프를 당겼다 민다
 			rear.x -= 5.5 * pull
 	if tilt > 0.05 and q > 0.0 and last and bolt == Vector2.ZERO:
