@@ -2243,7 +2243,9 @@ func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2, part: String) -> void:
 		dmg *= Data.DOWN_MULT
 	var arc_all := z.chill_t > 0.0 and synergy("conduct")
 	if direct:
-		_afflict(z, dmg)
+		_afflict(z, dmg, at)
+		if not b.flame and not b.has("beam"):
+			fx.element(z, at, b.v.angle())
 	# 소이탄과 화염방사기를 같이 쓰면 더 센 불 하나가 더 세게, 더 오래 탄다
 	var fire := 0.0 if b.turret else perk("fire")
 	var fire_dps := Data.FIRE_DPS * fire * Data.hp_mult(night)
@@ -2253,6 +2255,8 @@ func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2, part: String) -> void:
 		z.ignite(3.0 + Data.FIRE_FLAME_TIME * fire, maxf(b.dmg * 3.0 * b.get("blue", 1.0), fire_dps) * (1.0 + Data.FIRE_FLAME_DMG * fire), b.has("blue"))
 	elif fire > 0.0:
 		z.ignite(Data.FIRE_TIME, fire_dps)
+	if z.burn > 0.0:
+		Status.touch(z, "fire", at)
 	if b.has("big"):
 		fx.thump(at, b.v.angle())
 	if b.has("nail"):
@@ -2273,6 +2277,7 @@ func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2, part: String) -> void:
 		var spark := b.duplicate()
 		spark.arc = 2
 		spark.dmg *= 0.6
+		z.zap_t = 0.28
 		_arc(spark, z, at)
 	if z.dead and b.last and synergy("reaper") and player.reload_t > 0.0:
 		player.ammo[player.weapon] = mag_size(player.weapon)
@@ -2314,18 +2319,22 @@ func hurt_arms(z: Zombie, dmg: float, at: Vector2, v: Vector2, mine: bool) -> vo
 
 
 ## 총알에 맞은 적에게 붙는 냉각, 맹독, 출혈
-func _afflict(z: Zombie, dmg: float) -> void:
+func _afflict(z: Zombie, dmg: float, at := Vector2.INF) -> void:
+	at = z.center() if at == Vector2.INF else at
 	if perk("cold") > 0.0:
 		if z.chill_t > 0.0 and synergy("ice") and z.can_fall() and time_played - z.slipped > 5.0:
 			z.slipped = time_played
 			z.topple(1 if z.x >= player.x else -1)
 		z.chill_t = Data.CHILL_TIME
+		Status.touch(z, "cold", at)
 		z.chill = share("cold") * (0.4 if z.is_boss() else 1.0)
 	if perk("poison") > 0.0:
 		z.poison_t = Data.POISON_TIME
+		Status.touch(z, "poison", at)
 	if perk("bleed") > 0.0:
 		z.bleed += dmg * share("bleed")
 		z.bleed_t = Data.BLEED_TIME
+		Status.touch(z, "bleed", at)
 
 
 ## 다리에 피해가 쌓이면 넘어진다. 총에 맞아 넘어지면(shot) 앞으로 엎어져 기어 온다. 보스는 안 넘어진다.

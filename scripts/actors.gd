@@ -621,6 +621,8 @@ func _body(id: String, row: int, frame: int, at: Vector2, face: int, tint: Color
 
 func _zombie(z: Zombie) -> void:
 	_zombie_body(z)
+	if z.state != "hurled" and not z.under():
+		Status.draw(self, z, g)
 	for n: Array in z.nails:  # 몸에 박힌 못
 		var low: float = 0.3 if z.down > 0.0 or z.crawl else 1.0
 		Fx.nail(self, Vector2(z.x, z.y + z.d) + (n[0] as Vector2) * Vector2(1.0, low), n[1], n[2])
@@ -637,11 +639,11 @@ func _zombie_body(z: Zombie) -> void:
 	if z.ice_t > 0.0:
 		tint = Color(0.75, 1.25, 1.75)
 	elif z.burn > 0.0:
-		tint = Color(1.5, 0.85, 0.55)
+		tint = Color(1.28, 0.9, 0.68)
 	elif z.chill_t > 0.0:
 		tint = Color(0.8, 1.0, 1.4)
 	elif z.poison_t > 0.0:
-		tint = Color(1.15, 0.85, 1.35)
+		tint = Color(1.1, 1.0, 0.72)
 	var windup := z.state in ["windup", "crouch"] or z.fuse > 0.0 or z.state.begins_with("pre_") or z.state == "aim"
 	if z.fuse > 0.0:  # 깜빡임이 점점 빨라진다
 		var k := 1.0 - z.fuse / Data.FUSE

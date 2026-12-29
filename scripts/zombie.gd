@@ -34,6 +34,8 @@ var bleed_tick := 0.0
 var stun_t := 0.0
 var nails: Array = []  ## 몸에 박힌 못 [발밑에서 잰 자리, 각도, 대못인가]
 var jolt_t := 0.0  ## 톱날에 걸려 움찔거리는 시간
+var age := 0.0
+var marks := {}  ## 몸에 남은 속성탄의 흔적: 종류 -> [맞은 자리(몸 안의 비율), 시작한 때] (status.gd)
 var zap_t := 0.0  ## 감전되어 떠는 시간. 겉모습뿐이다
 var ice_t := 0.0  ## 얼어붙은 시간과 그동안 더 받는 피해
 var brittle := 0.0
@@ -694,6 +696,7 @@ func light() -> void:
 
 
 func tick(dt: float, g: Game) -> void:
+	Status.tick(self, g, dt)
 	flash = maxf(0.0, flash - dt)
 	cooldown = maxf(0.0, cooldown - dt)
 	timer = maxf(0.0, timer - dt)
@@ -715,7 +718,6 @@ func tick(dt: float, g: Game) -> void:
 		burn_tick -= fast
 		if burn_tick <= 0.0:
 			burn_tick += 0.25
-			g.fx.fire(center())
 			g.damage_zombie(self, burn_dps * 0.25, 0.0, center(), {"dot": true})
 			if dead:
 				return
@@ -727,7 +729,6 @@ func tick(dt: float, g: Game) -> void:
 			bleed -= out
 			bleed_t = maxf(0.0, bleed_t - bleed_tick)
 			bleed_tick = 0.0
-			g.fx.blood(center(), Vector2.UP, 1, d)
 			g.damage_zombie(self, out, 0.0, center(), {"dot": true})
 			if dead:
 				return

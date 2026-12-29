@@ -67,7 +67,7 @@ func part(p: Vector2, v: Vector2, col: Color, size: float, life: float, opt := {
 
 ## 새 밤: 전날의 흔적을 모두 지운다
 func reset() -> void:
-	for list: Array in [parts, goos, drips, quakes, heaves, puffs, stomps, stones, brands, flakes, stains, scorches, coils, balls, hits, lights, rings, nums, ghosts, corpses, arrows, pieces, cracks, junk, flashes, brass]:
+	for list: Array in [parts, strikes, goos, drips, quakes, heaves, puffs, stomps, stones, brands, flakes, stains, scorches, coils, balls, hits, lights, rings, nums, ghosts, corpses, arrows, pieces, cracks, junk, flashes, brass]:
 		list.clear()
 	rays.clear()
 	wounds.clear()
@@ -521,6 +521,9 @@ func _brass(dt: float) -> void:
 	coils = coils.filter(func(f): return f.t < COIL_TIME)
 	for h in hits:
 		h.t += dt
+	for s in strikes:
+		s.t += dt
+	strikes = strikes.filter(func(s): return s.t < Status.STRIKE)
 	hits = hits.filter(func(h): return h.t < CLASH_TIME)
 	for b in balls:
 		b.t += dt
@@ -565,6 +568,41 @@ func _draw_brass() -> void:
 		if c.hits > 2 and Data.HEFT[c.kind] > 0.3:
 			ground.draw_rect(Rect2(at.x + 5, roundf(c.p.y) + 1, 7, 1), Color(0, 0, 0, 0.4))
 		ground.draw_texture_rect_region(CASE, Rect2(at, Vector2(16, 16)), Rect2((tilt * 16 + posmod(int(c.turn), 16)) * 16, c.kind * 16, 16, 16), Color(dim, dim, dim))
+
+
+var strikes: Array[Dictionary] = []  ## 속성탄이 박힌 순간 {p, a, k, t}
+
+
+## 속성탄이 살에 박혔다: 가장 나중에 얻은 것은 크게, 나머지는 부스러기만 튄다
+func element(z: Zombie, at: Vector2, angle: float) -> void:
+	var lead := Status.main(g)
+	if lead == "":
+		return
+	if strikes.size() < Status.MAX_HITS and lead != "shock":
+		strikes.append({"p": at, "a": angle, "k": Status.KINDS.find(lead), "t": 0.0})
+	elif lead == "shock":
+		zap_end(at)
+	for id: String in Status.KINDS:
+		if id != lead and g.perk(id) > 0.0 and parts.size() < MAX_PARTS - 80:
+			var c: Array = {"fire": [Color("ff8a24"), Color("ffce54")], "cold": [Color("c6e8f6"), Color("8ec4e0")], "poison": [Color("b8a048"), Color("8c742c")], "bleed": [Color("ac262a"), Color("80161e")], "shock": [Color("9fe4ff"), Color("ffffff")]}[id]
+			for i in 3:
+				part(at, Vector2.from_angle(angle + randf_range(-1.1, 1.1)) * randf_range(30, 130), c[i % 2], 1.0, randf_range(0.2, 0.5), {"grav": -40.0 if id == "fire" else 340.0})
+
+
+## 몸에 낀 서리가 깨져 떨어진다
+func thaw(z: Zombie) -> void:
+	for r in z.parts():
+		for i in 7:
+			var at: Vector2 = r.position + Vector2(randf(), randf()) * r.size
+			part(at, Vector2(randf_range(-46, 46), randf_range(-70, 10)), [Color("f6fdff"), Color("c6e8f6"), Color("8ec4e0"), Color("588cb2")][i % 4], [2.0, 1.0, 1.0][i % 3], randf_range(0.5, 1.0), {"grav": 420.0, "bounce": true, "floor": Data.GROUND + z.d + randf_range(-3, 3)})
+
+
+func _draw_strikes() -> void:
+	for s in strikes:
+		var left := cos(s.a) < 0.0
+		draw_set_transform(s.p.round(), 0.0, Vector2(-1 if left else 1, 1))
+		draw_texture_rect_region(Status.SHEET, Rect2(-14, -20, 40, 40), Rect2(int(s.t / Status.STRIKE * 7.0) * 40, 60 + s.k * 40, 40, 40))
+	draw_set_transform(Vector2.ZERO)
 
 
 func _draw_flashes() -> void:
@@ -1465,16 +1503,6 @@ func _draw_flames() -> void:
 				if w >= 1.0:
 					draw_rect(Rect2(i * 4.0 - 1.0, roundf(-w / 2.0 + sin(t * 31.0 - i * 0.8) * i * 0.12), 4.0, w), tone[layer[0]])
 		draw_set_transform(Vector2.ZERO)
-	var lit := []
-	for z in g.zombies:
-		if z.burn > 0.0 and not z.dead and absf(z.x - g.cam_x) < 350.0:
-			lit.append(z)
-	for layer in 3:
-		for z: Zombie in lit:
-			var n := posmod(z.get_instance_id(), 97)
-			for i in (2 if z.crawl or lit.size() > 30 else 3):
-				var at := Vector2(z.x + [-0.22, 0.24, 0.02][i] * z.w, z.y + z.d - z.h * [0.3, 0.42, 0.72][i] - 12.0)
-				_puff_at(4 + layer, ((n + i) % 4) * 8 + int(t * 13.0 + n + i * 3) % 8, at, HOT[1 + layer])
 
 
 ## 불길에서 튀는 불씨와 빛
@@ -1531,6 +1559,8 @@ func _draw() -> void:
 	_draw_flakes()
 	bits.draw_air(self)
 	_draw_flames()
+	_draw_strikes()
+	var element_ := Status.main(g)
 	for b in g.bullets:
 		if b.has("slash"):  # 흑도가 날린 베기
 			var fade := clampf(b.life * 6.0, 0.0, 1.0)
@@ -1589,7 +1619,10 @@ func _draw() -> void:
 		if b.has("pellet"):
 			_draw_pellet(b)
 			continue
-		_tracer(b, 2 if b.turret else 1 if g.perk("fire") > 0 else 0)
+		if not b.turret and element_ != "":
+			Status.tail(self, b, element_, g.time_played)
+		else:
+			_tracer(b, 2 if b.turret else 0)
 	_draw_flashes()
 	_draw_fires()
 	_draw_bolts()
