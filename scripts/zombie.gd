@@ -838,6 +838,8 @@ func tick(dt: float, g: Game) -> void:
 		slow *= 1.0 - g.flare_power
 	if lured:
 		d = move_toward(d, pull.d, maxf(speed, 26.0) * Data.DEPTH_SPEED * slow * dt)
+	elif type == "monkey" and state == "walk" and loot == 0 and dist > 40.0 and not _coin(g, Data.STEAL_RANGE).is_empty():
+		pass  # 달러를 노릴 때는 제 줄로 돌아가려 하지 않는다. 둘이 맞서면 달러 옆에서 굳는다
 	elif state == "walk" and down <= 0.0 and stun_t <= 0.0 and not (type == "final" and stage == 1):
 		# 멀리서는 흩어져 오고, 가까워지면 같은 줄로 파고든다
 		var want := clampf(p.d + (lane if dist > 100.0 else 0.0), 0.0, Data.DEPTH)
@@ -1669,11 +1671,11 @@ func _half(dist: float, dt: float, g: Game) -> float:
 			if k >= 0.5 and before < 0.5:
 				Sfx.play("swing")
 				Sfx.play("dash", 0.8)
-			if k >= 0.54 and before < 0.54:
+			if k >= 0.55 and before < 0.55:
 				g.shake(3.0)
 				for i in 7:
 					g.fx.part(Vector2(x + face * (50.0 + i * 20.0), Data.GROUND + d - 1.0), Vector2(face * randf_range(20, 90), randf_range(-70, -20)), [Color("585250"), Color("787066"), Color("9a8f82")].pick_random(), randf_range(1, 2), 0.4, {"grav": 300.0, "floor": Data.GROUND + d})
-			if k >= 0.53 and k < 0.68 and (p.x - x) * face > -6.0 and dist < Data.WHIP_REACH and absf(p.d - d) < Data.WHIP_LANE and p.y > Data.GROUND - 18.0:
+			if k >= 0.55 and k < 0.68 and (p.x - x) * face > -6.0 and dist < Data.WHIP_REACH and absf(p.d - d) < Data.WHIP_LANE and p.y > Data.GROUND - 18.0:
 				g.hurt_player(dmg * 0.8, x, self)
 			if timer <= 0.0:
 				_rest(1.1 * rest)

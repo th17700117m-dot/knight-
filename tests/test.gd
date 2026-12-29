@@ -1701,7 +1701,9 @@ func _skill_rules() -> void:
 	q.night = 29
 	var seen := {}
 	for want in 6:
-		for i in 3000:
+		for i in 30000:
+			if i >= 3000 and seen.has(want):  # 높은 등급은 드물어 3000번 안에 안 뜰 때가 있다
+				break
 			var o := q._roll_offer([])
 			if o.kind == "active" and o.id == "grenade":
 				seen[o.tier] = true
@@ -2058,7 +2060,7 @@ func _beast_rules() -> void:
 	check(f.members().size() == whole - 1, "던진 만큼 몸이 준다")
 	check(absf(landed - 300.0) < 45.0 and w != null and absf(w.down - 1.0) < 0.05, "주인공 가까이에 떨어져 1초 눕는다 (%.0f)" % landed)
 	run.call(2.0)
-	check(w != null and w.state == "walk" and w.y == Data.GROUND, "다시 걸어온다")
+	check(w != null and w.down <= 0.0 and w.state in ["walk", "windup"] and w.y == Data.GROUND, "다시 걸어온다 (%s)" % (w.state if w != null else ""))  # 가까이 떨어졌으면 벌써 때리려 든다
 	# 가까이 붙으면 터져서 무리가 되고, 그날 나올 수에서 빠진다
 	g.zombies.clear()
 	g.to_spawn = 10
