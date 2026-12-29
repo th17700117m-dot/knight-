@@ -12,31 +12,42 @@ from PIL import Image
 
 import fight
 from armory import S
-from gen_sprites import JACKET, JEANS, SLEEVE, Look, coat_gear, gas_mask, hero_steps, kneeling, person, roll_frame
+from gen_sprites import JACKET, JEANS, ROLLS, SLEEVE, Look, coat_gear, gas_mask, hero_steps, kneeling, person, roll_frame
 from pixel import Mat, blotch
 
 ROOT = Path(__file__).resolve().parent.parent
-PLATE = Mat("#343e4c", spread=0.8)
-DARK, EDGE, SHINE = "#141821", "#2a3342", "#76869c"
+PLATE = Mat("#2b323d", spread=0.75)
+POUCH = Mat("#1f242d", spread=0.85)
+STRAP = Mat("#1a1e26", spread=0.8)
+DARK, EDGE, SHINE = "#10131a", "#3c4656", "#8595ab"
 ## 피가 묻는 날의 자리: 쥔 곳에서 무기 끝 쪽으로 [첫 자리, 끝자리]
 BLADES = {"knife": (17, 40), "knife2": (17, 40), "bat": (27, 50), "bat2": (25, 50), "spear": (42, 64), "spear2": (38, 64), "axe": (30, 50), "axe2": (28, 54), "shield": (0, 40),
-          "katana": (22, 56), "katana2": (22, 58), "hammer": (32, 54), "hammer2": (32, 58), "saw": (26, 52), "saw2": (26, 58)}
+          "katana": (22, 62), "katana2": (22, 66), "hammer": (32, 54), "hammer2": (32, 58), "saw": (26, 58), "saw2": (26, 66)}
 
 
 def plate(m):
-    """가슴을 덮는 판. 탄창 주머니와 천은 그 위에 온다"""
+    """코트 위에 덧입은 검은 방탄조끼: 어깨끈, 가슴과 등을 감싼 판, 옆 조임끈, 앞의 탄창 주머니 셋"""
     c, s, h = m.c, m.shoulder, m.hip
     dx, dy = h[0] - s[0], h[1] - s[1]
 
     def at(u, v):  # u: 어깨에서 골반까지, v: 앞쪽
-        return (s[0] + dx * u - dy * v * -0.055, s[1] + dy * u - dx * v * 0.055)
-    c.poly([at(-0.02, -3.6), at(-0.02, 3.4), at(0.16, 6.4), at(0.5, 6.6), at(0.5, -5.4), at(0.16, -5.2)], PLATE, 0.75)
-    c.line(at(0.0, -3.0), at(0.0, 3.0), SHINE, 1)
-    c.line(at(0.17, 6.0), at(0.46, 6.0), SHINE, 1)
-    c.line(at(0.5, -5.0), at(0.5, 6.0), DARK, 1)
-    c.line(at(0.28, -4.6), at(0.28, 1.0), EDGE, 1)
-    c.line(at(0.1, -1.0), at(0.48, -1.6), DARK, 1)
-    c.dot(*at(0.18, 2.0), "#a8b4c4", 3, 1)
+        return (s[0] + dx * u - dy * v * -0.062, s[1] + dy * u - dx * v * 0.062)
+    c.poly([at(-0.1, -3.8), at(-0.12, 2.4), at(0.06, 5.6), at(0.2, 6.6), at(0.7, 6.4), at(0.74, 5.2), at(0.74, -5.0), at(0.66, -5.8), at(0.16, -6.0)], PLATE, 0.85)
+    c.poly([at(-0.14, -3.2), at(-0.14, 0.6), at(0.12, 1.4), at(0.12, -2.2)], STRAP, 0.6)  # 어깨끈
+    c.line(at(-0.1, -3.0), at(-0.1, 0.2), EDGE, 1)
+    c.line(at(0.12, 5.6), at(0.34, 6.0), SHINE, 1)  # 앞판의 모서리
+    c.line(at(0.14, -5.4), at(0.6, -5.2), EDGE, 1)
+    c.line(at(0.3, -5.0), at(0.3, 0.4), DARK, 1)  # 옆 조임끈
+    c.line(at(0.44, -5.0), at(0.44, 0.4), DARK, 1)
+    c.line(at(0.36, -5.0), at(0.36, -1.0), EDGE, 1)
+    c.poly([at(0.1, 2.6), at(0.1, 5.2), at(0.24, 5.8), at(0.24, 2.6)], STRAP, 0.6)  # 가슴 표찰
+    c.dot(*at(0.16, 3.0), "#c8a040", 2, 1)
+    for k in range(3):
+        v = -0.6 + k * 2.35
+        c.poly([at(0.4, v), at(0.4, v + 2.0), at(0.7, v + 2.0), at(0.7, v)], POUCH, 0.75)
+        c.line(at(0.42, v + 0.2), at(0.42, v + 1.6), "#6d7a8e", 1)
+        c.line(at(0.42, v + 2.0), at(0.68, v + 2.0), DARK, 1)
+    c.line(at(0.75, -5.0), at(0.75, 5.4), DARK, 1)
 
 
 def armoured(m):
@@ -47,7 +58,6 @@ def armoured(m):
 BARE = Look(JACKET, SLEEVE, JEANS, gas_mask, coat=True, extra=coat_gear)
 WORN = Look(JACKET, SLEEVE, JEANS, gas_mask, coat=True, extra=armoured)
 BARE.fore = WORN.fore = None
-ROLLED = Look(PLATE, SLEEVE, JEANS, gas_mask, coat=True)
 
 
 def changed(a, b, red=False):
@@ -82,6 +92,15 @@ def smear(id, much):
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA"), u0, v0
 
 
+def chest(pose, look):
+    """팔을 뺀 윗몸"""
+    c = fight.Canvas(fight.W, fight.H, fight.OX, fight.OY)
+    b = fight.Body(c, pose)
+    fight.trunk(b, look)
+    fight.cut(c, b, False)
+    return c.image()
+
+
 def job(q):
     name, a = q
     base, grip = name.split("_")[0], fight.MOVES[name]["grip"]
@@ -91,12 +110,12 @@ def job(q):
     for pose in fight.shapes(name):
         p = fight.aimed(pose, a)
         fight.ART[base] = clean
-        was = [c.image() for c in fight.layers_of(base, p, grip, BARE)[0]]
-        row = [cropped(changed(fight.layers_of(base, p, grip, WORN)[0][2].image(), was[2]), fight.OX, fight.OY)]
+        was = fight.layers_of(base, p, grip, BARE)[0]
+        row = [cropped(changed(chest(p, WORN), was[2]), fight.OX, fight.OY)]
         for w in wet:
             fight.ART[base] = w
-            now = [c.image() for c in fight.layers_of(base, p, grip, BARE)[0]]
-            row += [cropped(changed(now[i], was[i], True), fight.OX, fight.OY) for i in (0, 2)]
+            now = fight.layers_of(base, p, grip, BARE)[0]
+            row += [cropped(changed(now[i], was[i], True), fight.OX, fight.OY) for i in (0, 3)]
         fight.ART[base] = clean
         out.append(row + [(None, 0, 0)] * (5 - len(row)))
     return out
@@ -109,7 +128,7 @@ def main():
     walk = []
     for q in hero_steps():
         walk.append(cropped(changed(person(WORN, **q), person(BARE, **q)), 36, 69))
-    walk += [cropped(changed(roll_frame(ROLLED, k / 3), roll_frame(BARE, k / 3)), 36, 69) for k in range(12)]
+    walk += [cropped(changed(roll_frame(WORN, k / (ROLLS - 1)), roll_frame(BARE, k / (ROLLS - 1))), 36, 69) for k in range(ROLLS)]
     walk += [cropped(changed(a, b), 36, 69) for a, b in zip(kneeling(WORN, 0.03), kneeling(BARE, 0.03))]
     cells = [row for rows in done for row in rows]
     lists = {"vest": walk, "vest_fight": [r[0] for r in cells], "blood1_back": [r[1] for r in cells], "blood1_front": [r[2] for r in cells], "blood2_back": [r[3] for r in cells], "blood2_front": [r[4] for r in cells]}
@@ -140,7 +159,7 @@ if __name__ == "__main__":
                 pose = fight.aimed(fight.at_time(n, 0.0 if j else fight.MOVES[n]["hit"]), 0)
                 im = Image.new("RGBA", (210, 160))
                 for c in fight.layers_of(n, pose, fight.MOVES[n]["grip"], WORN)[0]:
-                    im.alpha_composite(c.image())
+                    im.alpha_composite(c)
                 fight.ART[n] = keep
                 page.alpha_composite(im.crop((45, 50, 165, 135)).resize((240, 170), 0), (i * 245, 440 + j * 180))
         page.convert("RGB").save(sys.argv[1])

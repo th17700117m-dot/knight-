@@ -2,12 +2,8 @@ class_name Ui
 extends RefCounted
 ## 글꼴, 색, 버튼 모양을 한곳에서 정한다
 
-## 한 글자를 15칸으로 그린 도트 글꼴. 획이 많은 글자도 안 뭉친다
-const FONT := preload("res://fonts/Galmuri14.ttf")
-const SMALL := FONT
-const TINY := preload("res://fonts/Galmuri7.ttf")  ## 단축키처럼 작게 덧붙이는 글자. 8로 쓴다
-const BIG := preload("res://fonts/Galmuri11-Bold.ttf")  ## 24보다 큰 제목
-static var BOLD := _bold()
+## 게임 안의 모든 글자가 이 글꼴 하나다. 보통 글은 10, 제목은 20이나 그 이상. 12칸짜리 도트 글꼴이라 UHD에서 10이면 도트 하나가 화면 5칸이다
+const FONT := preload("res://fonts/Galmuri11.ttf")
 const TEXT := Color("e8e4f0")
 const DIM := Color("979ca5")
 const CASH := Color("7fdc8c")
@@ -29,7 +25,7 @@ static func flat(bg: Color) -> StyleBoxFlat:
 	return s
 
 
-static func label(parent: Node, r: Rect2, text: String, col := TEXT, font: Font = FONT, size := 12,
+static func label(parent: Node, r: Rect2, text: String, col := TEXT, font: Font = FONT, size := 10,
 		align := HORIZONTAL_ALIGNMENT_LEFT, wrap := false) -> Label:
 	var l := Label.new()
 	if wrap:
@@ -66,8 +62,8 @@ static func panel(parent: Node, r: Rect2, bg := PANEL, border := LINE) -> Panel:
 
 static func button(parent: Node, r: Rect2, text: String, on_press: Callable, col := TEXT, enabled := true, small := false) -> Button:
 	var b := Button.new()
-	b.add_theme_font_override("font", SMALL if small else BOLD)
-	b.add_theme_font_size_override("font_size", 10 if small else 12)
+	b.add_theme_font_override("font", FONT)
+	b.add_theme_font_size_override("font_size", 10)
 	var pad := 0 if small else 2
 	b.focus_mode = Control.FOCUS_NONE
 	for s in ["font_color", "font_hover_color", "font_pressed_color"]:
@@ -77,7 +73,7 @@ static func button(parent: Node, r: Rect2, text: String, on_press: Callable, col
 	var over := box(Color("4a2226") if red else Color("454b54"), col, pad) as Plate
 	over.smear = r.size.x >= 60.0
 	if text != "":
-		over.room = (r.size.x - (SMALL if small else BOLD).get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10 if small else 12).x) / 2.0 - 1.0
+		over.room = (r.size.x - FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x) / 2.0 - 1.0
 	b.add_theme_stylebox_override("normal", box(Color("34181b") if red else Color("2f343a"), Color("7a2c30") if red else Color("5c636d"), pad))
 	b.add_theme_stylebox_override("hover", over)
 	b.add_theme_stylebox_override("pressed", box(Color("16181b"), col, pad))
@@ -178,7 +174,7 @@ const BASE := 15.0  ## 설정 한 줄의 글자 밑선
 
 ## bar가 있으면 0~1 값을 숫자와 막대로 보인다
 static func _setting(parent: Node, at: Vector2, all: Array[Callable], text: Callable, step: Callable, usable := Callable(), bar := Callable()) -> void:
-	var l := label(parent, Rect2(at.x + 22, at.y + 1, 104, 20), "", TEXT, FONT, 12, HORIZONTAL_ALIGNMENT_CENTER)
+	var l := label(parent, Rect2(at.x + 22, at.y + 1, 104, 20), "", TEXT, FONT, 10, HORIZONTAL_ALIGNMENT_CENTER)
 	var line: Control = null
 	if not bar.is_null():  # 이름, 막대, 숫자가 같은 밑선에 선다. 숫자는 오른쪽 끝이 고정이라 자리가 안 흔들린다
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -193,7 +189,7 @@ static func _setting(parent: Node, at: Vector2, all: Array[Callable], text: Call
 				var on: bool = i < roundi(v * 10.0)
 				var tall := 5.0 + i * 0.5
 				line.draw_rect(Rect2(49.0 + i * 4.0, BASE - tall, 3.0, tall), HOT.darkened(0.25 - i * 0.025) if on else Color("30343a"))
-			line.draw_string(FONT, Vector2(88, BASE), "%d%%" % roundi(v * 100.0), HORIZONTAL_ALIGNMENT_RIGHT, 38, 12, TEXT))
+			line.draw_string(FONT, Vector2(88, BASE), "%d%%" % roundi(v * 100.0), HORIZONTAL_ALIGNMENT_RIGHT, 38, 10, TEXT))
 	var press := func(d: int):
 		step.call(d)
 		Save.save_settings()
@@ -227,23 +223,23 @@ static func book(parent: Node) -> void:
 static func codex(parent: Node, back: Callable, page := 0) -> void:
 	var pages := ceili(Data.SYNERGIES.size() / float(CODEX_PAGE))
 	book(parent)
-	label(parent, Rect2(40, 24, 300, 24), "조합 도감  %d / %d" % [Save.codex.size(), Data.SYNERGIES.size()], TEXT, BOLD)
+	label(parent, Rect2(40, 24, 300, 24), "조합 도감  %d / %d" % [Save.codex.size(), Data.SYNERGIES.size()], TEXT, FONT)
 	var y := 58
 	for id in Data.SYNERGIES.keys().slice(page * CODEX_PAGE, (page + 1) * CODEX_PAGE):
 		var it: Dictionary = Data.SYNERGIES[id]
 		var known: bool = Save.codex.has(id)
 		Slab.lay(parent, Rect2(40, y, 560, 36), 0.42 if known else 0.3, GOLD if known else Color(0, 0, 0, 0))
 		var parts: Array = it.need.map(func(p): return (Data.PERKS[p] if Data.PERKS.has(p) else Data.ACTIVES[p]).name)
-		label(parent, Rect2(52, y, 90, 36), it.name if known else "???", GOLD if known else DIM, BOLD)
+		label(parent, Rect2(52, y, 90, 36), it.name if known else "???", GOLD if known else DIM, FONT)
 		label(parent, Rect2(142, y, 190, 36), " + ".join(parts) if known else "??? + ???", TEXT if known else DIM)
-		label(parent, Rect2(330, y, 260, 36), it.desc if known else "", DIM, FONT, 12, HORIZONTAL_ALIGNMENT_RIGHT)
+		label(parent, Rect2(330, y, 260, 36), it.desc if known else "", DIM, FONT, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 		y += 42
 	var turn := func(step: int):
 		Sfx.play("click")
 		clear(parent)
 		codex(parent, back, posmod(page + step, pages))
 	arrow(parent, Rect2(488, 24, 24, 22), -1, turn.bind(-1))
-	label(parent, Rect2(512, 24, 64, 22), "%d / %d" % [page + 1, pages], TEXT, BOLD, 12, HORIZONTAL_ALIGNMENT_CENTER)
+	label(parent, Rect2(512, 24, 64, 22), "%d / %d" % [page + 1, pages], TEXT, FONT, 10, HORIZONTAL_ALIGNMENT_CENTER)
 	arrow(parent, Rect2(576, 24, 24, 22), 1, turn.bind(1))
 	button(parent, Rect2(240, 320, 160, 26), "돌아가기", back)
 
@@ -254,11 +250,3 @@ static func keep_words(text: String) -> String:
 	for word in text.split(" "):
 		out.append("\u2060".join(word.split("")))
 	return " ".join(out)
-
-
-static func _bold() -> FontVariation:
-	var f := FontVariation.new()
-	f.base_font = FONT
-	f.variation_embolden = 0.45
-	f.spacing_top = 1
-	return f

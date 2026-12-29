@@ -7,7 +7,9 @@ from PIL import Image, ImageDraw
 
 import flat
 from flat import Ink, Sheet, ring
-from pixel import noise, rgb
+from hands import dorsal
+from pixel import noise, ramp, rgb
+from sculpt import Clay, Skin, fibre, of, rot, weave
 
 COAT = Ink("#4c5254", "#8b9290", "#c6cac2", "#eceee6")
 COAT2 = Ink("#33383c", "#5c6264", "#858b8a", "#a2a8a4")
@@ -28,7 +30,7 @@ BLOOD, WET = "#7c141c", "#a8222a"
 
 # --- 붓 ----------------------------------------------------------------
 
-class Page(Sheet):
+class Page(Clay):
     """작은 몸에 맞춘 종이. 안쪽 선은 이미 그린 몸과 겹치는 가장자리에만 긋는다"""
 
     def mask(self, *polys):
@@ -39,26 +41,14 @@ class Page(Sheet):
             d.polygon([(x * k, y * k) for x, y in map(self.p, poly)], fill=255)
         return np.array(im).reshape(self.h, k, self.w, k).mean((1, 3)) >= 120
 
-    def lay(self, m, ink, dark=None, light=None, seam=True):
+    def lay(self, m, ink, dark=None, light=None, seam=True, axis=None):
         """덩어리 하나를 색면으로 깐다. dark, light는 그 안의 그림자와 밝은 면"""
-        self.px[m] = ink.base
-        if dark is not None:
-            self.px[m & dark] = ink.shade
-        if light is not None:
-            self.px[m & light] = ink.light
-        if seam:
-            p, q = np.pad(m, 1), np.pad(self.a & ~m, 1)
-            out = np.zeros_like(m)
-            for y, x in ((0, 1), (2, 1), (1, 0), (1, 2)):
-                s = (slice(y, y + self.h), slice(x, x + self.w))
-                out |= q[s] & ~p[s]
-            self.px[m & out] = ink.line
-        self.a |= m
-        return m
+        push = [(m & dark, -0.8)] if dark is not None else []
+        return self.model(m, axis or [(0, 0), (0, 1)], ink, seam, push=push)
 
     def shape(self, poly, ink, dark=(), light=(), seam=True):
         """윤곽 하나와 그 안의 그림자 면들, 밝은 면들"""
-        return self.lay(self.mask(poly), ink, self.mask(*dark) if dark else None, self.mask(*light) if light else None, seam)
+        return self.lay(self.mask(poly), ink, self.mask(*dark) if dark else None, self.mask(*light) if light else None, seam, poly)
 
     def limb(self, pts, widths, ink, dark=0.36, light=1, n=7, seam=True, cap=True):
         """관절에서 끊기지 않는 팔다리 한 덩어리. 그림자는 빛 반대쪽을 따라가는 띠 하나다"""
@@ -81,7 +71,9 @@ class Page(Sheet):
         if light:
             u, v = (sum(w[k] for w in way) / len(way) * s for k in (0, 1))
             lit = m & ~shift(m, round(-u * light), round(-v * light))
-        return self.lay(m, ink, self.mask(*strip(-1.3, -1 + 2 * dark)) if dark else None, lit, seam)
+        way = flat.Outline(pts)
+        way.axis = [q[:2] for q in rows]
+        return self.lay(m, ink, None, lit, seam, way)
 
     def stamp(self, rows, colors, at):
         """글자로 찍은 도트 그림. at: 왼쪽 위 도트의 자리"""
@@ -135,34 +127,14 @@ def shoe(c, ankle, a, ink, k=1.0):
 
 
 def claw(c, w, b, h, ink, spread=0.0, nail=1.0, fingers=4, bend=0.42, bone=BONE):
-    """옆에서 본 발톱 손. 손가락은 저마다 한 덩어리이고 안쪽으로 굽는다"""
-    side = b + math.pi / 2  # 손등 쪽
-
-    def at(f, s):
-        return polar(polar(w, b, h * f), side, h * s)
-    roots = np.linspace(-0.42, 0.62, fingers)
-    order = list(range(fingers))[::-1]
-    for i in order:
-        s = roots[i]
-        a = b + 0.2 * s + (spread + (0.3 if h > 9 else 0.0)) * (s + 0.1)
-        p0 = at(0.62, s * 0.8)
-        long = h * (1.0 + 0.16 * math.sin((i + 0.6) / fingers * math.pi))
-        p1 = polar(p0, a + 0.22, long * 0.62)
-        p2 = polar(p1, a - bend, long * 0.52)
-        p3 = polar(p2, a - bend * 2.2, long * 0.34)
-        tip = polar(p3, a - bend * 2.9, h * 0.72 * nail)
-        r = h * (0.2 if fingers > 3 else 0.25)
-        u = polar((0, 0), a - bend * 2.4 + math.pi / 2, r * 0.95)
-        c.shape([(p3[0] + u[0], p3[1] + u[1]), tip, (p3[0] - u[0], p3[1] - u[1]), polar(p3, a - bend * 2.4 + math.pi, r)], bone,
-                dark=[[p3, tip, (p3[0] - u[0], p3[1] - u[1])]])
-        c.limb([p0, p1, p2, p3], [r * 1.1, r * 1.15, r, r * 0.8], ink, 0.34, 1 if h > 4 else 0, 5)
-    c.shape(ring([at(-0.25, -0.42), at(0.35, -0.62), at(0.85, -0.5), at(0.95, 0.1), at(0.82, 0.66), at(0.3, 0.6), at(-0.25, 0.4)], 4), ink,
-            dark=[[at(-0.3, -0.7), at(1.1, -0.7), at(1.1, -0.2), at(-0.3, -0.1)]])
-    t0 = at(0.2, -0.5)  # 엄지
-    t1 = polar(t0, b - 0.75, h * 0.5)
-    t2 = polar(t1, b - 0.2, h * 0.36)
-    c.shape([polar(t2, b - 0.1 + math.pi / 2, h * 0.16), polar(t2, b + 0.15, h * 0.55 * nail), polar(t2, b - 0.1 - math.pi / 2, h * 0.16)], bone)
-    c.limb([t0, t1, t2], [h * 0.26, h * 0.21, h * 0.16], ink, 0.34, 0, 5)
+    """옆모습 발톱 손"""
+    ink = of(ink)
+    far = Skin(ink.ramp * 0.74, ink.detail, ink.seed)
+    for kind, poly in dorsal(w, b, h, bend, nail, spread):
+        if kind in ("knuckle", "joint"):
+            c.dots(poly, ink.ramp[-1], 1, None)
+            continue
+        c.shape(poly, bone if kind == "nail" else far if kind == "far" else ink)
 
 
 # --- 1단계: 의사 ----------------------------------------------------------

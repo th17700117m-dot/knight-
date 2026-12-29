@@ -70,10 +70,10 @@ const GUNS := {
 		"speed": 850.0, "knock": 60.0, "shake": 2.2, "recoil": 3.0, "pierce": 1, "len": 43, "life": 0.8, "slow": 0.65, "fall": [260.0, 540.0, 0.75]},
 	"tesla": {"kick": 0.8, "kick_max": 5.0, "name": "테슬라 건", "desc": "맞은 적 주변으로 전기가 옮겨붙는다", "price": 950, "gold": 38,
 		"dmg": 26.0, "rate": 5.5, "mag": 24, "reload": 1.7, "spread": 1.0, "pellets": 1,
-		"speed": 1300.0, "knock": 40.0, "shake": 1.4, "recoil": 2.0, "pierce": 0, "len": 39, "life": 0.5, "arc": 3},
+		"speed": 1300.0, "knock": 40.0, "shake": 1.4, "recoil": 2.0, "pierce": 0, "len": 39, "life": 0.5, "arc": 3, "bolt": 1.5},
 	"breaker": {"kick": 9.0, "kick_max": 10.0, "name": "브레이커", "desc": "단일 공격력이 가장 높다. 관통하지 않는다", "price": 1050, "gold": 40,
 		"dmg": 380.0, "rate": 1.0, "mag": 2, "reload": 2.4, "spread": 0.4, "pellets": 1,
-		"speed": 1200.0, "knock": 380.0, "shake": 9.0, "recoil": 12.0, "pierce": 0, "len": 41, "life": 0.8},
+		"speed": 1200.0, "knock": 380.0, "shake": 9.0, "recoil": 12.0, "pierce": 0, "len": 41, "life": 0.8, "nail": 1},
 	"laser": {"kick": 0.0, "kick_max": 0.0, "name": "레이저", "desc": "일직선의 적을 모두 공격한다. 과열되면 못 쏜다", "price": 1400, "gold": 50,
 		"dmg": 13.0, "rate": 14.0, "mag": 1, "reload": 2.4, "spread": 0.0, "pellets": 1,
 		"speed": 900.0, "knock": 14.0, "shake": 0.8, "recoil": 1.0, "pierce": 0, "len": 38, "life": 0.6, "heat": 0.032},
@@ -87,7 +87,7 @@ const GUNS_2 := {
 		"dmg": 34.0, "rate": 9.0, "mag": 24, "reload": 0.9, "spread": 2.0, "kick": 1.2, "knock": 80.0, "pierce": 1, "len": 27, "fall": [300.0, 560.0, 0.8], "dual": true},
 	"smg": {"name": "고속 기관단총", "desc": "계속 쏠수록 공격 속도가 빨라진다. 탄 퍼짐이 줄어든다", "evo": 380,
 		"dmg": 17.0, "rate": 14.0, "mag": 70, "reload": 1.3, "spread": 4.5, "kick": 0.8, "kick_max": 9.5, "len": 28, "pierce": 1, "ramp": 1.0, "ramp_time": 1.6, "fall": [220.0, 460.0, 0.7]},
-	"bow": {"name": "화염 활", "desc": "불화살이 박힌 자리에서 폭발한다", "evo": 450,
+	"bow": {"name": "람보 활", "desc": "맞은 곳에서 폭발하고 바닥에 불을 남긴다", "evo": 450,
 		"dmg": 170.0, "reload": 0.6, "len": 28, "burst": 60.0},
 	"shotgun": {"name": "슬러그 샷건", "desc": "사거리가 늘어나고 가운데 탄환의 공격력이 올라간다", "evo": 520,
 		"dmg": 24.0, "rate": 1.8, "mag": 8, "reload": 0.36, "pellets": 9, "len": 42, "slug": 3.0},
@@ -98,9 +98,9 @@ const GUNS_2 := {
 	"sniper": {"name": "대물 저격총", "desc": "중갑을 관통한다. 첫 대상이 중갑이면 관통력이 줄어든다", "evo": 730,
 		"dmg": 420.0, "mag": 7, "len": 50, "pierce": 8, "armor_stop": 2, "piercing": true},
 	"tesla": {"name": "썬더 캐논", "desc": "모을수록 공격력이 올라간다. 다 모으면 굵은 번개가 뚫고 나간다", "evo": 800,
-		"dmg": 58.0, "mag": 30, "len": 45, "arc": 4, "charge": {"kind": "thunder", "time": 1.7}},
+		"dmg": 58.0, "mag": 30, "len": 45, "arc": 4, "bolt": 2.6, "charge": {"kind": "thunder", "time": 1.7}},
 	"breaker": {"name": "헤비 브레이커", "desc": "처치한 적이 뒤로 날아가 폭발한다. 폭발은 연쇄로 이어진다", "evo": 870,
-		"dmg": 900.0, "mag": 3, "len": 47, "fling": true},
+		"dmg": 900.0, "mag": 3, "len": 47, "nail": 2, "fling": true},
 	"rpg": {"name": "유도 미사일", "desc": "2발을 연달아 쏜다. 첫 발은 바닥을 얼리고, 더 강한 둘째 발은 적을 따라간다", "evo": 950,
 		"dmg": 260.0, "mag": 2, "rate": 1.0, "reload": 2.0, "len": 33, "volley": 2},
 	"lmg": {"name": "미니건", "desc": "공격력, 공격 속도, 탄창 용량이 크게 늘어난다", "evo": 1030,
@@ -114,7 +114,7 @@ const BLADES_2 := {
 	"spear": {"name": "할버드", "desc": "찌르기와 휘두르기를 번갈아 한다", "evo": 200, "dmg": 120.0, "reach": 96.0, "cd": 0.5, "hits": 4, "knock": 170.0, "combo": {"style": "swing", "reach": 80.0, "hits": 99, "wide": 16.0, "knock": 260.0}},
 	"axe": {"name": "대형 도끼", "desc": "중갑도 쪼갠다. 꾹 눌렀다 놓으면 돌면서 사방을 벤다", "evo": 300, "dmg": 230.0, "reach": 58.0, "hits": 3, "charge": {"kind": "spin", "time": 0.8, "sweet": true}},
 	"shield": {"name": "플라즈마 방패", "desc": "방패로 막은 피해를 모두 무효로 한다. 공격할 수 없다", "evo": 350, "dmg": 0.0, "block": 1.0, "ward": true},
-	"katana": {"name": "흑도", "desc": "관통하는 검기를 날린다. 꾹 누르면 검기가 커진다", "evo": 500, "dmg": 115.0, "reach": 68.0, "wave": 0.7, "charge": {"kind": "wave", "time": 0.9}},
+	"katana": {"name": "흑도", "desc": "끝까지 모아 베면 관통하는 검기를 날린다", "evo": 500, "dmg": 115.0, "reach": 68.0, "wave": 0.7, "charge": {"kind": "wave", "time": 0.9}},
 	"hammer": {"name": "지진 망치", "desc": "점프 중에 공격하면 내리꽂아 범위 안의 적을 모두 넘어뜨린다", "evo": 550, "dmg": 185.0, "reach": 58.0, "cd": 1.0, "quake": 2, "slam": 115.0},
 	"saw": {"name": "대형 전기톱", "desc": "누르는 동안 계속 공격한다. 이동 속도가 느려지지 않는다", "evo": 700, "dmg": 36.0, "reach": 54.0, "hits": 4, "slow": 1.0},
 }
@@ -128,9 +128,11 @@ const LAUNCH_MAX := 3  ## 철조망 배트로 한 번에 날리는 수
 const WARD_ANGLE := 1.05  ## 플라즈마 방패가 겨눈 쪽에서 위아래로 막는 각도
 const WARD_SLOW := 0.7
 const WARD_CROWD := 4  ## 방패 앞이 이만큼 막히면 그다음 좀비는 뒤로 돌아간다
-const SLAM_LAG := 0.4  ## 내리꽂은 뒤의 빈틈
+const SLAM_HANG := 0.16  ## 내리꽂기 전에 머리 위로 들고 떠 있는 시간
+const SLAM_DROP := 0.25  ## 떨어지는 시간
+const SLAM_LAG := 0.5  ## 내리꽂은 뒤의 빈틈
 const SPIN_TIME := 1.5
-const SPIN_BEAT := 0.16
+const SPIN_LAP := 0.3  ## 한 바퀴에 걸리는 시간. 양쪽이 한 번씩 맞는다
 const ICE_TIME := 3.0
 const ICE_SLOW := 0.4
 const FLING_MAX := 5  ## 날아가 터지는 시체가 이어지는 횟수
@@ -237,6 +239,13 @@ const CASH_LIFE := CASH_STILL + CASH_SLOW + CASH_FAST  ## 이때까지 주울 �
 const CROW_PICKUP := 190.0
 const CROW_RANGE := 340.0
 const CROW_CASH := 1.02
+## 부엉이가 앉는 자리. 장소마다 (x, 앉은 발의 높이). 어디에 서 있어도 하나는 화면에 들어온다
+const PERCHES := [
+	[Vector2(163, 78), Vector2(403, 78), Vector2(669, 58), Vector2(912, 78), Vector2(1161, 79), Vector2(1411, 64), Vector2(1578, 58), Vector2(1661, 79), Vector2(1905, 79)],
+	[Vector2(89, 95), Vector2(261, 53), Vector2(508, 54), Vector2(620, 56), Vector2(744, 124), Vector2(900, 97), Vector2(968, 150), Vector2(1240, 118), Vector2(1413, 155), Vector2(1652, 89), Vector2(1776, 74)],
+	[Vector2(79, 62), Vector2(240, 45), Vector2(588, 44), Vector2(664, 61), Vector2(750, 85), Vector2(883, 47), Vector2(1032, 90), Vector2(1232, 49), Vector2(1364, 94), Vector2(1475, 52), Vector2(1646, 52), Vector2(1774, 80)],
+	[Vector2(96, 55), Vector2(304, 80), Vector2(534, 50), Vector2(650, 50), Vector2(743, 60), Vector2(950, 60), Vector2(1118, 68), Vector2(1239, 72), Vector2(1372, 70), Vector2(1476, 71), Vector2(1803, 66)],
+]
 const BOAR_PACK := 6
 const BOAR_CD := 9.0
 const BOAR_DMG := 14.0
@@ -414,7 +423,7 @@ const SHELLS := {"shotgun": "shell", "shotgun2": "slug", "sniper": "long", "snip
 const BOLTS := ["sniper", "breaker"]  ## 쏠 때마다 노리쇠를 당기는 총
 const HEAVY := ["twin1", "twin2", "can", "flame", "flame2", "tube", "cell2", "smg2"]  ## 둔하게 떨어지는 것
 const DRAW_TIME := 0.18  ## 바꿔 든 총이 올라오는 시간
-## 마지막 밤의 연출: 암전, 화면이 밝아지며 제목, 멈춘 채 무전, 수술등이 켜지며 의사
+## 마지막 밤의 연출: 암전, 화면이 밝아지며 제목, 멈춘 채 무전, 실험실 등이 켜지며 의사
 const FINAL_DARK := 1.5
 const FINAL_TITLE := 4.6
 const FINAL_RADIO := 10.4
@@ -498,10 +507,15 @@ const SLAM_RADIUS := 46.0  ## 거인이 내리찍는 넓이
 const SLAM_WAIT := 0.95
 const KNEEL_TIME := 3.0
 const KNEEL_SHARE := 0.2  ## 다리에 최대 체력의 이만큼 맞으면 무릎을 꿇는다
-const HURL_WAIT := 1.15  ## 혼합 좀비가 하나를 붙잡아 던지기까지
+const HURL_WAIT := 1.25  ## 군체 좀비가 하나를 붙잡아 던지기까지
 const HURL_TIME := 0.85  ## 날아가는 시간
 const HURL_RADIUS := 20.0
-const TREMBLE := 1.8  ## 던질 놈이 없으면 떨다가 터진다
+const TREMBLE := 0.95  ## 터지기 전에 꿈틀대며 갈라지는 시간
+const FUSE_NEAR := 92.0  ## 이만큼 붙으면 터져서 갈라진다
+const FUSE_THROWS := 2  ## 자기 몸에서 뜯어 던질 수 있는 사람 수
+## 군체 좀비의 몸에 엉킨 사람들. 일반 좀비의 줄 번호이고 뒤에서부터 던진다 (tools/fuse.py 의 MEMBERS 와 같다)
+const MEMBERS := [[0, 1, 2, 6], [8, 7, 9, 3], [4, 5, 0, 1]]
+const LOOKS := 10  ## 일반 좀비의 가짓수
 const PERCH_HAND := 85.0  ## 가로등 아래쪽의 높이
 const PERCH := 0.35  ## 원숭이가 가로등에 매달려 기다릴 확률
 const STEAL_RANGE := 130.0

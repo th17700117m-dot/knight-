@@ -21,23 +21,21 @@ const DEAD := [[], [1140, 1390], [1390, 1890], LAMPS]  ## 꺼지거나 부서진
 const BITS := preload("res://art/scene_bits.png")  ## 흔들리는 조각들 (tools/scene_kit.py 의 hanging)
 const VEILS := [Rect2(0, 0, 72, 164), Rect2(76, 0, 72, 164)]
 const DRIP := Rect2(156, 0, 16, 62)
-const HAND := Rect2(176, 2, 18, 18)
-const HOOK := Rect2(200, 50, 14, 76)
 const CORD := Rect2(216, 50, 14, 76)
 ## 물방울 (x, 떨어지기 시작하는 y, 바닥 y)
 const LEAKS := [[], [Vector3(180, 40, 232), Vector3(470, 86, 250), Vector3(905, 40, 262), Vector3(1118, 66, 246), Vector3(1186, 56, 268), Vector3(1208, 62, 284), Vector3(1262, 60, 256), Vector3(1586, 62, 240), Vector3(1930, 40, 270)],
 	[Vector3(262, 38, 240), Vector3(700, 40, 262), Vector3(1052, 38, 236), Vector3(1420, 38, 272), Vector3(1760, 38, 250)],
-	[Vector3(160, 42, 246), Vector3(505, 198, 226), Vector3(533, 194, 228), Vector3(880, 180, 232), Vector3(1010, 42, 258), Vector3(1312, 42, 240), Vector3(1700, 42, 270)]]
+	[Vector3(160, 42, 246), Vector3(620, 196, 224), Vector3(880, 180, 232), Vector3(1010, 42, 258), Vector3(1312, 42, 240), Vector3(1700, 42, 270)]]
 const BOARD := Rect2(452, 59, 102, 18)  ## 승강장 전광판
 const SPARKS := [Vector2(1165, 58), Vector2(1292, 66)]
 const SIGNAL := Vector2(1654, 98)
-const PANES := [Rect2(446, 60, 106, 62), Rect2(584, 60, 106, 62), Rect2(1440, 58, 72, 66), Rect2(1610, 58, 72, 66)]  ## 깨진 창
+const PANES := [Rect2(446, 60, 106, 62), Rect2(1440, 58, 72, 66), Rect2(1610, 58, 72, 66)]  ## 깨진 창
 const PULSES := [Rect2(1297, 135, 26, 17), Rect2(1537, 131, 26, 17)]  ## 심전도 화면
 const BEACON := Vector2(1864, 54)
 const TANKS := [742, 812, 952]
-const TABLE := 520.0  ## 수술대
 const FIRE := Vector2(742, 188)  ## 불타는 차 (tools/scene_city.py 의 FIRE_X)
-const SIGNS := [Rect2(159, 130, 166, 19), Rect2(783, 130, 143, 19), Rect2(932, 130, 121, 19), Rect2(1341, 130, 136, 19), Rect2(1761, 130, 160, 19)]  ## 불이 들어온 간판
+const SIGNS := [Rect2(159, 130, 166, 19), Rect2(783, 130, 143, 19), Rect2(932, 130, 121, 19), Rect2(1075, 130, 144, 19), Rect2(1345, 130, 156, 19), Rect2(1784, 130, 144, 19)]  ## 불이 들어온 간판
+const GAMES := [Rect2(1358, 164, 12, 11), Rect2(1379, 164, 12, 11), Rect2(1421, 164, 12, 11), Rect2(1442, 164, 12, 11)]  ## 오락실의 켜진 화면
 const WIRES := [Vector2(455, 47), Vector2(968, 46), Vector2(1480, 48)]  ## 끊어져 늘어진 전선
 
 var stage := 0
@@ -84,7 +82,7 @@ func _ready() -> void:
 	burn.shader = preload("res://scripts/flame.gdshader")
 	flame.material = burn
 	flame.size = Vector2(76, 58)
-	flame.position = FIRE - Vector2(38, 48)
+	flame.position = FIRE - Vector2(38, 40)
 	flame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(flame)
 	var add := CanvasItemMaterial.new()
@@ -160,8 +158,8 @@ func lamp_on(x: int) -> bool:
 	return true
 
 
-## 수술등. 연출이 흐르는 동안에는 꺼져 있고, 싸움이 열릴 때 화면이 번쩍이는 것과 함께 켜진다
-func surgical_on() -> bool:
+## 유리벽 안 실험실의 등. 연출이 흐르는 동안에는 꺼져 있고, 싸움이 열릴 때 화면이 번쩍이는 것과 함께 켜진다
+func inner_on() -> bool:
 	var g := get_parent() as Game
 	if g:
 		if g.phase == "final" or g.dark_t > 0.0:
@@ -181,7 +179,7 @@ func _sign_off(i: int) -> bool:
 func _paint_lit() -> void:
 	if stage == 0:
 		return
-	var on := [surgical_on(), _tube_on()] if stage == LAB else [lamp_on(640), lamp_on(1640)]
+	var on := [inner_on(), _tube_on()] if stage == LAB else [lamp_on(640), lamp_on(1640)]
 	var u := 0.0
 	for i in 2:
 		var x: float = LIT_AT[stage][i][0]
@@ -196,16 +194,9 @@ func _tube_on() -> bool:
 	return t > 3.0 and int(t * 17.0) % 7 != 0
 
 
-## 창밖의 비, 굴을 지나가는 그림자
+## 창밖의 비
 func _paint_back() -> void:
-	if stage == 1:
-		var t := fmod(time, 13.0) / 3.4  # 가끔 하나씩, 때로 둘이 지나간다
-		if t < 1.0:
-			for k in 1 + int(time / 13.0) % 2:
-				var x := layers[1].position.x + 1330.0 - t * 640.0 + k * 34.0
-				var step: int = int(time * 6.0 + k) % 2
-				back.draw_texture_rect_region(BITS, Rect2(roundf(x), 140 - step, 26, 44), Rect2(200 + step * 28, 0, 26, 44))
-	elif stage == 2:
+	if stage == 2:
 		for i in PANES.size():
 			var p: Rect2 = PANES[i]
 			if not _seen(p.position.x, p.size.x):
@@ -237,7 +228,7 @@ func _leaks() -> void:
 			continue
 		var t := fmod(time + i * 1.37, 1.9 + (i * 7 % 5) * 0.46)
 		var fall := sqrt((d.z - d.y) / 260.0)
-		var blood := stage == LAB and d.y > 100.0 and d.x < 600.0
+		var blood := stage == LAB and d.x == 620.0
 		var c := Color("8a1c22") if blood else Color(0.7, 0.86, 0.9)
 		if t < 0.5:  # 맺힌다
 			live.draw_rect(Rect2(d.x, d.y, 1, 1 + int(t * 5.0)), Color(c, 0.8))
@@ -268,10 +259,10 @@ func _dust() -> void:
 
 func _paint_subway() -> void:
 	if _seen(BOARD.position.x, BOARD.size.x) and not (fmod(time, 4.6) < 0.7 and int(time * 15.0) % 3 != 0):
-		var word: String = ["운행 중지", "점검 중"][int(time / 4.6) % 2]
-		live.draw_string(Ui.TINY, BOARD.position + Vector2(int(time * 2.0) % 2 + 32, 13), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("ff8a2c"))
+		var word: String = ["서연행 중지", "점검 중"][int(time / 4.6) % 2]
+		live.draw_string(Ui.FONT, BOARD.position + Vector2(int(time * 2.0) % 2 + 30, 13), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ff8a2c"))
 		live.draw_rect(Rect2(BOARD.position + Vector2(4, 5), Vector2(20, 8)), Color("6a2410"))
-		live.draw_string(Ui.TINY, BOARD.position + Vector2(9, 13), "3-1", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("ffc060"))
+		live.draw_string(Ui.FONT, BOARD.position + Vector2(9, 13), "3-1", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ffc060"))
 	_hang(CORD, Vector2(1286, -8), 5.0, 1.1, 0.0)
 	_hang(CORD, Vector2(702, -20), 3.0, 0.9, 2.0)
 	for i in SPARKS.size():
@@ -300,18 +291,8 @@ func _paint_hospital() -> void:
 	if _seen(PULSES[0].position.x, 270.0):
 		for i in 2:
 			_pulse(PULSES[i], i)
-	if _seen(720.0, 30.0):  # 문틈의 손
-		var t := fmod(time, 9.0)
-		var out: float = smoothstep(1.0, 2.2, t) - smoothstep(6.4, 6.7, t)
-		if out > 0.0:
-			var grip := 1.0 if t > 3.0 and fmod(t, 1.3) < 0.16 else 0.0
-			var w := roundf(17.0 * out)
-			live.draw_texture_rect_region(BITS, Rect2(726, 146 + grip, w, 18), Rect2(HAND.end.x - w, HAND.position.y, w, 18))
-		if t > 2.6 and t < 6.2 and fmod(t, 2.1) > 0.12:
-			live.draw_rect(Rect2(730, 122, 1, 1), Color("d8503c"))
-			live.draw_rect(Rect2(734, 122, 1, 1), Color("d8503c"))
 	if _seen(1840.0, 50.0) and int(time * 7.0) % 11 != 0:
-		live.draw_string(Ui.TINY, Vector2(1859, 73), "B%d" % (1 + int(time / 5.0) % 2), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("e84a34"))
+		live.draw_string(Ui.FONT, Vector2(1859, 73), "B%d" % (1 + int(time / 5.0) % 2), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("e84a34"))
 
 
 ## 심전도. 하나는 아직 뛰고, 하나는 멎었다가 가끔 튄다
@@ -340,8 +321,6 @@ func _paint_lab() -> void:
 			var t := fmod(time * (0.16 + k % 3 * 0.05) + k * 0.29 + i * 0.13, 1.0)
 			var at := Vector2(TANKS[i] - 13.0 + (k * 11 + i * 5) % 27 + sin(time * 2.0 + k) * 1.5, 172.0 - t * 88.0).round()
 			live.draw_rect(Rect2(at, Vector2.ONE * (1 + k % 2)), Color(0.72, 1.0, 0.8, 0.75))
-	_hang(HOOK, Vector2(1322, 6), 4.0, 0.9, 0.0)
-	_hang(HOOK, Vector2(1376, -14), 5.0, 0.8, 1.4)
 	_hang(CORD, Vector2(676, 0), 4.0, 1.0, 0.7)
 	if _seen(1790.0, 60.0):  # 무전기 바늘과 불
 		var n := 0.5 + 0.5 * sin(time * 3.0) * sin(time * 7.3)
@@ -362,6 +341,18 @@ func _paint() -> void:
 	for i in SIGNS.size():
 		if _sign_off(i):
 			live.draw_rect(SIGNS[i], Color(0.03, 0.03, 0.06, 0.62))
+	for i in GAMES.size():  # 혼자 돌아가는 오락기 화면
+		var r: Rect2 = GAMES[i]
+		if not _seen(r.position.x, r.size.x):
+			continue
+		var beat := int(time * 3.0 + i * 1.7)
+		live.draw_rect(r, [Color("16244c"), Color("2c1440"), Color("10302c"), Color("3a1c14")][(i + beat / 11) % 4])
+		if beat % 11 == 0:
+			live.draw_rect(r, Color(0.8, 0.9, 1.0, 0.5))
+			continue
+		for k in 3:  # 내려오는 적
+			live.draw_rect(Rect2(r.position + Vector2(1 + k * 4, 1 + (beat + k) % 5), Vector2(2, 2)), Color("ff6080") if k % 2 == 0 else Color("ffe060"))
+		live.draw_rect(Rect2(r.position + Vector2(2 + absi(beat % 14 - 7), 9), Vector2(3, 1)), Color("70f0ff"))
 	for i in WIRES.size():
 		var last: Vector2 = WIRES[i]
 		for k in 9:  # 바람에 흔들리는 끊어진 줄
@@ -400,9 +391,6 @@ func _paint_glow() -> void:
 		for i in TANKS.size():
 			if _seen(TANKS[i] - 50.0, 100.0):
 				_halo(Vector2(TANKS[i], 130), 96.0, Color(0.2, 0.8, 0.42, 0.16 + 0.06 * sin(time * 1.3 + i * 2.0)))
-		if surgical_on() and _seen(TABLE - 90.0, 180.0):  # 수술등이 떨구는 빛기둥
-			glow.draw_colored_polygon(PackedVector2Array([Vector2(TABLE - 66, 76), Vector2(TABLE + 66, 76), Vector2(TABLE + 96, 212), Vector2(TABLE - 96, 212)]), Color(0.8, 0.95, 0.9, 0.05))
-			glow.draw_colored_polygon(PackedVector2Array([Vector2(TABLE - 58, 76), Vector2(TABLE - 8, 76), Vector2(TABLE + 40, 212), Vector2(TABLE - 60, 212)]), Color(0.8, 0.95, 0.9, 0.05))
 	if stage != 0:
 		return
 	var k := 0.8 + 0.12 * sin(time * 11.0) + 0.08 * sin(time * 23.0)

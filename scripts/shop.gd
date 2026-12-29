@@ -59,12 +59,12 @@ func refresh() -> void:
 	room.fit(g)
 	room.visible = true
 	Slab.lay(root, Rect2(4, 5, 78, 18), 0.6)
-	Ui.label(root, Rect2(10, 4, 220, 20), "%d일째 아침" % g.night, Ui.TEXT, Ui.BOLD)
+	Ui.label(root, Rect2(10, 4, 220, 20), "%d일째 아침" % g.night, Ui.TEXT, Ui.FONT)
 	var gold := "%dG" % Save.gold
-	var left := 630.0 - Ui.BOLD.get_string_size(gold, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-	Slab.lay(root, Rect2(left - 14.0 - Ui.BOLD.get_string_size("%d$" % g.dollars, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x - 6.0, 5, 660, 18), 0.6)
-	Ui.label(root, Rect2(left - 1, 4, 631 - left, 20), gold, Ui.GOLD, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_RIGHT)
-	Ui.label(root, Rect2(left - 132, 4, 120, 20), "%d$" % g.dollars, Ui.CASH, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_RIGHT)
+	var left := 630.0 - Ui.FONT.get_string_size(gold, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+	Slab.lay(root, Rect2(left - 14.0 - Ui.FONT.get_string_size("%d$" % g.dollars, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x - 6.0, 5, 660, 18), 0.6)
+	Ui.label(root, Rect2(left - 1, 4, 631 - left, 20), gold, Ui.GOLD, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_RIGHT)
+	Ui.label(root, Rect2(left - 132, 4, 120, 20), "%d$" % g.dollars, Ui.CASH, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 
 	for i in TABS.size():
 		var on := tab == i
@@ -77,14 +77,14 @@ func refresh() -> void:
 	if pages > 1:
 		Slab.lay(root, Rect2(196, 334, 118, 18), 0.6)
 		Ui.arrow(root, Rect2(196, 333, 24, 19), -1, _turn.bind(tab, posmod(page - 1, pages)))
-		Ui.label(root, Rect2(220, 333, 70, 19), "%d / %d" % [page + 1, pages], Ui.TEXT, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_CENTER)
+		Ui.label(root, Rect2(220, 333, 70, 19), "%d / %d" % [page + 1, pages], Ui.TEXT, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_CENTER)
 		Ui.arrow(root, Rect2(290, 333, 24, 19), 1, _turn.bind(tab, posmod(page + 1, pages)))
 
 	Ui.button(root, Rect2(10, 333, 130, 19), "조합 도감  %d / %d" % [Save.codex.size(), Data.SYNERGIES.size()], _codex)
 	Ui.button(root, Rect2(143, 333, 50, 19), "좀비 도감", _bestiary, Ui.TEXT, true, true)
 
 	Slab.lay(root, Rect2(322, 26, 312, 16), 0.6)
-	Ui.label(root, Rect2(326, 26, 60, 16), "상점", Ui.TEXT, Ui.BOLD)
+	Ui.label(root, Rect2(326, 26, 60, 16), "상점", Ui.TEXT, Ui.FONT)
 	_odds()
 	for i in g.offers.size():
 		_card(i)
@@ -124,9 +124,9 @@ func _survivor_tip(r: Rect2) -> void:
 	tip.visible = false
 	root.add_child(tip)
 	Ui.panel(tip, Rect2(0, 0, 210, 54), Color("1c1f24"), Ui.GOLD)
-	Ui.label(tip, Rect2(8, 5, 194, 14), "체력 %d / %d" % [Data.ALLY_HP, Data.ALLY_HP], Color("6fd08a"), Ui.SMALL, 10)
-	Ui.label(tip, Rect2(8, 20, 194, 14), "총기: " + _held("weapon"), Ui.TEXT, Ui.SMALL, 10)
-	Ui.label(tip, Rect2(8, 35, 194, 14), "근접 무기: " + _held("melee"), Ui.TEXT, Ui.SMALL, 10)
+	Ui.label(tip, Rect2(8, 5, 194, 14), "체력 %d / %d" % [Data.ALLY_HP, Data.ALLY_HP], Color("6fd08a"), Ui.FONT, 10)
+	Ui.label(tip, Rect2(8, 20, 194, 14), "총기: " + _held("weapon"), Ui.TEXT, Ui.FONT, 10)
+	Ui.label(tip, Rect2(8, 35, 194, 14), "근접 무기: " + _held("melee"), Ui.TEXT, Ui.FONT, 10)
 	tip.z_index = 5
 	var area := Control.new()
 	area.position = r.position
@@ -161,16 +161,16 @@ func _arm_window() -> void:
 	var shade := Ui.panel(root, Ui.FULL, Color(0.02, 0.02, 0.025, 0.75), Color(0, 0, 0, 0))
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	(Ui.panel(root, Rect2(60, 34, 520, 292)).get_theme_stylebox("panel") as Plate).gore = true
-	Ui.label(root, Rect2(76, 42, 200, 18), "생존자에게 무기 주기", Ui.TEXT, Ui.BOLD)
+	Ui.label(root, Rect2(76, 42, 200, 18), "생존자에게 무기 주기", Ui.TEXT, Ui.FONT)
 	Ui.panel(root, Rect2(76, 66, 96, 104), Color("33383e"), Color("4a5058"))
 	var who := TextureRect.new()
-	who.texture = Art.cut("survivor", Hitbox.SETS.survivor.idle, Vector2(72, 72))
+	who.texture = Art.cut("survivor", Hitbox.SETS.survivor.bare + Hitbox.SETS.survivor.idle, Vector2(72, 72))
 	who.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	who.size = Vector2(72, 72) * 1.2
 	who.position = Vector2(81, 78)
 	Art.sharpen(who)
 	root.add_child(who)
-	Ui.label(root, Rect2(76, 174, 96, 14), "체력 %d / %d" % [Data.ALLY_HP, Data.ALLY_HP], Color("6fd08a"), Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
+	Ui.label(root, Rect2(76, 174, 96, 14), "체력 %d / %d" % [Data.ALLY_HP, Data.ALLY_HP], Color("6fd08a"), Ui.FONT, 10, HORIZONTAL_ALIGNMENT_CENTER)
 	for i in 2:
 		var kind: String = ["weapon", "melee"][i]
 		var id: String = [g.ally_gun, g.ally_melee][i]
@@ -178,14 +178,14 @@ func _arm_window() -> void:
 		Ui.panel(root, Rect2(76, y, 96, 60), Color("33383e") if id != "" else Color("1b1d21"), Ui.GOLD if id != "" else Ui.LINE)
 		if id != "":
 			_icon(root, id, Vector2(92, y - 2))
-		Ui.label(root, Rect2(76, y + (45 if id != "" else 22), 96, 14), _held(kind) if id != "" else ["총기 없음", "근접 무기 없음"][i], Ui.TEXT if id != "" else Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
+		Ui.label(root, Rect2(76, y + (45 if id != "" else 22), 96, 14), _held(kind) if id != "" else ["총기 없음", "근접 무기 없음"][i], Ui.TEXT if id != "" else Ui.DIM, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_CENTER)
 	var y := 66
 	for part in [["총기", "weapon", Data.WEAPON_ORDER, g.ally_gun], ["근접 무기", "melee", Data.MELEE_ORDER, g.ally_melee]]:
-		Ui.label(root, Rect2(188, y, 100, 14), part[0], Ui.TEXT, Ui.BOLD)
+		Ui.label(root, Rect2(188, y, 100, 14), part[0], Ui.TEXT, Ui.FONT)
 		y += 18
 		var have: Array = part[2].filter(func(id): return g.owns(part[1], id)).map(func(id): return g.current(part[1], id))
 		if have.is_empty():
-			Ui.label(root, Rect2(188, y, 300, 18), "없음", Ui.DIM, Ui.SMALL, 10)
+			Ui.label(root, Rect2(188, y, 300, 18), "없음", Ui.DIM, Ui.FONT, 10)
 		for i in have.size():
 			var id: String = have[i]
 			var mine: bool = g.slots.has(id) if part[1] == "weapon" else g.melee_id == id
@@ -218,7 +218,7 @@ func _odds() -> void:
 	var c := Data.tier_chances(g.night)
 	for i in c.size():
 		Ui.label(root, Rect2(414 + i * 36, 26, 36, 16), "%d%%" % roundi(c[i]),
-			Data.TIER_COLORS[i] if c[i] > 0.0 else Color("5e636b"), Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_RIGHT)
+			Data.TIER_COLORS[i] if c[i] > 0.0 else Color("5e636b"), Ui.FONT, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 ## 마우스가 올라간 무기 줄 번호. 없으면 -1
@@ -251,10 +251,10 @@ func _row(y: int, kind: String, id: String, stats := false) -> void:
 		_stats(Vector2(88, y + 3), g.weapon_stats(kind, id))
 	else:
 		var up := 6 if evo else 0  # 아래에 진화 칸이 들어갈 자리
-		Ui.label(root, Rect2(88, y + 9 - up, 170, 14), it.name, Ui.GOLD if star else Ui.TEXT if have else Color("a4a9b1"), Ui.BOLD)
+		Ui.label(root, Rect2(88, y + 9 - up, 170, 14), it.name, Ui.GOLD if star else Ui.TEXT if have else Color("a4a9b1"), Ui.FONT)
 		if evo:
 			_evo(y + 46, kind, id)
-		Ui.label(root, Rect2(88, y + 26 - int(up * 1.5), 172, 30), it.desc, Ui.TEXT if have else Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_LEFT, true)
+		Ui.label(root, Rect2(88, y + 26 - int(up * 1.5), 172, 30), it.desc, Ui.TEXT if have else Ui.DIM, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_LEFT, true)
 	var shelf := Slab.lay(root, Rect2(14, y + 4, 68, 58), 0.4)
 	if star:
 		shelf.corner = Ui.GOLD
@@ -273,7 +273,7 @@ func _row(y: int, kind: String, id: String, stats := false) -> void:
 	if stats:
 		Slab.lay(root, Rect2(14, y + 48, 68, 13), 0.7)
 	if stats:  # 글이 다섯 줄이라 이름은 그림 위에 적는다
-		Ui.label(root, Rect2(14, y + 47, 68, 14), it.name, Ui.GOLD if star else Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
+		Ui.label(root, Rect2(14, y + 47, 68, 14), it.name, Ui.GOLD if star else Ui.TEXT, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_CENTER)
 	if have and kind == "weapon":
 		for i in 2:
 			var on: bool = g.slots[i] == id
@@ -298,7 +298,7 @@ func _row(y: int, kind: String, id: String, stats := false) -> void:
 	elif it.has("daily"):
 		_daily(y, id)
 	elif have:
-		Ui.label(root, Rect2(210, y, 98, 66), "보유 중", Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_RIGHT)
+		Ui.label(root, Rect2(210, y, 98, 66), "보유 중", Ui.TEXT, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 	else:
 		var open := g.unlocked(kind, id)
 		Ui.button(root, Rect2(260, y + 12, 48, 19), ("%d$" if open else "   %d$") % it.price,
@@ -313,7 +313,7 @@ func _row(y: int, kind: String, id: String, stats := false) -> void:
 func _evo(y: int, kind: String, id: String) -> void:
 	var next := g.item(kind, id + "2")
 	var turn := g.evo_turn(kind, id)
-	Ui.label(root, Rect2(88, y, 30, 17), "진화", Ui.GOLD, Ui.SMALL, 10)
+	Ui.label(root, Rect2(88, y, 30, 17), "진화", Ui.GOLD, Ui.FONT, 10)
 	var x := 116.0
 	if turn or not g.early.has(id):
 		Ui.button(root, Rect2(x, y, 52, 17), ("%d$" if turn else "   %d$") % next.evo, _evolve.bind(kind, id, false), Ui.CASH, turn and g.dollars >= int(next.evo), true)
@@ -327,7 +327,7 @@ func _evo(y: int, kind: String, id: String) -> void:
 		Ui.button(root, Rect2(x, y, 46, 17), "%dG" % price, _evolve.bind(kind, id, true), Ui.GOLD, Save.gold >= price, true)
 	elif g.gold_evos < Data.EVO_LINES.size():
 		_lock(Vector2(x + 2, y + 4))
-		Ui.label(root, Rect2(x + 12, y, 90, 17), Data.EVO_LINES[g.gold_evos], Ui.DIM, Ui.SMALL, 10)
+		Ui.label(root, Rect2(x + 12, y, 90, 17), Data.EVO_LINES[g.gold_evos], Ui.DIM, Ui.FONT, 10)
 
 
 func _evolve(kind: String, id: String, gold: bool) -> void:
@@ -415,7 +415,7 @@ func _lock(at: Vector2) -> void:
 
 ## 소모품 칸: 달러로 사고, 사면 다음 아침까지 닫힌다
 func _daily(y: int, id: String) -> void:
-	Ui.label(root, Rect2(210, y + 9, 98, 14), "소모품", Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_RIGHT)
+	Ui.label(root, Rect2(210, y + 9, 98, 14), "소모품", Ui.DIM, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 	var price := Data.daily_price(id, g.night)
 	var text := "%d$" % price
 	if g.bought.has(id):
@@ -438,9 +438,9 @@ func _curse(r: Rect2, i: int, id: String) -> void:
 	var y := r.position.y
 	var bad: String = "대신 " + it.bad
 	var up := 5 if _width(bad) > r.size.x - 8.0 else 0  # 대가가 길면 위로 올리고 두 줄로 적는다
-	Ui.label(root, Rect2(x, y + 9 - up, r.size.x, 14), it.name, Color("ff5a50"), Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_CENTER)
-	Ui.label(root, Rect2(x, y + 23 - up - up / 5, r.size.x, 12), it.good, Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
-	Ui.label(root, Rect2(x + 4, y + (27 if up else 35), r.size.x - 8, 22 if up else 12), bad, Color("e08a80"), Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER, up > 0).add_theme_constant_override("line_spacing", -2)
+	Ui.label(root, Rect2(x, y + 9 - up, r.size.x, 14), it.name, Color("ff5a50"), Ui.FONT, 10, HORIZONTAL_ALIGNMENT_CENTER)
+	Ui.label(root, Rect2(x, y + 23 - up - up / 5, r.size.x, 12), it.good, Ui.TEXT, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_CENTER)
+	Ui.label(root, Rect2(x + 4, y + (27 if up else 35), r.size.x - 8, 22 if up else 12), bad, Color("e08a80"), Ui.FONT, 10, HORIZONTAL_ALIGNMENT_CENTER, up > 0).add_theme_constant_override("line_spacing", -2)
 	Ui.button(root, Rect2(x + 35, y + 49, 80, 16), "계약", func():
 		_try(g.buy_offer(i))
 		Sfx.play("roar", 0.3)
@@ -455,7 +455,7 @@ func _card(i: int) -> void:
 	var o := g.offers[i]
 	if o.is_empty():
 		Slab.lay(root, r, 0.5)
-		Ui.label(root, r, "빈 자리", Color("7c828b"), Ui.FONT, 12, HORIZONTAL_ALIGNMENT_CENTER)
+		Ui.label(root, r, "빈 자리", Color("7c828b"), Ui.FONT, 10, HORIZONTAL_ALIGNMENT_CENTER)
 		return
 	var id: String = o.id
 	if o.kind == "curse":
@@ -484,14 +484,13 @@ func _card(i: int) -> void:
 	Ui.panel(root, r, Color(col.darkened(0.84), 0.9), Color(col, 0.75))
 	var x := r.position.x
 	var y := r.position.y
-	Ui.label(root, Rect2(x + 6, y + 3, 90, 16), it.name, col, Ui.BOLD)
+	Ui.label(root, Rect2(x + 6, y + 3, 90, 16), it.name, col, Ui.FONT)
 	if owned:  # 이미 가진 스킬
-		var w := Ui.BOLD.get_string_size(it.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-		var tight := 8 + w + _width("(업그레이드)") > 142.0 - _width(Data.TIERS[tier])
-		Ui.label(root, Rect2(x + 8 + w, y + 3, 60, 16), "(업그레이드)", col, Ui.TINY if tight else Ui.SMALL, 8 if tight else 10)
-	Ui.label(root, Rect2(x + 84, y + 3, 60, 16), Data.TIERS[tier], col, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_RIGHT)
-	Ui.label(root, Rect2(x + 6, y + 20, 138, 26), desc, Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_LEFT, true)
-	Ui.label(root, Rect2(x + 6, y + 49, 76, 18), kind, Ui.GOLD if kind.begins_with("조합") else Ui.DIM, Ui.SMALL, 10)
+		var w := Ui.FONT.get_string_size(it.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		Ui.label(root, Rect2(x + 7 + w, y + 3, 60, 16), "(업그레이드)", col, Ui.FONT, 10)
+	Ui.label(root, Rect2(x + 86, y + 3, 60, 16), Data.TIERS[tier], col, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_RIGHT)
+	Ui.label(root, Rect2(x + 6, y + 20, 138, 26), desc, Ui.TEXT, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_LEFT, true)
+	Ui.label(root, Rect2(x + 6, y + 49, 76, 18), kind, Ui.GOLD if kind.begins_with("조합") else Ui.DIM, Ui.FONT, 10)
 	Ui.button(root, Rect2(x + 84, y + 48, 60, 19), "칸 없음" if sold else "%d$" % o.price,
 		func(): _try(g.buy_offer(i)), Ui.CASH, not sold and g.dollars >= int(o.price))
 
@@ -520,7 +519,7 @@ func _owned() -> void:
 	if stats.size():
 		y += _section(box.inside, y, "능력치", stats)
 	if y == 1:
-		Ui.label(box.inside, Rect2(6, 1, 288, 14), "업그레이드 목록 없음", Ui.TEXT, Ui.SMALL, 10)
+		Ui.label(box.inside, Rect2(6, 1, 288, 14), "업그레이드 목록 없음", Ui.TEXT, Ui.FONT, 10)
 		y += 16
 	box.fit(y)
 	back.size.y = minf(82.0, y + 3.0)
@@ -529,9 +528,9 @@ func _owned() -> void:
 	var line := "새 조합 발견! " + found if found != "" else "켜진 조합: 없음" if on.is_empty() else "켜진 조합        " + ", ".join(on.map(func(s): return s[0]))
 	Slab.lay(root, Rect2(326, 303, minf(304.0, _width(line) + 14.0), 15), 0.8)
 	if found != "":
-		Ui.label(root, Rect2(332, 303, 292, 14), "새 조합 발견! " + found, Ui.GOLD, Ui.SMALL, 10)
+		Ui.label(root, Rect2(332, 303, 292, 14), "새 조합 발견! " + found, Ui.GOLD, Ui.FONT, 10)
 	elif on.is_empty():
-		Ui.label(root, Rect2(332, 303, 292, 14), "켜진 조합: 없음", Ui.DIM, Ui.SMALL, 10)
+		Ui.label(root, Rect2(332, 303, 292, 14), "켜진 조합: 없음", Ui.DIM, Ui.FONT, 10)
 	else:
 		var row := ScrollBox.lay(root, Rect2(326, 303, 302, 14), 0.0, Callable())
 		row.fit(_section(row.inside, 0, "켜진 조합", on, 54) - 2)
@@ -554,18 +553,18 @@ func _contracts(box: ScrollBox, y: int) -> int:
 		band.size = Vector2(296, 17)
 		band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.inside.add_child(band)
-	Ui.label(box.inside, Rect2(6, y, 40, 14), "계약", Color("c0383a"), Ui.SMALL, 10)
+	Ui.label(box.inside, Rect2(6, y, 40, 14), "계약", Color("c0383a"), Ui.FONT, 10)
 	for i in lines.size():
 		for q in lines[i]:
 			var it: Dictionary = Data.CURSES[q[0]]
-			Ui.label(box.inside, Rect2(q[1], y + i * 15, q[2] + 2, 14), it.name, Color("ff5a50"), Ui.SMALL, 10)
+			Ui.label(box.inside, Rect2(q[1], y + i * 15, q[2] + 2, 14), it.name, Color("ff5a50"), Ui.FONT, 10)
 			_tip(Rect2(q[1] - 3, y - 1 + i * 15, q[2] + 6, 16), [[[it.name, Color("ff5a50")]], [[it.good, Ui.TEXT]], [["대신 " + it.bad, Color("e08a80")]]], Color("ff5a50"), box)
 	return lines.size() * 15 + 2
 
 
 ## 제목과 목록 한 덩이를 그리고 차지한 높이를 돌려준다
 func _section(parent: Node, y: int, title: String, items: Array, indent := 38) -> int:
-	Ui.label(parent, Rect2(6, y, indent, 14), title, Ui.DIM, Ui.SMALL, 10)
+	Ui.label(parent, Rect2(6, y, indent, 14), title, Ui.DIM, Ui.FONT, 10)
 	var lines := pack(items, 288.0 - indent)
 	for i in lines.size():
 		_line(parent, Vector2(6 + indent, y + i * 14), lines[i])
@@ -573,7 +572,7 @@ func _section(parent: Node, y: int, title: String, items: Array, indent := 38) -
 
 
 static func _width(s: String) -> float:
-	return Ui.SMALL.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+	return Ui.FONT.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 
 
 ## 이름 가운데서 끊기지 않게 줄을 나눈다. 물건 하나는 [글, 색]
@@ -593,7 +592,7 @@ static func pack(items: Array, room: float) -> Array:
 func _line(parent: Node, at: Vector2, line: Array) -> void:
 	for it in line:
 		var w := _width(it[0])
-		Ui.label(parent, Rect2(at, Vector2(w + 2, 14)), it[0], it[1], Ui.SMALL, 10)
+		Ui.label(parent, Rect2(at, Vector2(w + 2, 14)), it[0], it[1], Ui.FONT, 10)
 		at.x += w
 
 

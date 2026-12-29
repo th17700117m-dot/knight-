@@ -56,7 +56,14 @@ def tube(pts, widths, n=8, cap=False):
             t = k - math.pi / 2 - math.pi * i / 6
             right.insert(0, (x + math.cos(t) * a, y + math.sin(t) * a))
         # right는 뒤집어 붙으므로 시작점부터 이어진다
-    return left + right[::-1]
+    out = Outline(left + right[::-1])
+    out.axis = [q[:2] for q in line]
+    return out
+
+
+class Outline(list):
+    """뼈대 선(axis)을 기억하는 윤곽. sculpt.py 가 무늬를 뼈를 따라 붙인다"""
+    axis = None
 
 
 class Sheet:

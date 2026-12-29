@@ -12,7 +12,16 @@ FONT = ImageFont.truetype(str(FONTS / "Galmuri11-Bold.ttf"), 12)
 H = 360 + UP
 # 가게 여섯 가지: 이름, 종류, 간판 색, 불이 들어온 간판인가
 STORES = [("태호 고깃집", "grill", "#8a3028", False), ("TH 편의점", "mart", "#2c5a82", True), ("희주 분식", "snack", "#a03c2c", False),
-          ("서연 부동산", "estate", "#2c4a72", False), ("HJ 코인빨래방", "laundry", "#2c6a78", True), ("SY 노래방", "karaoke", "#8a2c58", True)]
+          ("서연 부동산", "estate", "#2c4a72", False), ("HJ 코인빨래방", "laundry", "#2c6a78", True), ("SY 노래방", "karaoke", "#8a2c58", True),
+          ("태호 PC방", "pcbang", "#24705c", True), ("희주 오락실", "arcade", "#6a3a9a", True), ("SY 당구장", "billiard", "#2c5a3a", False),
+          ("서연 미용실", "salon", "#9a4a68", False), ("HJ 약국", "pharmacy", "#2c8048", True), ("TH 철물점", "tools", "#7a5a2c", False)]
+# 일곱 번째 가게부터는 건물 모양도 하나씩 정한다. w, h 크기, c 벽 색, wall 벽 재질, roof 옥상, wide 긴 창, hurt 상한 모습
+LOOKS = {6: {"w": 150, "h": 184, "c": "#4a5866", "wall": "plain", "roof": 3, "wide": True, "hurt": "hole"},
+         7: {"w": 162, "h": 112, "c": "#6e5468", "wall": "tile", "roof": 6, "wide": False, "hurt": ""},
+         8: {"w": 142, "h": 148, "c": "#74483a", "wall": "brick", "roof": 2, "wide": False, "hurt": "burn"},
+         9: {"w": 124, "h": 112, "c": "#7c7468", "wall": "plain", "roof": 4, "wide": False, "hurt": "ivy"},
+         10: {"w": 150, "h": 184, "c": "#5c6c68", "wall": "tile", "roof": 5, "wide": False, "hurt": "hole"},
+         11: {"w": 130, "h": 148, "c": "#6a6252", "wall": "brick", "roof": 0, "wide": True, "hurt": ""}}
 POLES = [(262, -5), (770, 9), (1282, -3), (1792, 12)]  # 자리와 기울기
 FIRE_X = 742  # 불타는 차 (scripts/backdrop.gd 와 같은 자리)
 
@@ -80,13 +89,20 @@ class Block:
 
     def __init__(self, r, w, h, i, x=0, n=0):
         self.n, self.store = n, STORES[n % len(STORES)]
+        self.look = LOOKS.get(n)
+        if self.look:
+            r = random.Random(900 + n)
+            w, h = self.look["w"], self.look["h"]
         self.r, self.w, self.h, self.i, self.x = r, w, h, i, x
         self.c = r.choice(["#6a4a40", "#5a5c62", "#6a6252", "#4c5a62", "#74604c", "#5c5048", "#4f5a4e"])
         self.kind = r.choice(["brick", "brick", "tile", "plain", "plain"])
+        if self.look:
+            self.c, self.kind = self.look["c"], self.look["wall"]
         self.s = Scene(w + self.SIDE * 2, h + self.ROOF, off=self.SIDE, seed=r.randint(0, 9999))
         self.s.im.paste(wall(w, h, self.c, self.kind, r.randint(0, 9999)), (self.SIDE, self.ROOF))
         self.s.d = ImageDraw.Draw(self.s.im)
         self.s.d.fontmode = "1"
+        self.screens = []  # 깜빡이는 오락기 화면
         self.glow = []  # (x, y, 반지름, 세기, 색) 건물 왼쪽 아래 기준
 
     def y(self, up):
@@ -104,20 +120,59 @@ class Block:
                 s.rect(-1, y - 3, w + 2, 1, shade(self.c, 1.5))
                 s.rect(0, y, w, 2, shade(self.c, 0.42))
         self.windows()
-        for _ in range(r.randint(1, 2)):
+        hurt = self.look["hurt"] if self.look else None
+        for _ in range(r.randint(1, 2) if hurt is None else 2 if hurt == "hole" else 0):
             self.wound()
+        if hurt == "burn":
+            self.burn()
         self.pipes()
         self.shop()
         self.roof()
         self.break_top()
+        if hurt == "ivy":
+            self.ivy()
         self.shade_side()
         return s.im
+
+    def burn(self):
+        """불이 났던 건물. 창마다 위로 그을음이 번졌다"""
+        a = np.array(self.s.im).astype(float)
+        yy, xx = np.mgrid[0:a.shape[0], 0:a.shape[1]]
+        k = np.ones(a.shape[:2])
+        for f in range(self.floors):
+            for q in (0.24, 0.55, 0.83):
+                cx, cy = self.s.off + self.w * q, self.y(74 + f * 36) - 30
+                up = np.clip((cy + 14 - yy) / 40, 0, 1)
+                d = np.abs(xx - cx) / (9 + 13 * up) + 0.5 * (blotch(xx, yy, 7, 5 + f) - 0.5)
+                k *= 1 - 0.78 * np.clip(1.25 - d, 0, 1) * (yy < cy + 14) * np.clip(1.3 - up * 1.3, 0, 1)
+        a[..., :3] = a[..., :3] * k[..., None]
+        self.s.im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")
+        self.s.d = ImageDraw.Draw(self.s.im)
+        self.s.d.fontmode = "1"
+
+    def ivy(self):
+        """몇 해째 돌보지 않아 담쟁이가 벽을 덮었다"""
+        r, s = self.r, self.s
+        solid = np.array(s.im)[..., 3] > 0
+        for x0 in [r.randint(0, 34) for _ in range(9)] + [r.randint(self.w - 46, self.w - 2) for _ in range(11)]:
+            x, y = float(x0), float(self.ROOF + r.randint(-3, 16))
+            for k in range(r.randint(20, 66)):
+                x += r.uniform(-1.2, 1.2)
+                y += r.uniform(0.6, 1.6)
+                if not (0 <= x < self.w and 0 <= y < self.y(82)) or not solid[int(y), int(x) + s.off]:
+                    continue
+                c = shade(r.choice(["#3c5432", "#4a6438", "#2e4428"]), r.uniform(0.8, 1.25))
+                s.rect(x + r.randint(-2, 2), y, r.choice([2, 2, 3]), 2, c)
+                if r.random() < 0.3:
+                    s.rect(x + r.randint(-3, 3), y - 1, 1, 1, "#7c9452")
 
     def windows(self):
         r, s, w = self.r, self.s, self.w
         ww = r.choice([17, 21, 25])
         gap = r.choice([11, 15, 19])
         wide = r.random() < 0.25
+        if self.look:
+            wide = self.look["wide"]
         for f in range(self.floors):
             y = self.y(74 + f * 36) - 29
             if y < self.ROOF + 5:
@@ -245,33 +300,39 @@ class Block:
         for k in range(28):
             s.rect(gx, fy + 44 + k, gw, 1, shade("#1c2029", 0.6 + k * 0.025))
         self.inside(trade, gx, fy, gw)
-        kind = {7: 1, 9: 3}.get(self.n, 0)  # 두 번째로 나오는 가게는 셔터나 판자로 막힌 곳도 있다
-        if kind == 1:  # 찌그러진 셔터
-            for k in range(0, 50, 4):
-                b = math.sin(k / 50 * math.pi) * 3
-                s.rect(gx + b, fy + 22 + k, gw - b * 1.5, 3, shade("#70747c", 0.75 + 0.18 * (k % 8 == 0)))
+        kind = {9: 3, 10: 1}.get(self.n, 0)  # 셔터를 내리다 만 곳, 판자로 반쯤 막은 곳
+        if kind == 1:  # 반쯤 내리다 만 셔터에 피로 쓴 글씨
+            for k in range(0, 34, 4):
+                b = math.sin(k / 34 * math.pi) * 2
+                tall = 3 if k < 32 else 2
+                s.rect(gx + b, fy + 22 + k, gw - b * 1.5, tall, shade("#70747c", 0.75 + 0.18 * (k % 8 == 0)))
                 s.rect(gx + b, fy + 25 + k, gw - b * 1.5, 1, "#33363e")
-            s.poly([(gx + gw * 0.25, fy + 72), (gx + gw * 0.34, fy + 52), (gx + gw * 0.5, fy + 57), (gx + gw * 0.66, fy + 49), (gx + gw * 0.76, fy + 72)], "#080a0f")
-            s.line(gx + gw * 0.34, fy + 52, gx + gw * 0.5, fy + 57, "#9a9ea6")
-            # 앞에 선 가로등 기둥 오른쪽, 뚫린 구멍 위
-            s.text(gx + 46, fy + 22, "병원", "#a02c28")
-            s.text(gx + 46, fy + 35, "가지", "#a02c28")
-            s.text(gx + 72, fy + 35, "마", "#a02c28")
-            r.random()  # 뒤에 오는 가게들이 바뀌지 않게 난수 줄기를 맞춘다
-            for at in ((49, 45), (66, 45), (79, 45)):
-                s.rect(gx + at[0], fy + at[1], 1, r.randint(4, 16), "#7a2220")
-        elif kind == 3:  # 판자로 막은 가게
-            for k in range(0, gw, 9):
+            s.poly([(gx + gw - 30, fy + 58), (gx + gw - 18, fy + 49), (gx + gw - 6, fy + 58)], "#0b0e15")
+            s.line(gx + gw - 30, fy + 58, gx + gw - 18, fy + 49, "#9a9ea6")
+            word = Image.new("L", (44, 16))
+            wd = ImageDraw.Draw(word)
+            wd.fontmode = "1"
+            wd.text((2, 1), "도망쳐", font=FONT, fill=255)
+            ink = np.array(word.resize((88, 32), Image.NEAREST)) > 0
+            for v, u in zip(*np.where(ink)):
+                if r.random() > 0.02:
+                    s.rect(gx + 3 + u, fy + 23 + v, 1, 1, "#b0282a" if v % 7 else "#861c20")
+            for u in (12, 27, 42, 55, 71):
+                n = r.randint(5, 17)
+                s.rect(gx + 3 + u, fy + 45, 1, n, "#8c2022")
+                s.rect(gx + 3 + u, fy + 45 + n, 1, 2, "#b0282a")
+        elif kind == 3:  # 판자로 반쯤 막은 가게
+            for k in range(int(gw * 0.56), gw, 9):
                 wood = shade("#66503a", r.uniform(0.65, 1.1))
                 u = r.randint(-2, 6)
                 s.rect(gx + k, fy + 21 + max(0, u), 8, 51 - max(0, u), wood)
                 s.rect(gx + k, fy + 21 + max(0, u), 1, 51 - max(0, u), shade(wood, 1.3))
                 for j in range(3):
                     s.rect(gx + k + 3, fy + 28 + j * 15 + r.randint(0, 5), 2, 1, shade(wood, 0.6))
-            s.poly([(gx - 3, fy + 58), (gx + gw + 2, fy + 30), (gx + gw + 2, fy + 37), (gx - 3, fy + 65)], "#7a6044")
-            s.line(gx - 3, fy + 58, gx + gw + 2, fy + 30, "#9a7c58")
+            s.poly([(gx + gw * 0.45, fy + 52), (gx + gw + 2, fy + 34), (gx + gw + 2, fy + 41), (gx + gw * 0.45, fy + 59)], "#7a6044")
+            s.line(gx + gw * 0.45, fy + 52, gx + gw + 2, fy + 34, "#9a7c58")
         else:  # 깨진 진열창
-            for _ in range(6):
+            for _ in range(3 if self.look else 6):
                 a, up = r.uniform(0, gw - 14), r.random() < 0.55
                 b, k = (fy + 22, 1) if up else (fy + 72, -1)
                 pts = [(gx + a, b), (gx + a + r.randint(8, 18), b), (gx + a + r.randint(2, 12), b + k * r.randint(8, 26))]
@@ -324,7 +385,7 @@ class Block:
             col = tuple(min(1.0, v / 160) for v in shade(sign, 1.5))
             self.glow.append((w / 2, 70, 95, 0.75, col))
         # 찢어진 차양
-        if kind == 0 and trade in ("snack", "grill", "mart"):
+        if kind == 0 and trade in ("snack", "grill", "mart", "tools"):
             for k in range(0, gw + 10, 9):
                 n = r.randint(7, 14) if r.random() < 0.8 else 3
                 cc = shade(sign, 0.8) if k // 9 % 2 else "#968c7a"
@@ -332,8 +393,9 @@ class Block:
                 s.poly([(gx - 5 + k, fy + 20), (gx + 4 + k, fy + 20), (gx + 3 + k, fy + 20 + n + sag), (gx - 6 + k, fy + 19 + n + sag)], cc)
                 s.rect(gx - 5 + k, fy + 20, 9, 1, shade(cc, 1.3))
         # 세로 간판
-        if r.random() < 0.75 and self.floors >= 2:
-            word = {"grill": "고기", "mart": "편의점", "snack": "분식", "estate": "부동산", "laundry": "빨래방", "karaoke": "노래방"}[trade]
+        if (self.n in (6, 8, 10) if self.look else r.random() < 0.75) and self.floors >= 2:
+            word = {"grill": "고기", "mart": "편의점", "snack": "분식", "estate": "부동산", "laundry": "빨래방", "karaoke": "노래방",
+                    "pcbang": "PC방", "arcade": "오락실", "billiard": "당구", "salon": "미용실", "pharmacy": "약", "tools": "철물"}[trade]
             vx = w - 4 if r.random() < 0.6 else -14
             vh = 14 * len(word) + 8
             vy = self.y(92 + vh)
@@ -346,6 +408,25 @@ class Block:
                 s.text(vx + (9 - FONT.getlength(ch) / 2), vy + 3 + k * 14, ch, "#efe2c0")
             if lit:
                 self.glow.append((vx + 9, 92 + vh / 2, 62, 0.8, tuple(min(1.0, v / 150) for v in rgb(vc))))
+        if trade == "salon":  # 멈춘 이발소 등
+            vx = dx - 8
+            s.box(vx, fy + 26, 7, 30, "#8a8e96")
+            for k in range(26):
+                for q in range(5):
+                    s.rect(vx + 1 + q, fy + 28 + k, 1, 1, ["#b8b4ac", "#a83038", "#b8b4ac", "#34549a"][(k + q) // 3 % 4])
+            s.oval(vx + 3, fy + 25, 4, 3, "#a4a8b0")
+        elif trade == "pharmacy":  # 초록 십자 등
+            for u, v, a, b in ((0, 5, 15, 5), (5, 0, 5, 15)):
+                s.rect(w - 24 + u - 1, fy - 24 + v - 1, a + 2, b + 2, "#10241a")
+            for u, v, a, b in ((0, 5, 15, 5), (5, 0, 5, 15)):
+                s.rect(w - 24 + u, fy - 24 + v, a, b, "#5ce88c")
+            self.glow.append((w - 17, 97, 46, 0.7, (0.4, 1.0, 0.6)))
+        elif trade == "arcade":  # 간판을 두른 알전구. 몇 개는 나갔다
+            for k in range(6, w - 6, 8):
+                for v in (-3, 20):
+                    on = r.random() < 0.7
+                    s.rect(k, fy + v, 3, 3, "#ffd870" if on else "#4a4438")
+                    s.rect(k, fy + v, 1, 1, "#fff6d0" if on else "#5e5648")
         for _ in range(r.randint(2, 5)):  # 전단지
             a = r.choice([r.randint(1, 6), w - r.randint(8, 14)])
             b = fy + r.randint(26, 58)
@@ -437,6 +518,147 @@ class Block:
                         c = r.choice(["#9a4a44", "#5c6c8c", "#b0a48c"])
                         s.poly([(k + 7, y + 14), (k + 14, y + 14), (k + 16, y + 25), (k + 9, y + 23)], c)
             self.glow.append((x + w / 2, 42, 58, 0.55, (0.7, 0.95, 1.0)))
+        elif trade == "pcbang":  # 책상 위 깨진 모니터와 넘어진 의자
+            s.rect(x, fy + 22, w, 2, "#48d8c0")
+            for k in range(x, x + w, 24):
+                s.rect(k, fy + 24, 1, 48, "#141a24")
+            s.rect(x, floor - 21, w, 3, "#4a4e5a")
+            s.rect(x, floor - 21, w, 1, "#747a88")
+            for j, k in enumerate(range(x + 3, x + w - 14, 19)):
+                state = ("lit", "broken", "lit", "tilt", "broken")[j % 5]
+                y = floor - 36
+                if state == "tilt":
+                    s.poly([(k, y + 8), (k + 14, y + 2), (k + 17, y + 11), (k + 3, y + 16)], "#23262e")
+                    s.poly([(k + 2, y + 8), (k + 13, y + 4), (k + 15, y + 10), (k + 4, y + 14)], "#0d1118")
+                    continue
+                s.rect(k + 6, y + 11, 4, 4, "#2c2f38")
+                s.box(k, y, 16, 12, "#23262e")
+                if state == "lit":
+                    c = ("#3c78d8", "#38a880")[j // 2 % 2]
+                    s.rect(k + 2, y + 2, 12, 8, shade(c, 0.7))
+                    s.rect(k + 2, y + 2, 12, 2, shade(c, 1.5))
+                    for q in range(3):
+                        s.rect(k + 3, y + 5 + q * 2 - (q > 1), r.randint(3, 9), 1, "#d8f0ff")
+                    self.glow.append((k + 8, 80 - 36, 30, 0.6, tuple(v / 200 for v in rgb(c))))
+                else:
+                    s.rect(k + 2, y + 2, 12, 8, "#0c1016")
+                    for q in (-3, -1, 2, 4):
+                        s.line(k + 7, y + 5, k + 7 + q * 1.4, y + (2 if q % 2 else 9), "#8aa4b8")
+                s.rect(k + 1, floor - 23, 13, 2, "#7c808c")  # 자판
+            for k in range(x + 5, x + w - 8, 19):  # 의자 등받이
+                c = r.choice(["#8a2c30", "#2c4a8a", "#3a3c46"])
+                s.box(k, floor - 18, 11, 13, "#1a1c24")
+                s.rect(k + 2, floor - 17, 7, 11, c)
+                s.rect(k + 4, floor - 17, 3, 11, "#14161c")
+                s.rect(k + 5, floor - 5, 1, 4, "#4a4e58")
+                s.rect(k + 1, floor - 1, 9, 1, "#4a4e58")
+            s.line(x + 40, floor - 20, x + 43, floor - 7, "#101218")
+            s.rect(x + 39, floor - 7, 9, 2, "#7c808c")
+        elif trade == "arcade":  # 줄지어 선 오락기. 화면은 backdrop.gd 가 깜빡인다
+            for k in range(0, w, 8):
+                for q in range(2):
+                    s.rect(x + k, floor - 6 + q * 3, 8, 3, "#3a2c4a" if (k // 8 + q) % 2 else "#1c1826")
+            for j, k in enumerate(range(x + 3, x + w - 18, 21)):
+                c = ("#b03448", "#2c5cb0", "#c08a2c", "#3a8a54", "#8a3ca0")[j % 5]
+                s.poly([(k, fy + 26), (k + 18, fy + 26), (k + 18, floor), (k, floor)], shade(c, 0.55))
+                s.rect(k, fy + 26, 2, 46, shade(c, 1.1))
+                s.rect(k + 1, fy + 26, 17, 6, shade(c, 1.5))
+                s.rect(k + 3, fy + 28, r.randint(8, 13), 2, "#fff0c0")
+                s.rect(k + 2, fy + 33, 14, 13, "#0a0a12")
+                if j == 2:
+                    for q in (-5, -2, 3, 5):
+                        s.line(k + 9, fy + 39, k + 9 + q, fy + (34 if q % 2 else 44), "#9cb4c8")
+                else:
+                    s.rect(k + 3, fy + 34, 12, 11, "#1c2c58")
+                    self.screens.append([k + 3, fy + 34 - fy, 12, 11])
+                    for q in range(4):
+                        s.rect(k + 4 + r.randint(0, 8), fy + 35 + q * 2, 2, 2, r.choice(["#ffe060", "#60ff90", "#ff6080", "#60d0ff"]))
+                s.poly([(k - 1, fy + 50), (k + 2, fy + 46), (k + 17, fy + 46), (k + 19, fy + 50)], shade(c, 0.9))
+                s.rect(k + 4, fy + 43, 1, 5, "#c8c8d0")
+                s.rect(k + 3, fy + 42, 3, 2, "#ff4848")
+                for q in range(3):
+                    s.rect(k + 9 + q * 3, fy + 48, 2, 1, ("#ffe060", "#60d0ff", "#60ff90")[q])
+                s.rect(k + 5, fy + 55, 8, 9, "#14141c")
+                s.rect(k + 8, fy + 57, 2, 1, "#ff9030")
+            self.glow.append((x + w / 2, 42, 72, 0.7, (0.75, 0.5, 1.0)))
+        elif trade == "billiard":  # 찢어진 당구대와 갓등, 부러진 큐대
+            s.rect(x, fy + 22, w, 50, "#141a16")
+            for k in range(4):  # 큐대 걸이
+                s.rect(x + 5 + k * 4, fy + 28, 1, 30 - k % 2 * 7, "#a07c48")
+                s.rect(x + 5 + k * 4, fy + 28, 1, 3, "#d8ccb0")
+            s.rect(x + 3, fy + 40, 18, 2, "#5a3c28")
+            s.rect(x + w - 26, fy + 27, 21, 11, "#2c2018")  # 점수판
+            for k in range(6):
+                s.rect(x + w - 24 + k * 3, fy + 30, 2, 2, "#c84838")
+                s.rect(x + w - 24 + k * 3 + (k > 2) * 1, fy + 34, 2, 2, "#d8b048")
+            m = x + w * 0.52
+            for q in (-13, 13):
+                s.rect(m + q, fy + 22, 1, 8, "#4a4e54")
+                s.poly([(m + q - 8, fy + 36), (m + q - 4, fy + 30), (m + q + 4, fy + 30), (m + q + 8, fy + 36)], "#3a8a58")
+                s.rect(m + q - 6, fy + 36, 13, 1, "#fff0b0" if q < 0 else "#4a4a40")
+            self.glow.append((m - 13, 80 - 50, 44, 0.85, (1.0, 0.9, 0.6)))
+            s.poly([(m - 34, floor - 14), (m - 26, floor - 25), (m + 30, floor - 25), (m + 38, floor - 14)], "#5c3622")
+            s.poly([(m - 29, floor - 15), (m - 23, floor - 23), (m + 27, floor - 23), (m + 33, floor - 15)], "#2c7c50")
+            s.poly([(m + 6, floor - 22), (m + 14, floor - 21), (m + 9, floor - 16), (m + 2, floor - 17)], "#1a3c2a")
+            s.rect(m - 34, floor - 14, 73, 5, "#74462c")
+            s.rect(m - 34, floor - 14, 73, 1, "#a06c44")
+            for q in (-31, 30):
+                s.rect(m + q, floor - 9, 5, 9, "#4a2c1c")
+            for a, b, c in ((-20, 19, "#f0ece0"), (-14, 21, "#d83c30"), (-3, 18, "#e8b838"), (18, 20, "#d83c30"), (24, 17, "#f0ece0")):
+                s.rect(m + a, floor - b, 2, 2, c)
+            s.line(m - 24, floor - 1, m + 4, floor - 6, "#b08850")
+            s.line(m + 9, floor - 4, m + 22, floor - 1, "#b08850")
+        elif trade == "salon":  # 금 간 거울, 미용 의자, 머리 말리는 기계
+            s.rect(x, fy + 22, w, 50, "#1e1a24")
+            for j, k in enumerate(range(x + 4, x + w - 18, 26)):
+                s.box(k, fy + 25, 20, 25, "#a08068")
+                s.rect(k + 2, fy + 27, 16, 21, "#46606e")
+                s.poly([(k + 3, fy + 47), (k + 13, fy + 27), (k + 17, fy + 27), (k + 7, fy + 47)], "#6c8c9c")
+                if j % 2 == 0:
+                    for q in ((-6, -8), (5, -9), (7, 3), (-3, 9), (-7, 4)):
+                        s.line(k + 10, fy + 37, k + 10 + q[0], fy + 37 + q[1], "#0e141a")
+                for q in range(4):
+                    s.rect(k, fy + 27 + q * 6, 2, 2, "#ffe8a8" if r.random() < 0.6 else "#5a5040")
+                    s.rect(k + 18, fy + 27 + q * 6, 2, 2, "#ffe8a8" if r.random() < 0.6 else "#5a5040")
+                s.rect(k - 1, fy + 51, 22, 2, "#8c8078")
+                for q in range(3):
+                    s.rect(k + 2 + q * 5, fy + 47, 2, 4, r.choice(["#c84878", "#48a0b0", "#d8c060"]))
+                s.box(k + 3, floor - 17, 13, 9, "#8a2c44")  # 의자
+                s.rect(k + 5, floor - 23, 9, 8, "#a83c58")
+                s.rect(k + 8, floor - 8, 3, 6, "#7c808a")
+                s.rect(k + 4, floor - 2, 11, 2, "#9a9ea8")
+                self.glow.append((k + 10, 80 - 38, 26, 0.45, (1.0, 0.85, 0.65)))
+            s.rect(x + w - 13, fy + 34, 2, 37, "#7c808a")
+            s.oval(x + w - 17, fy + 33, 7, 6, "#a8acb4")
+            s.oval(x + w - 17, fy + 35, 5, 4, "#22242c")
+        elif trade == "pharmacy":  # 약장과 계산대, 쏟아진 약
+            s.rect(x, fy + 22, w, 50, "#26343a")
+            for j in range(5):
+                y = fy + 27 + j * 8
+                for k in range(x + 2, x + w - 5, 5):
+                    if r.random() < 0.7:
+                        c = r.choice(["#d8dcd4", "#c8d4d8", "#58a070", "#c85848", "#5880b0", "#d8b858"])
+                        s.rect(k, y, 4, 5, c)
+                        s.rect(k, y + 2, 4, 1, shade(c, 0.6))
+                s.rect(x, y + 5, w, 1, "#7c9490")
+            s.rect(x + 8, floor - 14, 44, 14, "#c0ccc8")
+            s.rect(x + 8, floor - 14, 44, 2, "#e8f0ec")
+            s.rect(x + 28, floor - 9, 7, 3, "#3ca064")
+            s.rect(x + 30, floor - 11, 3, 7, "#3ca064")
+            for _ in range(26):
+                s.rect(x + r.randint(54, w - 4), floor - r.randint(1, 4), r.choice([1, 2]), 1, r.choice(["#e8e8e0", "#e0605c", "#f0d060"]))
+            s.poly([(x + 60, floor - 1), (x + 62, floor - 8), (x + 72, floor - 6), (x + 71, floor)], "#d8dcd4")
+            self.glow.append((x + w / 2, 26, 54, 0.75, (0.75, 1.0, 0.88)))
+        elif trade == "tools":  # 벽에 걸린 연장과 페인트 통
+            s.rect(x, fy + 22, w, 50, "#3a2e22")
+            for k in range(x + 4, x + w - 8, 11):
+                n = r.randint(12, 22)
+                s.rect(k + 2, fy + 26, 2, n, "#8a6a40")
+                s.rect(k, fy + 26 + n, 6, r.choice([3, 5]), "#8c929c")
+            for k in range(x + 4, x + w - 10, 13):
+                c = r.choice(["#a04838", "#4878a0", "#c0a040", "#8c929c"])
+                s.box(k, floor - 11, 10, 11, "#8c929c")
+                s.rect(k + 1, floor - 8, 8, 5, c)
         else:  # 노래방: 지하로 내려가는 계단과 네온 테두리
             s.rect(x, fy + 22, w, 50, "#120b16")
             for j in range(7):
@@ -462,7 +684,7 @@ class Block:
         s.rect(-2, y - 4, w + 4, 1, shade(self.c, 1.6))
         s.rect(-2, y + 1, w + 4, 2, shade(self.c, 0.4))
         x = r.randint(14, max(15, w - 50))
-        q = self.i % 4
+        q = self.look["roof"] if self.look else self.i % 4
         if q == 0:  # 노란 물탱크
             for k in (2, 12, 23):
                 s.rect(x + k, y - 12, 2, 9, "#3a3c44")
@@ -487,6 +709,38 @@ class Block:
             s.box(x + 24, y - 16, 18, 12, "#5a5e66")
             for k in range(3):
                 s.rect(x + 26, y - 13 + k * 3, 14, 1, "#2a2c34")
+        elif q == 4:  # 살아남은 사람들이 치고 떠난 천막
+            x = 16
+            s.poly([(x, y - 4), (x + 21, y - 27), (x + 44, y - 4)], "#5a6248")
+            s.poly([(x + 21, y - 27), (x + 44, y - 4), (x + 50, y - 7), (x + 28, y - 28)], "#3e4634")
+            s.poly([(x + 14, y - 4), (x + 21, y - 21), (x + 27, y - 4)], "#14161a")
+            s.line(x + 21, y - 27, x, y - 4, "#8a9270")
+            s.line(x + 60, y - 4, x + 60, y - 34, "#5a5e66", 2)  # 구조를 청하는 깃발
+            s.poly([(x + 61, y - 34), (x + 80, y - 31), (x + 76, y - 25), (x + 81, y - 19), (x + 61, y - 21)], "#a83c30")
+        elif q == 5:  # 한쪽 다리가 꺾인 커다란 십자 간판
+            for k in (6, 34):
+                s.line(x + k, y - 3, x + k + 4, y - 14, "#33353f", 2)
+            for a, b, u, v in ((8, 26, 30, 12), (17, 17, 12, 30)):
+                s.rect(x + a - 1, y - b - 17, u + 2, v + 2, "#101a16")
+            for a, b, u, v in ((8, 26, 30, 12), (17, 17, 12, 30)):
+                s.rect(x + a, y - b - 16, u, v, "#3c7c58")
+                s.rect(x + a, y - b - 16, u, 1, "#6cb488")
+            s.d.polygon([(a + s.off, b) for a, b in ((x + 28, y - 42), (x + 39, y - 42), (x + 39, y - 33), (x + 33, y - 36))], fill=(0, 0, 0, 0))
+            s.crack(x + 20, y - 30, 12, "#16301f", 1.0)
+        elif q == 6:  # 기운 별 간판. 전구가 몇 개 남았다
+            x = 30
+            for k in (0, 74):
+                s.line(x + k, y - 4, x + k + 3, y - 30, "#33353f", 2)
+            s.poly([(x - 6, y - 36), (x + 84, y - 28), (x + 82, y - 10), (x - 7, y - 17)], "#4a2c6a")
+            s.poly([(x - 4, y - 34), (x + 82, y - 26), (x + 80, y - 12), (x - 5, y - 19)], "#6a3a9a")
+            for k in range(0, 84, 7):
+                on = r.random() < 0.55
+                s.rect(x - 4 + k, y - 36 + k * 0.09, 2, 2, "#ffd870" if on else "#3c3444")
+                s.rect(x - 5 + k, y - 18 + k * 0.09, 2, 2, "#ffd870" if on else "#3c3444")
+            for k in range(3):
+                cx, cy = x + 14 + k * 26, y - 25 + k * 2
+                pts = [(cx + math.cos(a * math.pi / 5 - math.pi / 2) * (7 if a % 2 == 0 else 3), cy + math.sin(a * math.pi / 5 - math.pi / 2) * (7 if a % 2 == 0 else 3)) for a in range(10)]
+                s.poly(pts, "#ffd060" if k != 1 else "#5a4a50")
         else:  # 옥탑방과 빨랫줄
             s.box(x, y - 28, 34, 25, shade(self.c, 0.85))
             s.rect(x + 5, y - 22, 9, 18, "#0c0e14")
@@ -628,7 +882,7 @@ def ruins(w, base, lo, hi, c, lit, seed, haze, name, detail):
 
 # --- 거리 -------------------------------------------------------------
 
-def rubble(s, x, w, h, c):
+def rubble(s, x, w, h, c, look=0):
     """건물이 통째로 무너진 자리"""
     r = s.r
     for _ in range(190):
@@ -646,9 +900,98 @@ def rubble(s, x, w, h, c):
         a = x + r.uniform(0.15, 0.85) * w
         b = GY - math.sin((a - x) / w * math.pi) * h * 0.8
         s.line(a, b, a + r.randint(-9, 9), b - r.randint(8, 24), "#70483a", r.choice([1, 1, 2]))
+    if look == 1:  # 혼자 남은 계단
+        for k in range(6):
+            s.rect(x + 44 + k * 11, GY - 26 - k * 11, 12, 4, "#6a6460")
+            s.rect(x + 44 + k * 11, GY - 26 - k * 11, 12, 1, "#9a928c")
+            s.rect(x + 53 + k * 11, GY - 36 - k * 11, 3, 13, "#4e4a48")
+        s.line(x + 40, GY - 42, x + 100, GY - 102, "#70483a", 1)
+        return
+    if look == 2:  # 뼈대만 선 벽과 기운 철탑
+        s.poly([(x + 92, GY), (x + 92, GY - 74), (x + 104, GY - 88), (x + 112, GY - 70), (x + 124, GY - 78), (x + 124, GY)], shade(c, 0.8))
+        s.rect(x + 100, GY - 62, 14, 18, "#1a1820")
+        for k in range(8):
+            s.line(x + 18 + k * 5, GY - 20 - k * 12, x + 30 + k * 5, GY - 20 - k * 12, "#4a3a34")
+            s.line(x + 18 + k * 5, GY - 20 - k * 12, x + 35 + k * 5, GY - 32 - k * 12, "#5a4438")
+        s.line(x + 12, GY - 8, x + 56, GY - 114, "#6a5040", 2)
+        s.line(x + 26, GY - 8, x + 68, GY - 114, "#4a3a34", 2)
+        return
     a = x + w * 0.42  # 비스듬히 박힌 기둥
     s.poly([(a, GY - h * 0.5), (a + 9, GY - h * 0.55), (a + 38, GY - h - 26), (a + 29, GY - h - 28)], shade(c, 0.9))
     s.line(a, GY - h * 0.5, a + 29, GY - h - 28, shade(c, 1.4))
+
+
+def truck(s, x, y):
+    """뒷문이 열린 채 버려진 이삿짐 트럭"""
+    c, r = "#6e7468", s.r
+    s.box(x, y - 58, 86, 48, c)
+    s.rect(x + 1, y - 57, 84, 2, shade(c, 1.35))
+    for k in range(8, 84, 9):
+        s.rect(x + k, y - 55, 1, 44, shade(c, 0.82))
+    s.rect(x + 1, y - 26, 84, 6, "#8a4a34")
+    s.text(x + 26, y - 48, "이삿짐", "#3a3e3a")
+    s.poly([(x - 14, y - 55), (x, y - 58), (x, y - 11), (x - 14, y - 6)], shade(c, 0.7))
+    s.line(x - 14, y - 55, x - 14, y - 6, shade(c, 1.2))
+    s.poly([(x + 88, y - 10), (x + 88, y - 42), (x + 112, y - 42), (x + 121, y - 26), (x + 124, y - 24), (x + 124, y - 10)], "#4c6a80")
+    s.line(x + 88, y - 42, x + 112, y - 42, "#7c9cb4")
+    s.poly([(x + 98, y - 26), (x + 98, y - 39), (x + 110, y - 39), (x + 117, y - 26)], "#10141c")
+    for q in ((-6, -5), (5, -6), (6, 4), (-4, 5)):
+        s.line(x + 106, y - 32, x + 106 + q[0], y - 32 + q[1], "#8ca4b4")
+    s.rect(x + 120, y - 19, 4, 5, "#c8c4a4")
+    s.rect(x, y - 11, 124, 4, "#22242a")
+    for wx in (20, 104):
+        s.oval(x + wx, y - 8, 10, 10, "#1c1e24")
+        s.oval(x + wx, y - 8, 9, 8, "#0c0c11")
+        s.oval(x + wx, y - 8, 4, 4, "#565a64")
+    for _ in range(34):
+        s.rect(x + r.randint(2, 82), y - r.randint(12, 54), r.randint(1, 5), r.randint(1, 3), "#5a3524" if r.random() < 0.6 else shade(c, 0.6))
+    s.splat(x + 62, y - 34, 9, "#5a1418")
+    for bx, by, c in ((-34, 0, "#8a6a44"), (-24, 2, "#74583a"), (-30, -11, "#947450")):  # 쏟아진 상자
+        s.box(x + bx, y + by - 12, 14, 11, c)
+        s.rect(x + bx + 6, y + by - 12, 2, 11, shade(c, 1.35))
+
+
+def flipped(s, x, y):
+    """뒤집혀 다 타 버린 차"""
+    t = Scene(150, 70, off=8, seed=5)
+    car(t, 0, 54, "#3c4660", True)
+    im = t.im.crop((0, 0, 150, 60)).transpose(Image.FLIP_TOP_BOTTOM).rotate(-4, Image.NEAREST)
+    s.im.alpha_composite(im, (int(x) + s.off - 8, int(y) - 52))
+    s.d = ImageDraw.Draw(s.im)
+    s.d.fontmode = "1"
+
+
+def scooter(s, x, y):
+    """쓰러진 배달 오토바이"""
+    for wx in (4, 40):
+        s.oval(x + wx, y - 5, 7, 6, "#0c0c11")
+        s.oval(x + wx, y - 5, 4, 3, "#5a5e68")
+    s.poly([(x + 6, y - 6), (x + 14, y - 14), (x + 28, y - 13), (x + 40, y - 8), (x + 36, y - 3), (x + 10, y - 3)], "#a03830")
+    s.line(x + 14, y - 14, x + 28, y - 13, "#d06a58")
+    s.rect(x + 16, y - 16, 12, 3, "#1c1c24")
+    s.line(x + 38, y - 9, x + 46, y - 17, "#8a8e98", 2)
+    s.line(x + 43, y - 19, x + 49, y - 15, "#2a2c34", 2)
+    s.box(x - 12, y - 17, 17, 15, "#c0a048")
+    s.rect(x - 11, y - 16, 15, 2, "#e8cc74")
+
+
+def claw(s, x, y):
+    """인형 뽑기 기계. 유리가 나가고 인형이 쏟아졌다"""
+    s.box(x, y - 46, 24, 46, "#b0486c")
+    s.rect(x + 2, y - 45, 20, 5, "#f0a0c0")
+    s.rect(x + 2, y - 39, 20, 21, "#182434")
+    s.line(x + 11, y - 39, x + 11, y - 32, "#c8ccd4")
+    s.line(x + 11, y - 32, x + 8, y - 28, "#c8ccd4")
+    s.line(x + 11, y - 32, x + 14, y - 28, "#c8ccd4")
+    for a, b, c in ((3, 23, "#d8a860"), (9, 22, "#e87890"), (15, 23, "#70b0d8"), (6, 26, "#a0d080")):
+        s.oval(x + a + 2, y - b, 3, 3, c)
+        s.rect(x + a + 1, y - b - 1, 1, 1, "#14141c")
+    s.poly([(x + 2, y - 39), (x + 8, y - 39), (x + 3, y - 29)], "#6c8ca0")
+    s.rect(x + 4, y - 14, 9, 8, "#1a1420")
+    s.rect(x + 16, y - 15, 2, 3, "#ff4848")
+    for a, c in ((-9, "#e87890"), (28, "#d8a860")):
+        s.oval(x + a, y - 2, 4, 3, c)
+        s.oval(x + a + 3, y - 5, 2, 2, c)
 
 
 def lamp(s, x, broken):
@@ -782,15 +1125,19 @@ def street():
     while x < WORLD + 90:
         if i % 5 == 3:  # 무너진 건물 사이로 도시가 보인다
             bw = 118
-            rubble(s, x - 14, bw + 28, r.randint(34, 52), r.choice(["#5a5048", "#565860"]))
+            rubble(s, x - 14, bw + 28, r.randint(34, 52), r.choice(["#5a5048", "#565860"]), i // 5)
             x += bw
             i += 1
             continue
+        x += 14 if n == 6 else 0  # 앞 가게의 세로 간판이 가리지 않게
         bw = r.randint(120, 176)
         h = r.choice([112, 148, 148, 184, 184])
         b = Block(r, bw, min(h, 190), i, x, n)
         n += 1
         im = b.build()
+        bw = b.w
+        for q in b.screens:
+            print("오락기", [int(x) + q[0], GY - UP - 80 + q[1], q[2], q[3]])  # backdrop.gd 의 GAMES
         s.im.alpha_composite(im, (max(0, int(x) + OFF - Block.SIDE), GY - b.h - Block.ROOF + 0)) if GY - b.h - Block.ROOF >= 0 else s.im.alpha_composite(im.crop((0, b.h + Block.ROOF - GY, *im.size)), (int(x) + OFF - Block.SIDE, 0))
         if b.store[3]:
             print("간판", [int(x) + 3, 210 - 80, bw - 6, 19])  # backdrop.gd 의 SIGNS
@@ -808,14 +1155,18 @@ def street():
                 pts = pts[:13] + [(pts[12][0] + 3, pts[12][1] + 22), (pts[12][0] + 1, pts[12][1] + 52)]
             for p, q in zip(pts, pts[1:]):
                 s.line(*p, *q, "#121218")
-    for cx, c, burnt in ((330, "#5a6470", 0), (FIRE_X - 60, "#6a3a34", 1), (1100, "#4e5e50", 0), (1545, "#74684c", 0), (1812, "#3c4660", 1)):
+    for cx, c, burnt in ((330, "#5a6470", 0), (FIRE_X - 60, "#6a3a34", 1)):
         car(s, cx, GY + 6, c, burnt)
-    for bx in (560, 965, 1362, 1690):
+    truck(s, 1220, GY + 7)
+    flipped(s, 1926, GY + 6)
+    claw(s, 1482, GY + 3)
+    scooter(s, 1662, GY + 7)
+    for bx in (560, 965):
         barrel(s, bx, GY + 4, r.choice(["#6a3a28", "#3c5a50", "#5a5a30"]))
         barrel(s, bx + 19, GY + 7, r.choice(["#6a3a28", "#3c5a50", "#5a5a30"]))
-    for bx in (236, 620, 1030, 1250, 1500, 1950):
+    for bx in (236, 620, 1030, 1526, 1782):
         bags(s, bx, GY + 6, r.randint(2, 5))
-    for x in (505, 1420):  # 넘어진 표지판
+    for x in (505,):  # 넘어진 표지판
         s.line(x, GY + 5, x + 40, GY - 14, "#6a6e78", 3)
         s.poly([(x + 36, GY - 24), (x + 50, GY - 20), (x + 48, GY - 5), (x + 33, GY - 9)], "#a03028")
         s.poly([(x + 39, GY - 17), (x + 46, GY - 15), (x + 45, GY - 12), (x + 38, GY - 14)], "#d8d0c0")

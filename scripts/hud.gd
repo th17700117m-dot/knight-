@@ -22,7 +22,7 @@ var wave_t := 0.0
 var chapter_note := ["", ""]
 var chapter_t := 0.0
 var radio_all := RADIO_TIME
-var lamp_t := 0.0  ## 수술등이 막 켜져 화면이 번쩍이는 동안
+var lamp_t := 0.0  ## 실험실 등이 막 켜져 화면이 번쩍이는 동안
 var radio_text := ""
 var radio_t := 0.0
 var radio_next: Array[String] = []
@@ -186,7 +186,7 @@ func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
-func _text(at: Vector2, s: String, col := Ui.TEXT, font: Font = Ui.FONT, size := 12, right := false) -> void:
+func _text(at: Vector2, s: String, col := Ui.TEXT, font: Font = Ui.FONT, size := 10, right := false) -> void:
 	if right:
 		at.x -= font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	view.draw_string(font, at + Vector2(1, 1), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.8))
@@ -210,20 +210,20 @@ func _paint() -> void:
 
 	view.draw_set_transform(Vector2(0, -tall))
 	_health(p.hp / g.max_hp(), low)
-	_text(Vector2(10, 40), "%d$" % g.dollars, Ui.CASH, Ui.BOLD)
-	_text(Vector2(20 + Ui.BOLD.get_string_size("%d$" % g.dollars, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, 40), "%dG" % Save.gold, Ui.GOLD, Ui.BOLD)
+	_text(Vector2(10, 42), "%d$" % g.dollars, Ui.CASH, Ui.FONT)
+	_text(Vector2(20 + Ui.FONT.get_string_size("%d$" % g.dollars, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x, 42), "%dG" % Save.gold, Ui.GOLD, Ui.FONT)
 
 	# 밤, 남은 좀비
-	_text(Vector2(630, 22), "%d일째 밤" % g.night, Ui.TEXT, Ui.BOLD, 12, true)
+	_text(Vector2(630, 22), "%d일째 밤" % g.night, Ui.TEXT, Ui.FONT, 10, true)
 	if g.wave > 0:
-		_text(Vector2(630, 38), "%d / %d 웨이브" % [g.wave, g.wave_n], Ui.TEXT, Ui.FONT, 12, true)
-		_text(Vector2(630, 54), "남은 좀비 %d" % (g.to_spawn + g.zombies.size()), Ui.DIM, Ui.FONT, 12, true)
+		_text(Vector2(630, 38), "%d / %d 웨이브" % [g.wave, g.wave_n], Ui.TEXT, Ui.FONT, 10, true)
+		_text(Vector2(630, 54), "남은 좀비 %d" % (g.to_spawn + g.zombies.size()), Ui.DIM, Ui.FONT, 10, true)
 	if g.resting():
-		Ui.outlined(view, Vector2(320, 48), "다음 웨이브까지 %d" % ceili(g.rest_t) if g.wave > 0 else "첫 웨이브까지 %d" % ceili(g.rest_t), Ui.TEXT, Ui.BOLD, 12)
+		Ui.outlined(view, Vector2(320, 48), "다음 웨이브까지 %d" % ceili(g.rest_t) if g.wave > 0 else "첫 웨이브까지 %d" % ceili(g.rest_t), Ui.TEXT, Ui.FONT, 10)
 	if g.boss:
 		_boss_bar(g.boss)
 	if g.streak >= Data.STREAK_STEP:
-		_text(Vector2(630, 70), "연속 처치 %d  달러 +%d%%" % [g.streak, roundi(g.streak_bonus() * 100)], Ui.CASH, Ui.FONT, 12, true)
+		_text(Vector2(630, 70), "연속 처치 %d  달러 +%d%%" % [g.streak, roundi(g.streak_bonus() * 100)], Ui.CASH, Ui.FONT, 10, true)
 
 	view.draw_set_transform(Vector2.ZERO)
 	if g.resting():
@@ -238,18 +238,18 @@ func _paint() -> void:
 	if ban_t > 0.0:
 		var a := clampf(ban_t * 2.0, 0.0, 1.0)
 		view.draw_rect(Rect2(-120, 92, 880, 56 if ban_cash == "" else 76), Color(0.03, 0.02, 0.06, 0.6 * a))
-		Ui.outlined(view, Vector2(320, 122), ban_title, Color(Ui.TEXT, a), Ui.BIG, 24)
-		Ui.outlined(view, Vector2(320, 140), ban_sub, Color(_dday_color(ban_sub), a), Ui.BOLD if ban_sub.begins_with("D-") else Ui.FONT, 12)
+		Ui.outlined(view, Vector2(320, 122), ban_title, Color(Ui.TEXT, a), Ui.FONT, 20)
+		Ui.outlined(view, Vector2(320, 140), ban_sub, Color(_dday_color(ban_sub), a), Ui.FONT, 10)
 		if ban_cash != "":
-			Ui.outlined(view, Vector2(320, 160), ban_cash, Color(Ui.CASH, a), Ui.BOLD, 12)
+			Ui.outlined(view, Vector2(320, 160), ban_cash, Color(Ui.CASH, a), Ui.FONT, 10)
 	elif wave_t > 0.0:
 		var a := clampf(minf(wave_t, WAVE_TIME - wave_t + 0.1) * 5.0, 0.0, 1.0)
-		Ui.outlined(view, Vector2(320, 122), wave_note[0], Color(Ui.TEXT, a), Ui.BIG, 24)
-		Ui.outlined(view, Vector2(320, 140), wave_note[1], Color(Ui.RED if g.boss != null else Ui.GOLD, a), Ui.BOLD, 12)
+		Ui.outlined(view, Vector2(320, 122), wave_note[0], Color(Ui.TEXT, a), Ui.FONT, 20)
+		Ui.outlined(view, Vector2(320, 140), wave_note[1], Color(Ui.RED if g.boss != null else Ui.GOLD, a), Ui.FONT, 10)
 	if radio_t > 0.0:
 		_radio()
 	if toast_t > 0.0:
-		Ui.outlined(view, Vector2(320, 64), toast_text, Color(Ui.GOLD, minf(1.0, toast_t)), Ui.BOLD, 12)
+		Ui.outlined(view, Vector2(320, 64), toast_text, Color(Ui.GOLD, minf(1.0, toast_t)), Ui.FONT, 10)
 	if g.phase == "dying":
 		var t := clampf((2.6 - g.phase_t - 0.4) / 0.8, 0.0, 1.0)
 		view.draw_rect(Ui.FULL, Color(0.02, 0.0, 0.01, 0.75 * t))
@@ -261,8 +261,8 @@ func _paint() -> void:
 		var a := clampf(chapter_t / 0.9, 0.0, 1.0)
 		var in_ := clampf((CHAPTER_TIME - chapter_t - 0.25) * 2.2, 0.0, 1.0)
 		view.draw_rect(Ui.FULL, Color(0.01, 0.01, 0.02, a))
-		Ui.outlined(view, Vector2(320, 172), chapter_note[0], Color(Ui.TEXT, minf(a, in_)), Ui.BIG, 36)
-		Ui.outlined(view, Vector2(320, 200), chapter_note[1], Color(Color("c8404a"), minf(a, clampf(in_ * 2.0 - 1.0, 0.0, 1.0))), Ui.BOLD, 12)
+		Ui.outlined(view, Vector2(320, 172), chapter_note[0], Color(Ui.TEXT, minf(a, in_)), Ui.FONT, 32)
+		Ui.outlined(view, Vector2(320, 200), chapter_note[1], Color(Color("c8404a"), minf(a, clampf(in_ * 2.0 - 1.0, 0.0, 1.0))), Ui.FONT, 10)
 		_key_hint("Tab", "건너뛰기", a)
 		return
 	_crosshair(p)
@@ -270,14 +270,14 @@ func _paint() -> void:
 
 ## 오른쪽 아래의 작은 키 그림과 하는 일
 func _key_hint(key: String, text: String, a := 1.0) -> void:
-	var w := Ui.SMALL.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-	var k := Ui.SMALL.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 8.0
+	var w := Ui.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+	var k := Ui.FONT.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 8.0
 	var x := 628.0 - w
 	view.draw_rect(Rect2(x - k - 6, 300, k, 15), Color(0.08, 0.075, 0.12, 0.85 * a))
 	view.draw_rect(Rect2(x - k - 5.5, 300.5, k - 1, 13), Color(0.72, 0.7, 0.82, a), false, 1.0)
 	view.draw_rect(Rect2(x - k - 5, 313, k - 2, 1.5), Color(0.45, 0.43, 0.55, a))
-	view.draw_string(Ui.SMALL, Vector2(x - k - 2, 310.5), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(Ui.TEXT, a))
-	_text(Vector2(628, 311), text, Color(Ui.TEXT, a), Ui.SMALL, 10, true)
+	view.draw_string(Ui.FONT, Vector2(x - k - 2, 311), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(Ui.TEXT, a))
+	_text(Vector2(628, 311), text, Color(Ui.TEXT, a), Ui.FONT, 10, true)
 
 
 ## 마지막 밤: 암전에서 밝아지며 제목이 뜨고, 어둑한 실험실에 무전이 흐른다
@@ -287,8 +287,8 @@ func _final() -> void:
 	view.draw_rect(Ui.FULL, Color(0.0, 0.0, 0.01, dark))
 	var a := smoothstep(Data.FINAL_DARK + 0.5, Data.FINAL_DARK + 1.2, t) * (1.0 - smoothstep(Data.FINAL_TITLE - 0.6, Data.FINAL_TITLE, t))
 	if a > 0.0:
-		Ui.outlined(view, Vector2(320, 170), "%dday" % g.night, Color(Ui.TEXT, a), Ui.BIG, 48)
-		Ui.outlined(view, Vector2(320, 194), "D-DAY", Color(Color("d01828"), a), Ui.BOLD, 12)
+		Ui.outlined(view, Vector2(320, 170), "%dday" % g.night, Color(Ui.TEXT, a), Ui.FONT, 40)
+		Ui.outlined(view, Vector2(320, 194), "D-DAY", Color(Color("d01828"), a), Ui.FONT, 10)
 	if radio_t > 0.0:
 		_radio()
 	if Save.seen_final:
@@ -333,7 +333,7 @@ func _radio() -> void:
 		return
 	var turn := clampf((g.night - 6) / 19.0, 0.0, 1.0)
 	var col := Color("dcdce4").lerp(Color("ff8a80"), minf(1.0, turn * 2.0)).lerp(Color("e83438"), maxf(0.0, turn * 2.0 - 1.0))
-	Ui.outlined(view, Vector2(320, 84), shown, Color(col, a), Ui.FONT, 12)
+	Ui.outlined(view, Vector2(320, 84), shown, Color(col, a), Ui.FONT, 10)
 
 
 ## 어둠 속에선 놈의 눈만 빛난다
@@ -391,7 +391,7 @@ func _health(k: float, low: bool) -> void:
 	view.draw_texture_rect_region(FRAME, Rect2(at + Vector2(left, 0), Vector2(rest, 19)), Rect2((left + cut) * DOT, 0, rest * DOT, 19 * DOT))
 	var text := g.hp_text()
 	var mid := at.x + 3.0 + wide + 4.0 + 19.0 + 5.0
-	_text(Vector2(roundf(mid - Ui.BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x / 2.0), at.y + 15), text, Ui.RED if low else Ui.TEXT, Ui.BOLD)
+	_text(Vector2(roundf(mid - Ui.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x / 2.0), at.y + 15), text, Ui.RED if low else Ui.TEXT, Ui.FONT)
 	for i in g.guard:  # 보호막이 남은 수
 		view.draw_colored_polygon(_lean(Rect2(9.5 + i * 11, 26, 10, 3), 0, 1), Data.GUARD_COLORS[mini(g.guard, 4) - 1])
 
@@ -426,11 +426,11 @@ func _boss_bar(z: Zombie) -> void:
 	if phases:
 		for i in z.stage - 1:
 			view.draw_texture_rect(BOSS_BROKEN[i], Rect2(at, size), false)
-	Ui.outlined(view, Vector2(320, 23), Data.FINAL_NAMES[z.stage - 1] if phases else Data.BOSS_NAMES.get(g.night, ""), Color("f0c8c4"), Ui.BOLD, 12)
+	Ui.outlined(view, Vector2(320, 23), Data.FINAL_NAMES[z.stage - 1] if phases else Data.BOSS_NAMES.get(g.night, ""), Color("f0c8c4"), Ui.FONT, 10)
 
 
-const BELT := 329.0  ## 아래 칸들의 윗변
-const TALL := 27.0
+const BELT := 328.0  ## 아래 칸들의 윗변
+const TALL := 29.0
 
 
 ## 아래쪽 줄: 총 둘, 근접, 액티브 둘, 구르기, 동료, 오른쪽 끝에 설치물 셋
@@ -486,18 +486,48 @@ func _belt() -> void:
 		var count := ""
 		if g.pet.id == "survivor":
 			fill = g.pet.hp / Data.ALLY_HP
-			count = "%d%%" % ceili(fill * 100.0)
+			count = str(ceili(fill * 100.0))
 		elif g.pet.id == "boar":
 			fill = 1.0 - g.pet.cd / Data.BOAR_CD
-		_slot(Rect2(x, BELT, 46, TALL), "", "", false, Ui.TEXT if fill > 0.0 else Ui.RED, fill, count, Ui.TEXT if fill > 0.3 else Ui.RED, g.pet.id)
+		_slot(Rect2(x, BELT, 46, TALL), "", "", false, Ui.TEXT if fill > 0.0 else Ui.RED, fill, count, Ui.TEXT if fill > 0.3 else Ui.RED, "" if g.pet.id == "survivor" else g.pet.id)
+		if g.pet.id == "survivor":
+			_portrait(Rect2(x, BELT, 46, TALL), fill)
 	for i in Data.PLACE_ORDER.size():
 		var id: String = Data.PLACE_ORDER[i]
 		var r := Rect2(520 + i * 37, BELT, 35, TALL)
 		var n := int(g.kit.get(id, 0))
 		if n > 0:
-			_slot(r, str(i + 4), "", g.placing == id, Ui.TEXT, 0.0, str(n), Ui.TEXT, id)
+			_supply(r, str(i + 4), id, n)
 		else:
 			_hole(r, str(i + 4))
+
+
+## 설치물 칸: 그림은 한가운데, 단축키는 왼쪽 위, 남은 수는 오른쪽 아래에 작게
+func _supply(r: Rect2, key: String, id: String, n: int) -> void:
+	var on := g.placing == id
+	_slot(r, "", "", on, Ui.TEXT)
+	_art(id, Rect2(r.position + Vector2(5, 6), r.size - Vector2(10, 11)), 1.0 if on else 0.85)
+	var width := Ui.FONT.get_string_size(str(n), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+	for w: Array in [[key, Vector2(r.position.x + 5.0, r.position.y + 11.0), Color("ffd9a8") if on else Color("8f959f")], [str(n), Vector2(r.end.x - width - 5.0, r.end.y - 3.0), Ui.TEXT]]:
+		view.draw_string_outline(Ui.FONT, w[1], w[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color("14101c"))
+		view.draw_string(Ui.FONT, w[1], w[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, w[2])
+
+
+## 생존자의 얼굴과 어깨. 체력이 줄수록 피가 늘고, 쓰러지면 잿빛이다
+func _portrait(r: Rect2, hp: float) -> void:
+	var s := Art.info("survivor")
+	var q: PackedInt32Array = s.cells
+	var k: int = (Hitbox.SETS.survivor.bare + Hitbox.SETS.survivor.idle) * 6
+	var from := Vector2(q[k], q[k + 1])
+	var size := Vector2(q[k + 2], 22)
+	var at := (r.position + Vector2(12.0 - size.x / 2.0, r.size.y - 1.0 - size.y)).round()
+	view.draw_texture_rect_region(s.tex, Rect2(at, size), Rect2(from, size), Color(0.42, 0.44, 0.48) if hp <= 0.0 else Color.WHITE)
+	if hp > 0.0:
+		var spots := [[7, 8, 1, 3], [8, 11, 2, 1], [5, 15, 3, 2], [10, 7, 1, 2], [4, 17, 1, 3], [9, 16, 2, 3]]
+		for i in int((1.0 - hp) * 7.9):
+			if i < spots.size():
+				var b: Array = spots[i]
+				view.draw_rect(Rect2(at + Vector2(b[0], b[1]), Vector2(b[2], b[3])), Color("8a1820") if i % 2 else Color("b02028"))
 
 
 ## 빈 칸은 흐린 윤곽과 단축키만 보인다
@@ -506,7 +536,7 @@ func _hole(r: Rect2, key: String) -> void:
 	var pts := Plate.shape(r, Plate.cut(r))
 	Plate.fill(to, pts, r, Color(0.09, 0.1, 0.115, 0.55), Color(0.05, 0.055, 0.065, 0.55))
 	Plate.outline(to, pts, Color(0.42, 0.45, 0.5, 0.4), 0.8)
-	view.draw_string(Ui.TINY, Vector2(r.position.x + 5.5, r.end.y - 4.0), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.6, 0.63, 0.68, 0.55))
+	view.draw_string(Ui.FONT, Vector2(r.position.x + 6.0, r.end.y - 4.0), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.6, 0.63, 0.68, 0.55))
 
 
 ## 아래쪽 칸 하나. 윗줄은 이름, 아랫줄은 단축키, 그림, 남은 수. 이름은 길이와 상관없이 같은 글씨다
@@ -560,25 +590,23 @@ func _slot(r: Rect2, key: String, text: String, on: bool, col: Color, fill := 0.
 			var pts := Plate.shape(r, Plate.cut(r))
 			view.draw_colored_polygon(pts, Color(1.0, 0.93, 0.75, 0.35 * glint / 0.4))
 			Plate.outline(to, pts, Color(1.0, 0.95, 0.8, glint / 0.4), 1.6)
-	var x := r.position.x + 5.5
+	var x := r.position.x + 6.0
 	var bright := 1.0 if on else 0.85
 	if art != "":
 		if text != "":
-			_art(art, Rect2(x + 9.0, r.position.y + 13.5, 34.0 if count != "" else 48.0, 11.0), bright)
+			_art(art, Rect2(x + 9.0, r.position.y + 15.0, 34.0 if count != "" else 48.0, 11.0), bright)
 		else:
 			var left := 14.0 if key == "" else r.size.x - 11.0 if count == "" else 15.0
 			_art(art, Rect2(x, r.position.y + (2.5 if key != "" else 3.0), left, 11.5 if key != "" else 21.0), bright)
 	if key != "":
-		view.draw_string(Ui.TINY, Vector2(x, line), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color("ffd9a8") if on else Color("8f959f"))
+		view.draw_string(Ui.FONT, Vector2(x, line), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("ffd9a8") if on else Color("8f959f"))
 	var width := 0.0
 	if count != "":
 		# 자릿수가 바뀌어도 글자 크기와 밑선은 그대로다
-		var font: Font = Ui.TINY if key == "" else Ui.SMALL
-		var size := 8 if key == "" else 10
-		width = font.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 2.0
-		view.draw_string(font, Vector2(r.end.x - width - 4.0, line), count, HORIZONTAL_ALIGNMENT_LEFT, -1, size, count_col)
+		width = Ui.FONT.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 2.0
+		view.draw_string(Ui.FONT, Vector2(r.end.x - width - 4.0, r.position.y + 19.0 if key == "" else line), count, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, count_col)
 	if text != "":
-		view.draw_string(Ui.SMALL, Vector2(r.position.x + 8.0, r.position.y + 11.5), text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 10.0, 10, col)
+		view.draw_string(Ui.FONT, Vector2(r.position.x + 7.0, r.position.y + 14.0), text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 10.0, 10, col)
 
 
 ## 물건 그림을 칸 안에 꽉 차게 그린다. 무기는 손에 든 것과 같은 누운 그림을 쓴다
@@ -598,17 +626,23 @@ func _art(id: String, r: Rect2, bright: float) -> void:
 	view.draw_texture_rect_region(s.tex, Rect2(at, size * zoom), Rect2(q[k], q[k + 1], size.x, size.y), Color(bright, bright, bright))
 
 
-## 부엉이의 표시. 안개와 정전 위에 그리고, 화면 밖이면 가장자리에 붙는다
+## 부엉이의 표시: 머리 위에 작게 뜬 발톱 자국 세 줄. 찍힐 때만 한 번 튀어 오른다
+const CLAW := ["#..#..#", "#..#..#", "##.##.#", ".#..#.#", ".#..#..", "..#..#."]
+
+
 func _mark(z: Zombie) -> void:
-	var at := spot(z.center())
-	at.x = clampf(at.x, 16.0, 624.0)
-	var r := Vector2(minf(z.w, 60.0) / 2.0 + 7.0, 20.0)
-	var c := Color("ffb040")
-	for sx in [-1, 1]:
-		for sy in [-1, 1]:
-			var p := (at + Vector2(r.x * sx, r.y * sy)).round()
-			view.draw_line(p, p - Vector2(6 * sx, 0), c, 1.5)
-			view.draw_line(p, p - Vector2(0, 6 * sy), c, 1.5)
+	var head := z.part_rect("head")
+	var at := spot(Vector2(head.get_center().x, head.position.y))
+	var pop := clampf(g.mark_t / 0.22, 0.0, 1.0)
+	at = (at + Vector2(-3.5, -15.0 + sin(g.time_played * 3.0) - 7.0 * sin(pop * PI))).round()
+	for pass_ in 2:
+		for y in CLAW.size():
+			for x in 7:
+				if CLAW[y][x] == "#":
+					if pass_ == 0:
+						view.draw_rect(Rect2(at + Vector2(x - 1, y - 1), Vector2(3, 3)), Color("14101c"))
+					else:
+						view.draw_rect(Rect2(at + Vector2(x, y), Vector2.ONE), Color("f0a050") if y < 2 else Color("c8641e"))
 
 
 func _threats() -> void:
@@ -626,7 +660,7 @@ func _threats() -> void:
 			var x: float = side[1]
 			var d: float = side[2]
 			view.draw_colored_polygon(PackedVector2Array([Vector2(x, 272), Vector2(x + 8 * d, 265), Vector2(x + 8 * d, 279)]), Ui.RED)
-			Ui.outlined(view, Vector2(x + 17 * d, 276), str(side[0]), Ui.RED, Ui.BOLD, 12)
+			Ui.outlined(view, Vector2(x + 17 * d, 276), str(side[0]), Ui.RED, Ui.FONT, 10)
 
 
 ## 총마다 다른 조준경. 쏘면 조금 벌어졌다가 돌아온다
@@ -686,12 +720,8 @@ func _crosshair(p: Player) -> void:
 	elif not p.melee_out and w.has("heat"):
 		ring = [p.heat, Ui.RED if p.overheated else Color("50d8ff")]
 	if ring[0] > 0.0:
-		var total := 40
-		for n in total:  # 둥글게 늘어선 눈금이 하나씩 켜진다
-			var at := Vector2.from_angle(-PI / 2.0 + (n + 0.5) * TAU / total) * 12.5
-			_half(at, Color(0.05, 0.05, 0.07, 0.75), 4.0)
-			if n < ceili(ring[0] * total):
-				_half(at, ring[1], 2.0)
+		view.draw_arc(Vector2.ZERO, 12.5, 0.0, TAU, 64, Color(0, 0, 0, 0.45), 2.6, true)
+		view.draw_arc(Vector2.ZERO, 12.5, -PI / 2.0, -PI / 2.0 + TAU * minf(ring[0], 1.0), 64, ring[1], 1.5, true)
 	view.draw_set_transform(Vector2.ZERO)
 
 

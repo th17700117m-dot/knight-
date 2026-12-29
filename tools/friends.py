@@ -1,53 +1,15 @@
-"""동료 까마귀, 부엉이, 멧돼지와 좀비 새. 몸은 점 하나하나 찍은 그림이고 날개와 다리만 움직인다. gen_sprites.py 가 부른다."""
+"""동료 멧돼지와 좀비 새. 동료 까마귀와 부엉이는 birds.py 에 있다. 몸은 점 하나하나 찍은 그림이고 날개와 다리만 움직인다. gen_sprites.py 가 부른다."""
 import math
 
 from PIL import Image
 
 from flat import Ink, curve, ring, tube
-from monkeys import GORE, RIB, Small, dim
+from monkeys import GORE, RIB, Small, Small2, dim
+from sculpt import hide, pelt
 
 # --- 새 -----------------------------------------------------------------------
 
 # 몸 그림: 오른쪽을 본다. pivot이 몸의 가운데(0, 0)다. d f l 깃, 나머지는 새마다의 색
-CROW = dict(pivot=(14, 6), coat=("#07080d", "#14151e", "#262836", "#444a61"), pal={"g": "#7d8db3", "w": "#d9dde0", "s": "#a8584e", "B": "#5c5f6a", "b": "#34363f", "H": "#8d919b"}, art=[
-    "...................lllll......",
-    "..................lgfffsd.....",
-    ".................lgffwssfHH...",
-    "..............lllgfffswwdBBHHH",
-    ".........llllllgfffffsffdBBBBB",
-    "......lllgggffffffffsffddbbb.b",
-    "...lllfffffffffffffffffd......",
-    "llllffffdfffdfffffffffdd......",
-    "dffffdffffffffffffffdfd.......",
-    "ddffddddffffffdffffddd........",
-    ".dddd...ddddddddddddd.........",
-    "............ddddd.............",
-])
-OWL = dict(pivot=(11, 14), coat=("#231812", "#4c3526", "#7d5b3e", "#ab8558"), pal={"c": "#d5c5a0", "C": "#a08c68", "y": "#ffcc3c", "Y": "#fff0a0", "k": "#14100f", "B": "#2f2a28", "h": "#6d6558"}, art=[
-    "...........l........l.....",
-    "...........ff......ff.....",
-    "...........dfflllldffd....",
-    "...........lfdfffffdfd....",
-    "..........lfddcfdfcddfd...",
-    "..........lfccccdccccfd...",
-    "..........fcYyycCcyYycd...",
-    "..........fcykycBcykycd...",
-    "..........dcyyychCyyycd...",
-    "..........dfcccCBBCccfd...",
-    "...........dfCccBccCfd....",
-    ".........lllfddCCCddfd....",
-    ".......lllfffcccdccdcd....",
-    "......lffdfffcdcccdccd....",
-    ".....lffffdfdcccdcccdd....",
-    "....lffdfffffcdcccdcd.....",
-    "...lfffffdffdcccdccdd.....",
-    "..lffdffffffdcdcccdd......",
-    ".lfffffdffddddddddd.......",
-    ".dffddfffdd...............",
-    "lfffffddd.................",
-    "ddffdd....................",
-    ".ddd......................",
-])
 EYE = {"e": "#ff4a22", "E": "#ffc070"}
 BODIES = [
     dict(pivot=(15, 7), coat=("#0b090c", "#201c22", "#3d363f", "#665c68"), pal={**EYE, "P": "#9c8c66", "p": "#5d5038"}, art=[  # 까마귀
@@ -152,7 +114,7 @@ def wing(c, ink, up, k=1.0, dive=0.0, dy=0.0, bars=None, torn=False, dx=0.0):
         deep = 0.55 if torn and j == 2 else 0.18
         edge += [(m[0] + (bone[j][0] - m[0]) * deep, m[1] + (bone[j][1] - m[1]) * deep), b]
     poly = [q(*p) for p in [s, w, tip] + edge]
-    m = c.part(poly, ink, 0.0, 1)
+    m = c.part(poly, ink, 0.0, 1, **({"flat": 0.55} if isinstance(c, Small2) else {}))
     # 깃 끝 쪽은 그늘진 색, 깃 사이는 선
     inner = [((e[0] + b[0]) / 2, (e[1] + b[1]) / 2) for e, b in zip(ends, bone)]
     c.fill([q(*p) for p in edge + inner[::-1]], ink.shade, m)
@@ -175,37 +137,15 @@ def claws(c, at, k, col, dark):
         c.line([((x + 0.4) * k, 7 * k + 1), ((x + 1.2) * k + 2, 7 * k + 1)], dark)
 
 
-def flap(q):
-    """0~1 한 번 퍼덕임을 날개 높이로. 내려칠 때는 빠르고 올릴 때는 느리다"""
-    return math.cos((q / 0.4 * 0.5 if q < 0.4 else 0.5 + (q - 0.4) / 0.6 * 0.5) * math.tau)
-
-
-def flyer(G, name):
-    b = CROW if name == "crow" else OWL
-    ink, row = Ink(*b["coat"]), []
-    G.SETS[name] = {"walk": G.STEP}
-    bars = ((0.3, "#ab8558"), (0.62, "#4c3526")) if name == "owl" else ((0.66, "#444a61"), (0.36, "#3b4c78"))
-    back = -4.0 if name == "owl" else 0.0  # 부엉이는 머리가 커서 날개가 뒤에 붙는다
-    for i in range(G.STEP):
-        c = Small(56, 48, 28, 28)
-        up = flap(i / G.STEP)
-        wing(c, dim(b["coat"], 0.7), up, 1.0, 0, -2, dx=back)
-        claws(c, (0, 3) if name == "crow" else (3, 6), 1.0, "#8a7a5a", "#c0ac7c")
-        c.stamp(b["art"], look(b), (0, 0), b["pivot"])
-        wing(c, ink, up, bars=bars, dx=back)
-        row.append(c.image())
-    G.sheet([row], name + ".png")
-
-
 def bird(G, birds, poses):
     """좀비 새. birds: 새마다 k(크기), plump, 수류탄을 들었는지"""
     rows = []
     for j, b in enumerate(birds):
         k, fat, d = b["k"], b["plump"], BODIES[min(j, 3)]
-        ink, far, pal = Ink(*d["coat"]), dim(d["coat"], 0.6), look(d)
+        ink, far, pal = hide(d["coat"], pelt(0, 0.16), 7 + j), hide(dim(d["coat"], 0.6), pelt(0, 0.12), 27 + j), look(d)
         row, hits = [], []
         for i, (up, tilt, dive) in enumerate(poses):
-            c = Small(72, 72, 36, 38)
+            c = Small2(72, 72, 36, 38)
             c.turn(tilt)
             wing(c, far, up, k, dive, -2, torn=True)
             claws(c, (-1, 2), k, "#8a7a5a", "#4a4030")
@@ -256,11 +196,13 @@ HOG = dict(pivot=(4, 9), pal={"d": BOAR[1], "f": BOAR[2], "l": BOAR[3], "m": MAN
 def boar(G):
     """달리기, 서서 숨쉬기"""
     row = []
-    G.SETS["boar"] = {"walk": G.STEP, "idle": G.STEP, "idles": G.BREATH}
+    G.SETS["boar"] = {"walk": G.STEP, "idle": G.STEP, "idles": G.BREATH, "sniff": G.STEP + G.BREATH, "sniffs": 8, "dig": G.STEP + G.BREATH + 8, "digs": 8}
     coat, far, hoof = Ink(*BOAR), dim(BOAR), Ink("#0b0a0c", "#1a1618", "#2f2a2b", "#575052")
     mane = Ink(*MANE)
-    for i in range(G.STEP + G.BREATH):
+    for i in range(G.STEP + G.BREATH + 16):
         c = Small(72, 44, 36, 41)
+        root = max(0, i - G.STEP - G.BREATH + 1)  # 1~8 냄새 맡기, 9~16 땅 파기
+        turn = (root - 1) % 8 / 8 * math.tau
         go = i < G.STEP
         ph = i / G.STEP * math.tau
         hop = abs(math.sin(ph)) * 1.6 if go else 0.0
@@ -269,6 +211,8 @@ def boar(G):
 
         def leg(x, off, ink, front):
             a = math.sin(ph + off) * 0.7 if go else 0.05
+            if root > 8 and front and ink is coat:  # 앞발로 긁는다
+                a = 0.35 - 0.75 * math.sin(turn)
             knee = G.polar((x, y + 3), a, 6)
             foot = G.polar(knee, a - (0.2 + max(0, math.cos(ph + off)) * 0.8 if go else 0.1), 6)
             foot = (foot[0], min(foot[1], -1.4))
@@ -295,6 +239,8 @@ def boar(G):
         # 머리와 낡은 목끈
         nod = 0.0 if not go else round(math.sin(ph * 2) * 0.6)
         hx, hy = fx + 3, y + nod
+        if root:  # 코를 땅에 대고 킁킁거린다
+            hx, hy = hx + 0.5, hy + (3 if root <= 8 else 2) + round(0.8 * math.sin(turn * (2 if root <= 8 else 1)))
         c.stamp(HOG["art"], HOG["pal"], (hx, hy), HOG["pivot"])
         rope = curve([(hx - 1.4, hy - 6.6), (hx + 1.2, hy - 1), (hx + 1.0, hy + 4), (hx - 1.4, hy + 7.4)], 6)
         c.line([(p[0] - 1, p[1]) for p in rope], "#241a10", 1)

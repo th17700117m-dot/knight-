@@ -18,4 +18,4 @@
 
 주인공이나 근접 무기의 그림을 바꾸면 `tools/fight.py`, `tools/wear.py`도 돌린다.
 
-글꼴은 [Galmuri](https://github.com/quiple/galmuri) (SIL OFL 1.1, `fonts/OFL.md`).
+화면 글꼴은 [Galmuri11](https://github.com/quiple/galmuri) 하나다 (SIL OFL 1.1, `fonts/OFL.md`). 간판 그림을 굽는 데 쓰는 글꼴은 `tools/fonts`에 있다.

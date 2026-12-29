@@ -181,11 +181,11 @@ func _text(t: float) -> void:
 	for i in lines_at(t):
 		var age: float = t - STARTS[i]
 		if i < PILE:
-			_line(LINES[i], Vector2(176, 62 + i * 28 + (14 if i == PILE - 1 else 0)), age, Ui.FONT, 15)
+			_line(LINES[i], Vector2(168, 62 + i * 28 + (14 if i == PILE - 1 else 0)), age, Ui.FONT, 16)
 		else:
 			var y := 188 if i == PILE else 168 if i == PILE + 1 else 208
-			var w := Ui.BIG.get_string_size(LINES[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
-			_line(LINES[i], Vector2(roundf(320.0 - w / 2.0), y), age, Ui.BIG, 24)
+			var w := Ui.FONT.get_string_size(LINES[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+			_line(LINES[i], Vector2(roundf(320.0 - w / 2.0), y), age, Ui.FONT, 20)
 
 
 ## 한 글자씩 스며 나온다
@@ -200,11 +200,11 @@ func _line(text: String, at: Vector2, age: float, font: Font, size: int) -> void
 
 ## hud.gd의 _key_hint와 같은 모양. 아래에 무기 칸이 없으니 더 내려 그린다
 func _hint() -> void:
-	var w := Ui.SMALL.get_string_size("건너뛰기", HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-	var k := Ui.SMALL.get_string_size("Tab", HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 8.0
+	var w := Ui.FONT.get_string_size("건너뛰기", HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+	var k := Ui.FONT.get_string_size("Tab", HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 8.0
 	var x := 628.0 - w
 	hint.draw_rect(Rect2(x - k - 6, 332, k, 15), Color(0.08, 0.08, 0.09, 0.85))
 	hint.draw_rect(Rect2(x - k - 5.5, 332.5, k - 1, 13), Color("979ca5"), false, 1.0)
 	hint.draw_rect(Rect2(x - k - 5, 345, k - 2, 1.5), Color("5c636d"))
-	hint.draw_string(Ui.SMALL, Vector2(x - k - 2, 342.5), "Tab", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Ui.TEXT)
-	hint.draw_string(Ui.SMALL, Vector2(x, 343), "건너뛰기", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Ui.TEXT)
+	hint.draw_string(Ui.FONT, Vector2(x - k - 2, 343), "Tab", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Ui.TEXT)
+	hint.draw_string(Ui.FONT, Vector2(x, 343), "건너뛰기", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Ui.TEXT)

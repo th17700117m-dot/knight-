@@ -209,26 +209,19 @@ func _detail_rules() -> void:
 	p.x = 300.0
 	g.cam_x = 320.0
 	for i in 200:
-		m._hole(Vector2(200 + i, 280), i % 2 == 0)
 		m._print(Vector2(200 + i, 280), 1, i % 5 == 0, i % 3 != 0, 1.0)
 		m._puff(Vector2(300, 200), Vector2.ZERO, Color.WHITE, 2.0, 1.0)
 		m._splash(Vector2(300, 260), 1.0)
-	check(m.holes.size() == Marks.MAX_HOLES and m.prints.size() == Marks.MAX_PRINTS, "탄흔과 발자국은 정한 수를 넘지 않는다")
+	check(m.prints.size() == Marks.MAX_PRINTS, "발자국은 정한 수를 넘지 않는다")
 	check(m.smoke.size() <= Marks.MAX_SMOKE and m.ripples.size() <= Marks.MAX_RIPPLES, "연기와 물결도 정한 수를 넘지 않는다")
 	check(m.prints[0].end <= m.prints[-1].end, "먼저 지워질 발자국이 앞에 있다")
 	for i in 60:
 		m.tick(0.1)
 	check(m.smoke.is_empty() and m.ripples.is_empty(), "연기와 물결은 곧 사라진다")
-	check(not m.holes.is_empty() and m.prints.all(func(q): return q.blood), "젖은 발자국이 핏자국보다 먼저 마른다")
+	check(m.prints.all(func(q): return q.blood), "젖은 발자국이 핏자국보다 먼저 마른다")
 	for i in 220:
 		m.tick(0.1)
-	check(m.holes.is_empty() and m.prints.is_empty(), "탄흔과 발자국은 시간이 지나면 사라진다")
-	# 유리: 금이 가다가 깨지고, 깨진 뒤에는 더 맞지 않는다
-	for i in Marks.PANE_HITS:
-		check(m.panes.get(0, {"n": 0}).n == i, "유리는 한 발에 한 번씩 상한다")
-		m.hit_glass(0, Marks.PANES[0].get_center())
-	m.hit_glass(0, Marks.PANES[0].get_center())
-	check(m.panes[0].n == Marks.PANE_HITS and m.panes[0].dots.is_empty(), "깨진 유리는 그대로다")
+	check(m.prints.is_empty(), "발자국은 시간이 지나면 사라진다")
 	# 피를 밟으면 몇 걸음만 핏자국이 남는다. 좀비는 큰 놈만 남긴다
 	for i in 12:
 		g.fx._stain(Vector2(400.0, Data.GROUND + 6.0), Color("7a1620"), Vector2(20, 3))
@@ -261,11 +254,9 @@ func _detail_rules() -> void:
 	for k in ["vest_fight", "blood1_back", "blood1_front", "blood2_back", "blood2_front"]:
 		check(Marshalls.base64_to_raw(Wear.DATA[k]).size() / 12 == Moves.CELLS.hero.size() / Fight.CELL, "덧그리는 조각이 근접 동작의 칸마다 있다: " + k)
 	# 밤이 바뀌면 지워진다
-	m._hole(Vector2(300, 280), false)
 	m.cut("axe", true)
-	m.hit_glass(1, Marks.PANES[1].get_center())
 	g.start_night()
-	check(m.holes.is_empty() and m.prints.is_empty() and m.panes.is_empty() and m.blades.is_empty() and m.smoke.is_empty(), "밤이 바뀌면 자국이 지워진다")
+	check(m.prints.is_empty() and m.blades.is_empty() and m.smoke.is_empty(), "밤이 바뀌면 자국이 지워진다")
 	g.free()
 
 
@@ -1846,7 +1837,7 @@ func _dummy(g: Game, id := "walker", at := 700.0) -> Zombie:
 	return z
 
 
-## 방어구 등급, 고릴라, 원숭이, 거인, 혼합 좀비
+## 방어구 등급, 고릴라, 원숭이, 거인, 군체 좀비
 func _beast_rules() -> void:
 	var g := new_game()
 	g.armor_grades = true
@@ -1928,7 +1919,7 @@ func _beast_rules() -> void:
 	check(hits == 2, "거인은 바리케이드를 두 번에 부순다 (%d, %s, %.0f %.0f %s %.1f)" % [hits, g.bars, b.x, b.d, b.state, b.cooldown])
 	g.bars.clear()
 	g.zombies.clear()
-	# 혼합: 있던 놈을 던지지 새로 만들지 않는다. 떨어진 놈은 1초 누워 있다
+	# 군체: 있던 놈을 던지지 새로 만들지 않는다. 떨어진 놈은 1초 누워 있다
 	g.player.x = 300.0
 	g.player.d = 50.0
 	var f := _dummy(g, "fused", 600.0)
@@ -1943,9 +1934,9 @@ func _beast_rules() -> void:
 		if landed < 0.0 and w.down > 0.0:
 			landed = w.x
 			break
-	check(seen.has("hurl") and seen.has("hurled") and g.zombies.size() == 2, "혼합 좀비가 있던 좀비를 던진다 %s" % [seen.keys()])
+	check(seen.has("hurl") and seen.has("hurled") and g.zombies.size() == 2, "군체 좀비가 있던 좀비를 던진다 %s" % [seen.keys()])
 	check(absf(landed - 300.0) < 45.0 and absf(w.down - 1.0) < 0.05, "주인공 가까이에 떨어져 1초 눕는다 (%.0f, %.2f)" % [landed, w.down])
-	# 날아가는 놈은 쏴 죽일 수 있고, 붙잡은 채 혼합이 죽으면 그냥 떨어진다
+	# 날아가는 놈은 쏴 죽일 수 있고, 붙잡은 채 군체이 죽으면 그냥 떨어진다
 	g.zombies.clear()
 	f = _dummy(g, "fused", 600.0)
 	w = _dummy(g, "walker", 660.0)
@@ -1956,7 +1947,7 @@ func _beast_rules() -> void:
 	check(w.held_by == f, "붙잡았다")
 	g.kill_zombie(f)
 	g.tick(1.0 / 60.0)
-	check(w.held_by == null and not w.dead and w.down > 0.0, "혼합이 죽으면 붙잡힌 놈이 떨어진다")
+	check(w.held_by == null and not w.dead and w.down > 0.0, "군체이 죽으면 붙잡힌 놈이 떨어진다")
 	run.call(2.0)
 	check(w.state == "walk" and w.y == Data.GROUND, "다시 걸어온다 %s" % w.state)
 	# 던질 놈이 없으면 터져서 무리가 되고, 그날 나올 수에서 빠진다
@@ -3088,9 +3079,9 @@ func _feel_rules() -> void:
 			_near(1.0 + absf((to - from).dot(Vector2.from_angle(a).orthogonal())), 1.0, id + " 탄이 조준점을 지난다")
 	# 설명은 두 줄을 넘지 않고, 이름은 칸에 다 들어간다
 	for id: String in Data.WEAPONS:
-		check(Ui.SMALL.get_string_size(Data.WEAPONS[id].name, 0, -1, 10).x <= 78.0, id + " 이름이 칸에 들어간다")
+		check(Ui.FONT.get_string_size(Data.WEAPONS[id].name, 0, -1, 10).x <= 78.0, id + " 이름이 칸에 들어간다")
 	for id: String in Data.ACTIVES:
-		check(Ui.SMALL.get_string_size(Data.ACTIVES[id].name, 0, -1, 10).x <= 60.0, id + " 이름이 칸에 들어간다")
+		check(Ui.FONT.get_string_size(Data.ACTIVES[id].name, 0, -1, 10).x <= 60.0, id + " 이름이 칸에 들어간다")
 	for list: Dictionary in [Data.PERKS, Data.ACTIVES, Data.WEAPONS, Data.MELEE]:
 		for id in list:
 			var text := str(list[id].get("desc", ""))
@@ -3173,7 +3164,7 @@ func _feel_rules() -> void:
 	check(g.fx.corpses[-1].has("fall"), "거인 시체가 쓰러진다")
 	var had := [g.kills, g.zombies.size(), g.fx.corpses.size()]
 	g.kill_zombie(_dummy(g, "fused"), {})
-	check(g.kills == had[0] + 1 and g.fx.corpses.size() >= had[2] + 4, "혼합 좀비는 일반 좀비 시체로 나뉘고 한 마리로 친다")
+	check(g.kills == had[0] + 1 and g.fx.corpses.size() >= had[2] + 4, "군체 좀비는 일반 좀비 시체로 나뉘고 한 마리로 친다")
 	check(g.zombies.filter(func(z): return not z.dead).is_empty() or g.zombies.size() <= had[1] + 1, "나뉜 좀비는 살아 있지 않다")
 	for i in 60:
 		g.kill_zombie(_dummy(g, "walker"), {"dir": Vector2.RIGHT, "boom": i % 2 == 0, "chain": true})

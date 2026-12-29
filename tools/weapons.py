@@ -400,40 +400,50 @@ def _wrap(f, u0, u1, r, base, cord):
 def katana(f):
     _wrap(f, 8.4, 19.2, 1.3, DARK, "#8a2430")
     f.disc(8.2, 0, 1.4, BRASS)
-    _blade(f, 20, 50.4, 5.0, 2.5, CHROME)
+    _blade(f, 20, 58, 8.8, 2.8, CHROME)
     f.box(20, -1.4, 22.4, 1.3, BRASS, 0.3)
     f.box(18.8, -3.1, 20.4, 3.1, BRASS, 0.7)
     f.slot(19.3, -2.2, 19.9, -1.2)
     f.slot(19.3, 1.2, 19.9, 2.2)
-    f.splat(43, -3.4, 0.9)
+    f.splat(50, -6.6, 0.9)
+
+
+SAWRED = Stuff("#c83a24", "paint", spread=0.75, gloss=1.2)
+CREAM = Stuff("#d8cfb4", "paint", spread=0.6)
+RUST = Stuff("#7a4a30", "paint", spread=0.9, gloss=0.5)
+OLDIRON = Stuff("#5a5450", spread=0.9, gloss=0.7)
 
 
 def saw(f):
-    f.box(20, -2.9, 44.6, 2.9, GUNMETAL, 2.6, "flat")
-    f.box(20, -1.8, 43.4, 1.8, SILVER, 1.7, "flat")
-    for u in (27, 32, 37):
-        f.slot(u, -0.7, u + 2.8, 0.7, 0.7)
-    for u in np.arange(22, 44, 2.2):
+    """벌목용 전기톱: 빨간 플라스틱 몸통, 가늘고 매끈한 톱날판, 잔 톱니"""
+    tip = 54.0
+    rim = [(20, -2.7), (tip - 3, -2.7), (tip - 0.8, -1.9), (tip, 0), (tip - 0.8, 1.9), (tip - 3, 2.7), (20, 2.7)]
+    f.poly(rim, DARK)
+    for u in np.arange(23, tip - 3, 1.9):  # 잔 톱니
         for s in (-1, 1):
-            f.poly([(u, 2.7 * s), (u + 1.5, 2.7 * s), (u + 1.7 * (1 if s > 0 else 0.2), 4.1 * s)], CHROME, shadow=0)
-    f.poly([(43.6, -1.8), (45.8, -0.8), (45.8, 0.8), (43.6, 1.8)], CHROME)
-    f.ring(13.6, -6.6, 5.2, 1.4, RUBBER)
-    f.box(8.4, -5.0, 24, 5.4, REDP, 1.1)
-    f.box(6.4, -1.4, 10, 4.8, RUBBER, 1.2)
-    f.slot(7.4, 0.4, 8.8, 3.4, 0.6)
-    f.box(11.4, -8.6, 20.4, -7, RUBBER, 0.7)
-    f.poly([(18.4, -7.6), (20.4, -7.8), (21.6, -4.6), (19.6, -4.4)], RUBBER)
-    f.disc(13.6, 1, 2.9, DARK)
-    f.disc(13.6, 1, 2.2, SILVER)
-    for i in range(6):
-        a = i * math.pi / 3
-        f.stroke((13.6 + 0.6 * math.cos(a), 1 + 0.6 * math.sin(a)), (13.6 + 1.9 * math.cos(a), 1 + 1.9 * math.sin(a)), 0.3, "#1a1c24")
-    f.box(18.4, 0.6, 22.6, 3.6, DARK, 0.4, "flat")
-    f.screw(19.6, 2.1, 0.5)
-    f.screw(21.6, 2.1, 0.5)
-    f.box(17.6, -3.8, 22.4, -1.6, SAND, 0.2, "flat", shadow=0)
-    f.splat(36, 2.6, 1.8)
-    f.splat(42, -2.2, 1.3, 8)
+            f.poly([(u, 2.5 * s), (u + 1.1, 2.5 * s), (u + (1.0 if s > 0 else 0.1), 3.7 * s)], CHROME, shadow=0)
+    f.poly([(20, -1.7), (tip - 3.2, -1.7), (tip - 1.4, 0), (tip - 3.2, 1.7), (20, 1.7)], CHROME)
+    f.flat(f.mask([(30, -0.9), (42, -0.9), (42, 0.9), (30, 0.9)]), "#c83a24", 0.85)
+    f.slot(45, -0.4, 49, 0.4, 0.4)
+    # 뒤 손잡이: 고리 모양
+    f.ring(7.6, 1.6, 4.6, 1.5, RUBBER)
+    f.poly([(11, -5.6), (22.6, -5.0), (25, -2.6), (25, 4.6), (22, 6.0), (10.4, 5.6), (9, 2.4), (9.4, -3.4)], SAWRED)
+    f.poly([(11.6, -5.4), (17.6, -5.2), (16.4, -2.8), (10.4, -3.0)], CREAM, shadow=0)  # 공기 거르개 덮개
+    f.disc(15.2, 1.6, 3.1, DARK)
+    f.disc(15.2, 1.6, 2.5, CREAM, shadow=0)
+    for i in range(5):
+        a = i * math.tau / 5
+        f.stroke((15.2 + 0.7 * math.cos(a), 1.6 + 0.7 * math.sin(a)), (15.2 + 2.0 * math.cos(a), 1.6 + 2.0 * math.sin(a)), 0.5, "#3a3430")
+    f.box(20, -0.4, 24.4, 3.6, DARK, 0.8, "flat")
+    f.screw(21.4, 1.6, 0.6)
+    f.screw(23.4, 1.6, 0.6)
+    # 몸을 감싸는 앞 손잡이와 손 보호대
+    f.tube(12.4, -5, 14.2, -9.4, 0.8, RUBBER)
+    f.tube(14.2, -9.4, 20, -9.4, 0.9, RUBBER)
+    f.tube(20, -9.4, 21.2, -4.8, 0.8, RUBBER)
+    f.poly([(22.4, -9.6), (24, -9.2), (24.8, -4.4), (23.0, -4.4)], RUBBER)
+    f.splat(40, 1.6, 1.6)
+    f.splat(50, -1.6, 1.4, 8)
 
 
 def shield(f):
@@ -450,7 +460,7 @@ def shield(f):
 # --- 진화 -------------------------------------------------------------
 
 def pistol2(f):
-    for u, v, m in ((2.6, -6.2, DARK), (-1.4, 2.4, CHROME)):
+    for u, v, m in ((4.0, -2.2, DARK), (-0.5, 1.4, CHROME)):  # 비스듬히 겹쳐 든다. holds.gd 의 TWIN 과 같은 자리
         grip(f, 15.2 + u, -0.2 + v, 6.4 + v, 3.2, 0.9, WALNUT)
         f.disc(16.6 + u, 2.6 + v, 0.75, BRASS)
         guard(f, 18.4 + u, 21 + u, 0.2 + v, 2.6 + v)
@@ -634,29 +644,28 @@ def rpg2(f, loaded=True):
 
 
 def bow2(f, loaded=True):
-    pts = [(19 - 11 * (k / 20) ** 2 + (2.6 * max(0, abs(k) - 15) / 5), k * 1.2) for k in range(-20, 21)]
-    for k, (a, b) in enumerate(zip(pts, pts[1:])):
-        f.tube(*a, *b, 0.95 + 0.95 * (1 - abs(k - 20) / 20), NIGHT, shadow=0)
-    for s in (-1, 1):  # 활대를 따라 이글거리는 틈
-        for k in range(5, 17, 2):
-            a, b = pts[20 + s * k], pts[20 + s * (k + 1)]
-            f.stroke(a, b, 0.6, "#ff7a20")
-            f.stroke(a, b, 0.25, "#ffe8a0")
-        f.poly([(pts[20 + s * 18][0], 21 * s), (pts[20 + s * 20][0] + 2.4, 25.4 * s), (pts[20 + s * 20][0] - 0.6, 24.4 * s)], BRASS)
-    f.tube(18.3, -3.8, 18.3, 3.8, 2.1, LEATHER)
-    for v in (-2.8, -1.4, 0, 1.4, 2.8):
-        f.stroke((16.3, v), (20.3, v + 0.6), 0.35, "#d8982c", 0.8)
-    pull = 5 if loaded else 8.5
+    """도르래 활에 탄두를 끼운 화살"""
     for s in (-1, 1):
-        f.stroke((pts[0][0], 24 * s), (pull, 0), 0.35, "#ffd890", free=True)
+        pts = [(19 - 11 * (k / 12) ** 1.25, 8 + 12 * k / 12) for k in range(13)]
+        for a, b in zip(pts, pts[1:]):
+            f.tube(a[0], a[1] * s, b[0], b[1] * s, 1.15, GUNMETAL, shadow=0)
+        f.poly([(16.6, 2.4 * s), (20.6, 2.4 * s), (22.6, 6 * s), (21.4, 10.4 * s), (18, 10.4 * s), (18.4, 6 * s)], OLIVE)
+        f.slot(19.2, min(5 * s, 7.6 * s), 20.8, max(5 * s, 7.6 * s))
+        f.disc(8, 20.4 * s, 3.2, SILVER)
+        f.disc(8, 20.4 * s, 1.9, DARK, shadow=0)
+        f.disc(8, 20.4 * s, 0.7, REDP, shadow=0)
+    f.stroke((10, -18.6), (10, 18.6), 0.25, "#6a7484", free=True)
+    f.tube(18.4, -3.4, 18.4, 3.4, 2.1, RUBBER)
+    pull = 5 if loaded else 5.6
+    for s in (-1, 1):
+        f.stroke((5.6, 21 * s), (pull, 0), 0.35, "#e8e8f0", free=True)
     if loaded:
-        f.tube(pull, 0, 25, 0, 0.5, NIGHT)
-        f.poly([(23.4, -1.9), (29, 0), (23.4, 1.9), (24.6, 0)], EMBER, wear=0)
-        f.light(25.8, 0, 1.2, "#ffb040")
-        f.light(23.2, -1.9, 0.8, "#ff7a28")
-        f.light(22, 1.4, 0.6, "#ff6a20")
+        f.tube(pull, 0, 22, 0, 0.42, ASH)
+        f.poly([(20.4, -1.4), (22, -2.9), (27, -2.9), (30, -1.2), (31.4, 0), (30, 1.2), (27, 2.9), (22, 2.9), (20.4, 1.4)], SILVER, "cyl")
+        f.box(23.4, -2.9, 25, 2.9, REDP, 0.1, "cyl", shadow=0)
+        f.tube(30, 0, 31.6, 0, 0.6, BRASS, shadow=0)
         for s in (-1, 1):
-            f.poly([(pull + 0.4, 0), (pull + 1.6, 1.5 * s), (pull + 4.8, 1.5 * s), (pull + 4, 0)], EMBER, shadow=0, wear=0)
+            f.poly([(pull + 0.4, 0), (pull + 1.6, 1.4 * s), (pull + 4.6, 1.4 * s), (pull + 4, 0)], REDP, shadow=0)
 
 
 def lmg2(f, turn=0.0, belt=True):
@@ -687,11 +696,14 @@ def lmg2(f, turn=0.0, belt=True):
                 f.screw(u + w / 2, v, 0.45)
     for deep, v in rods:
         f.flat(f.mask(box=(57.2, v - 0.55, 58.2, v + 0.55), r=0.2), "#05060a")
-    # 손잡이 둘: 뒤는 방아쇠, 앞은 받침
-    grip(f, 1.6, 4, 12.4, 3.4, 1.6)
-    f.box(4.6, 6, 5.8, 8, REDP, 0.3, "flat")
-    f.box(18.6, 5, 24.6, 7.4, DARK, 0.4, "flat")
-    grip(f, 20, 7, 14, 3.2, 0.2)
+    # 손잡이 둘: 뒤는 몸통 뒤로 빠진 삽자루 손잡이와 방아쇠, 앞은 위에 달린 운반 손잡이
+    f.tube(1, -3.4, -5, -3.4, 0.9, GUNMETAL)
+    f.tube(1, 5.2, -5, 5.2, 0.9, GUNMETAL)
+    f.box(-6.8, -4.6, -3.6, 6.4, RUBBER, 1.2)
+    f.box(-3.2, -1.4, -1.6, 1.2, REDP, 0.3, "flat")
+    f.poly([(7, -5.6), (9, -5.6), (9.6, -11.2), (7.8, -11.2)], GUNMETAL)
+    f.poly([(16.4, -5.6), (18.4, -5.6), (17.6, -11.2), (15.8, -11.2)], GUNMETAL)
+    f.box(7, -13, 18.4, -10, RUBBER, 1.2)
     # 총열을 물고 도는 이음매: 몸통, 고정 고리, 도는 원판이 한 축으로 이어진다
     f.box(25.6, -5.6, 28.4, 5.6, DARK, 0.5)
     f.box(23.4, -6.4, 26, 6.4, SILVER, 0.6)
@@ -712,9 +724,8 @@ def lmg2(f, turn=0.0, belt=True):
     f.slot(15.6, -1.8, 18.4, 0.5)
     f.stroke((14.2, -4.4), (18.8, -4.4), 0.7, "#e0a828")
     # 배터리와 전선
-    f.box(3, -8.4, 9, -5.4, OLIVE, 0.6, "flat")
-    f.light(7.8, -7, 0.55, "#ff5030")
-    f.tube(9, -7.2, 13.4, -6, 0.4, REDP)
+    f.box(1, -8, 5.8, -5.4, OLIVE, 0.6, "flat")
+    f.light(4.6, -6.8, 0.55, "#ff5030")
     f.scratch(4, -5, 56, 4, 12)
 
 
@@ -852,12 +863,12 @@ def bat2(f):
 def katana2(f):
     _wrap(f, 7.4, 19.2, 1.4, NIGHT, "#c8a050")
     f.disc(7.2, 0, 1.6, NIGHT)
-    _blade(f, 20, 53, 6.0, 2.9, Stuff("#17151c", spread=1.0, gloss=0.8), "#0b0a10")
-    n = 18
+    _blade(f, 20, 61, 12.0, 3.2, Stuff("#17151c", spread=1.0, gloss=0.8), "#0b0a10")
+    n = 20
     for i in range(n):  # 검은 칼날에 흰 날 끝
         q, w = i / n, (i + 1) / n
-        a, b = (20 + 33 * q, -6 * q * q + 1.2), (20 + 33 * w, -6 * w * w + 1.2 * (1 if w < 0.92 else 0.3))
-        f.stroke(a, b, 0.75, "#f4f2f8")
+        a, b = (20 + 41 * q, -12.0 * q * q + 1.3), (20 + 41 * w, -12.0 * w * w + 1.3 * (1 if w < 0.92 else 0.3))
+        f.stroke(a, b, 0.8, "#f4f2f8")
     f.box(20, -1.6, 22.6, 1.5, BRASS, 0.3)
     f.box(18.6, -3.5, 20.5, 3.5, NIGHT, 0.6)
     f.box(18.6, -3.7, 20.5, -2.5, BRASS, 0.4, shadow=0)
@@ -865,32 +876,41 @@ def katana2(f):
 
 
 def saw2(f):
-    f.box(20, -3.9, 48.6, 3.9, DARK, 3.6, "flat")
-    f.box(20, -2.7, 47.2, 2.7, SILVER, 2.5, "flat")
-    f.flat(f.mask([(26, -1.6), (43, -1.6), (45, 0), (43, 1.6), (26, 1.6)]), "#a02a22", 0.75)
-    for u in (28, 33.6, 39.2):
-        f.slot(u, -0.7, u + 3, 0.7, 0.7)
-    for u in np.arange(22, 47, 2.5):
-        for s in (-1, 1):
-            f.poly([(u, 3.6 * s), (u + 1.9, 3.6 * s), (u + (2.4 if s > 0 else -0.2), 5.8 * s)], CHROME, shadow=0)
-    f.poly([(47.4, -2.4), (50.4, -1.2), (50.4, 1.2), (47.4, 2.4)], CHROME)
-    f.ring(13.4, -7.6, 6.0, 1.6, SILVER)
-    f.box(6.4, -6, 24.4, 6.6, GUNMETAL, 1.3)
-    f.box(4.4, -2, 8.4, 5.8, RUBBER, 1.3)
-    f.box(10.6, -10, 21, -8.2, RUBBER, 0.8)
-    f.poly([(18.8, -9), (21, -9.2), (22.6, -5.6), (20.2, -5.4)], RUBBER)
-    for i in range(3):  # 배기관
-        f.tube(8.4 + i * 2, -5, 7.4 + i * 2, -8.4, 0.75, COPPER)
-    f.box(8.6, -3.8, 18.6, -1.6, EMBER, 0.6, wear=0)
-    f.ticks(9.4, 18.2, 1.3, -3.8, -1.6, 0.4)
-    f.disc(13, 2.6, 3.0, DARK)
-    f.disc(13, 2.6, 2.2, BRASS, shadow=0)
-    f.screw(13, 2.6, 0.7)
-    f.box(18, 0.8, 23, 4.8, DARK, 0.4, "flat")
-    f.screw(19.4, 2.8, 0.55)
-    f.screw(21.6, 2.8, 0.55)
-    f.splat(40, 3.6, 2.4)
-    f.splat(46, -2.6, 1.7, 8)
+    """대형 전기톱: 녹슨 철판을 덧댄 몸통, 드러난 엔진과 굵은 배기관, 넓은 톱날판과 갈고리 톱니"""
+    tip = 62.0
+    for u in np.arange(26, tip - 3, 4.6):  # 앞으로 휜 갈고리 톱니
+        f.poly([(u, -4.4), (u + 3.2, -4.4), (u + 4.6, -8.2), (u + 1.6, -6.6)], CHROME)
+        f.poly([(u + 1.2, 4.4), (u + 4.4, 4.4), (u + 0.4, 8.2), (u, 6.4)], CHROME)
+    f.poly([(tip - 2.4, -3.6), (tip + 3.2, -3.4), (tip + 1, -0.4), (tip + 2.8, 1.8), (tip - 1.4, 3.8)], CHROME)
+    f.poly([(20, -5.2), (tip - 4, -5.2), (tip - 0.8, -3.2), (tip, 0), (tip - 0.8, 3.2), (tip - 4, 5.2), (20, 5.2)], OLDIRON)
+    f.poly([(20, -3.6), (tip - 5, -3.6), (tip - 2.4, 0), (tip - 5, 3.6), (20, 3.6)], RUST)
+    f.box(30, -2.2, 38, 2.4, OLDIRON, 0.3, "flat")  # 덧대고 못 박은 철판
+    f.box(43, -3.0, 50, 1.4, SILVER, 0.3, "flat")
+    for q in ((31, -1.2), (37, -1.2), (31, 1.4), (37, 1.4), (44, -2), (49, -2), (49, 0.4)):
+        f.screw(*q, 0.55)
+    # 뒤 손잡이와 연료통
+    f.box(3.4, -1.6, 8.6, 1.4, RUBBER, 1.0)
+    f.box(3.4, -1.6, 5.8, 7.4, RUBBER, 1.0)
+    f.box(6.6, 2.6, 24, 8.4, RUST, 1.4)
+    f.flat(f.mask([(8, 4.4), (15, 4.4), (15, 5.8), (8, 5.8)]), "#d0a030", 0.85)
+    f.box(8, -4.4, 25, 4.4, OLDIRON, 0.8)
+    # 식힘판이 드러난 엔진
+    f.box(11, -9.4, 18.4, -2.4, DARK, 0.5)
+    for v in np.arange(-9.2, -2.6, 1.7):
+        f.box(10.2, v, 19.2, v + 0.8, SILVER, 0.2, "flat")
+    for i, (u, v) in enumerate(((9.6, -11.6), (6.8, -10.4))):  # 뒤로 꺾인 배기관
+        f.tube(11.4, -4.4 + i * 2.4, u - 1, -5 + i * 2.6, 1.1, COPPER)
+        f.tube(u - 1, -5 + i * 2.6, u - 3.2, v, 1.2, COPPER)
+        f.disc(u - 3.3, v, 1.0, DARK, shadow=0)
+    f.disc(20.6, 0.6, 3.4, DARK)
+    f.disc(20.6, 0.6, 2.4, BRASS, shadow=0)
+    f.screw(20.6, 0.6, 0.8)
+    f.tube(18.6, -7.4, 20, -12, 0.9, OLDIRON)
+    f.tube(20, -12, 25, -12, 1.0, RUBBER)
+    f.tube(25, -12, 25.6, -4.6, 0.9, OLDIRON)
+    f.splat(46, 3.6, 2.8)
+    f.splat(56, -2.6, 2.4, 8)
+    f.splat(28, 2, 1.6, 6)
 
 
 def _hexes(f, u0, u1, v0, v1, step=3.2):
@@ -1310,7 +1330,58 @@ DROPS = {
 }
 
 
+# --- 실제 비율 -----------------------------------------------------------
+# 주인공은 머리끝부터 발끝까지 61도트이고 키 175cm로 본다. 무기는 비슷한 실물의 길이와 높이(cm)에 맞춰 줄인다.
+# 새 무기도 여기에 적는다. 권총과 칼은 실물 그대로면 알아볼 수 없어 1.3배로 둔다 (태호 결정)
+PER_CM = 61.0 / 175.0
+SMALL = 1.3
+REAL = {  # 이름: (길이, 높이, 배율)
+    "pistol": (20, 14, SMALL), "pistol2": (32, 24, SMALL), "smg": (65, 28, 1), "smg2": (74, 29, 1),
+    "bow": (68, 133, 1), "bow2": (66, 112, 1), "shotgun": (100, 20, 1), "shotgun2": (106, 22, 1),
+    "rifle": (85, 28, 1), "rifle2": (90, 32, 1), "flame": (100, 28, 1), "flame2": (112, 32, 1),
+    "sniper": (118, 26, 1), "sniper2": (145, 33, 1), "rpg": (134, 29, 1), "rpg2": (118, 34, 1),
+    "lmg": (104, 32, 1), "lmg2": (108, 48, 1), "laser": (95, 28, 1), "laser2": (108, 33, 1),
+    "tesla": (95, 28, 1), "tesla2": (108, 33, 1), "breaker": (95, 28, 1), "breaker2": (112, 34, 1),
+    "knife": (34, 8, SMALL), "knife2": (30, 16, SMALL), "bat": (85, 9, 1), "bat2": (85, 17, 1),
+    "axe": (90, 28, 1), "axe2": (120, 48, 1), "katana": (115, 32, 1), "katana2": (122, 36, 1),
+    "spear": (200, 16, 1), "spear2": (200, 40, 1), "hammer": (92, 32, 1), "hammer2": (105, 46, 1),
+    "saw": (102, 32, 1), "saw2": (134, 46, 1), "shield": (14, 100, 1), "shield2": (18, 110, 1),
+}
+DRAWN = {}  # 그려 둔 크기 (길이, 높이)
+
+
+def fit(name):
+    """무기 그림을 줄이는 몫 (가로, 세로). 어깨(0, 0)를 기준으로 줄인다"""
+    base = name.replace("_empty", "").split("_t")[0]
+    if base not in DRAWN:
+        ys, xs = np.nonzero(full(base).a)
+        DRAWN[base] = ((xs.max() - xs.min() + 1) / S, (ys.max() - ys.min() + 1) / S)
+    long, tall, k = REAL[base]
+    return float(long * k * PER_CM / DRAWN[base][0]), float(tall * k * PER_CM / DRAWN[base][1])
+
+
+def fitted(name, u, v):
+    a, b = fit(name)
+    return round(float(u * a) + SHIFT.get(name.replace("_empty", ""), 0.0), 1), round(float(v * b), 1)
+
+
+SHIFT = {}  # 줄인 뒤 앞으로 내미는 거리
+
+
 def drawn(name):
+    """무기 하나를 실제 비율로 그린 것. 크게 그린 뒤 줄인다"""
+    f = full(name)
+    a, b = fit(name)
+    move = SHIFT.get(name.replace("_empty", ""), 0.0)
+    xs = np.round(((np.arange(f.w) / S + f.u0 - move) / a - f.u0) * S).astype(int)
+    ys = np.round(((np.arange(f.h) / S + f.v0) / b - f.v0) * S).astype(int)
+    ok = ((ys >= 0) & (ys < f.h))[:, None] & ((xs >= 0) & (xs < f.w))[None]
+    at = np.ix_(ys.clip(0, f.h - 1), xs.clip(0, f.w - 1))
+    f.px, f.a = f.px[at], f.a[at] & ok
+    return f
+
+
+def full(name):
     """무기 하나를 크게 그린 것. 이름 뒤의 _empty는 탄이 빠진 모습"""
     f = Forge(seed=sum(map(ord, name)))
     base = name.replace("_empty", "")
@@ -1333,4 +1404,4 @@ def shop_icon(name):
         f = Forge((-34, -30, 34, 30), 4)
         GEAR[name](f)
         return framed(f)
-    return framed(drawn(name), 38 if name.split("2")[0] in LONG else 12 if not name.startswith("bow") else 0)
+    return framed(full(name), 38 if name.split("2")[0] in LONG else 12 if not name.startswith("bow") else 0)

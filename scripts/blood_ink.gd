@@ -31,12 +31,12 @@ func _init(what: String) -> void:
 		# 아래가 끝까지 비어 있는 획의 끝에서만 흐른다
 		var ends: Array[Vector2i] = []
 		for q: Vector2i in got:
-			if q.y >= -4 and dots.has(q + Vector2i(1, 0)) and not got.any(func(o): return o.y > q.y and absi(o.x - q.x) <= 1):
+			if q.y >= -4 and not got.any(func(o): return o.y > q.y and absi(o.x - q.x) <= 1):
 				ends.append(q)
 		if ends.size() and got.size() > 8:
 			var q: Vector2i = ends[rng.randi_range(0, ends.size() - 1)]
 			runs.append({"at": Vector2i(x + q.x, q.y + 1), "long": rng.randf_range(4.0, 9.0), "speed": rng.randf_range(2.5, 5.0), "wait": rng.randf_range(0.0, 1.6), "rest": rng.randf_range(1.6, 3.4)})
-		x += int(Ui.BIG.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x)
+		x += int(Ui.FONT.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x)
 	wide = x
 	for i in mini(4, runs.size()):  # 서너 줄기만 길게 흐른다
 		var r: Dictionary = runs[int((i + 0.5) * runs.size() / minf(4.0, runs.size()))]
@@ -49,7 +49,7 @@ func _init(what: String) -> void:
 static func _dots(ch: String) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	var ts := TextServerManager.get_primary_interface()
-	var font: RID = Ui.BIG.get_rids()[0]
+	var font: RID = Ui.FONT.get_rids()[0]
 	var size := Vector2i(FONT_SIZE, 0)
 	var id := ts.font_get_glyph_index(font, FONT_SIZE, ch.unicode_at(0), 0)
 	ts.font_render_glyph(font, size, id)

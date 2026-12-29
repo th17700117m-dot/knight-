@@ -480,7 +480,7 @@ MADE = {
     "spitter": (spitter, 3, -19), "armor": (armor, 3, -20), "firemask": (firemask, 2, -21), "brute": (brute, 2, -16), "brutestep": (brutestep, 2, -15),
     "fused": (fused, 3, -18), "monkey": (monkey, 3, -20), "beat": (lambda i: beat(), 1, -14), "ape": (ape, 2, -10.5), "apehuff": (apehuff, 3, -12),
     "pigeon": (pigeon, 2, -22), "crow": (crow, 2, -23), "eagle": (eagle, 2, -19), "beep": (lambda i: beep(), 1, -17),
-    "groan": (groan, 4, -16), "agony": (agony, 3, -14), "shield": (lambda i: shield(), 1, -17), "heart": (lambda i: heart(), 1, -15),
+    "shield": (lambda i: shield(), 1, -17), "heart": (lambda i: heart(), 1, -15),
     "gasp": (lambda i: gasp(), 1, -24), "step_road": (step_road, 3, -23), "step_subway": (step_subway, 3, -23), "step_ward": (step_ward, 3, -23),
 }
 

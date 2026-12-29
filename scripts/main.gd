@@ -104,9 +104,9 @@ func _saved_day() -> int:
 func _ask_new() -> void:
 	Sfx.play("click")
 	Ui.panel(root, Ui.FULL, Color(0.02, 0.02, 0.025, 0.75), Color(0, 0, 0, 0)).mouse_filter = Control.MOUSE_FILTER_STOP
-	_window(Rect2(200, 126, 240, 92), "새로 시작")
-	Ui.button(root, Rect2(214, 168, 102, 32), "새로 시작", new_run, Ui.RED)
-	Ui.button(root, Rect2(324, 168, 102, 32), "취소", show_menu)
+	_window(Rect2(200, 146, 240, 60))
+	Ui.button(root, Rect2(214, 160, 102, 32), "새로 시작", new_run, Ui.RED)
+	Ui.button(root, Rect2(324, 160, 102, 32), "취소", show_menu)
 
 
 func start_run() -> void:
@@ -158,23 +158,25 @@ func pause() -> void:
 	Ui.settings(root, Vector2(169, 248), 24.0)
 
 
-## 제목 띠가 위에 붙은 큰 창
-func _window(r: Rect2, title: String) -> void:
+## 큰 창. 제목을 주면 띠가 위에 붙는다
+func _window(r: Rect2, title := "") -> void:
 	var p := Ui.panel(root, r)
 	(p.get_theme_stylebox("panel") as Plate).gore = true
+	if title == "":
+		return
 	Ui.panel(root, Rect2(r.position + Vector2(r.size.x / 2.0 - 62, 5), Vector2(124, 20)), Color("3a3f46"), Color("6a717c"))
-	Ui.label(root, Rect2(r.position + Vector2(0, 5), Vector2(r.size.x, 20)), title, Ui.TEXT, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_CENTER)
+	Ui.label(root, Rect2(r.position + Vector2(0, 5), Vector2(r.size.x, 20)), title, Ui.TEXT, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _ask_give_up() -> void:
 	Sfx.play("click")
 	Ui.clear(root)
 	Ui.panel(root, Ui.FULL, Color(0.02, 0.02, 0.025, 0.72), Color(0, 0, 0, 0))
-	_window(Rect2(200, 126, 240, 92), "포기하기")
-	Ui.button(root, Rect2(214, 168, 102, 32), "포기하기", func():
+	_window(Rect2(200, 146, 240, 60))
+	Ui.button(root, Rect2(214, 160, 102, 32), "포기하기", func():
 		resume()
 		game.give_up(), Ui.RED)
-	Ui.button(root, Rect2(324, 168, 102, 32), "취소", pause)
+	Ui.button(root, Rect2(324, 160, 102, 32), "취소", pause)
 
 
 func resume() -> void:
@@ -205,7 +207,7 @@ func show_menu() -> void:
 	Ui.button(root, Rect2(102, 182, 76, 24), "게임 종료", func(): get_tree().quit())
 	Ui.label(root, Rect2(24, 209, 150, 16), "클리어 %d번" % Save.wins, Ui.DIM)
 	if Save.recovered:
-		Ui.label(root, Rect2(200, 8, 200, 16), "예비 저장으로 되살림", Ui.RED, Ui.FONT, 12, HORIZONTAL_ALIGNMENT_CENTER)
+		Ui.label(root, Rect2(200, 8, 200, 16), "예비 저장으로 되살림", Ui.RED, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_CENTER)
 	# 한 글자 키는 같은 폭의 자리에 놓아 위아래 줄의 글자와 빗금이 맞는다
 	var keys := [["W/A/S/D", "이동"], ["Shift", "달리기"], ["Space/Ctrl", "점프 / 구르기"], ["클릭/R", "공격 / 장전"],
 		["1/2/3", "무기 / 무기 / 근접"], ["4/5/6", "지뢰 / 철조망 / 바리케이드"], ["Q/E", "스킬"], ["Esc/F11", "일시정지 / 전체화면"]]
@@ -215,17 +217,17 @@ func show_menu() -> void:
 		var part: PackedStringArray = keys[i][0].split("/")
 		for k in part.size():
 			var one := part[k].length() == 1 and part[0].length() == 1
-			var w := 10.0 if one else ceilf(Ui.FONT.get_string_size(part[k], HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x)
-			Ui.label(root, Rect2(x, y, w, 15), part[k], Ui.TEXT, Ui.FONT, 12, HORIZONTAL_ALIGNMENT_CENTER if one else HORIZONTAL_ALIGNMENT_LEFT)
+			var w := 10.0 if one else ceilf(Ui.FONT.get_string_size(part[k], HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x)
+			Ui.label(root, Rect2(x, y, w, 15), part[k], Ui.TEXT, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_CENTER if one else HORIZONTAL_ALIGNMENT_LEFT)
 			x += w
 			if k < part.size() - 1:
-				Ui.label(root, Rect2(x, y, 10, 15), "/", Color("a9aeb6"), Ui.FONT, 12, HORIZONTAL_ALIGNMENT_CENTER)
+				Ui.label(root, Rect2(x, y, 10, 15), "/", Color("a9aeb6"), Ui.FONT, 10, HORIZONTAL_ALIGNMENT_CENTER)
 				x += 10.0
 		Ui.label(root, Rect2(106, y, 164, 15), keys[i][1], Color("a9aeb6"), Ui.FONT)
 
 	Ui.panel(root, Rect2(410, 12, 216, 270), Color(Ui.PANEL, 0.84))
-	Ui.label(root, Rect2(422, 18, 80, 20), "스탯", Ui.TEXT, Ui.BOLD)
-	Ui.label(root, Rect2(506, 18, 108, 20), "%dG" % Save.gold, Ui.GOLD, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_RIGHT)
+	Ui.label(root, Rect2(422, 18, 80, 20), "스탯", Ui.TEXT, Ui.FONT)
+	Ui.label(root, Rect2(506, 18, 108, 20), "%dG" % Save.gold, Ui.GOLD, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in Data.STAT_ORDER.size():
 		_stat_row(41 + i * 39, Data.STAT_ORDER[i])
 	Ui.panel(root, Rect2(318, 288, 308, 64), Color(Ui.PANEL, 0.7), Color(Ui.LINE, 0.6))
@@ -252,8 +254,8 @@ func _stat_text(id: String, lv: int) -> String:
 func _stat_row(y: int, id: String) -> void:
 	var it: Dictionary = Data.STATS[id]
 	var lv: int = Save.stats[id]
-	Ui.label(root, Rect2(422, y, 60, 16), it.name, Ui.TEXT, Ui.BOLD)
-	Ui.label(root, Rect2(474, y, 78, 16), _stat_text(id, lv) + ("" if lv >= it.max else " → " + _stat_text(id, lv + 1)), Ui.GOLD if lv >= it.max else Ui.TEXT, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_RIGHT)
+	Ui.label(root, Rect2(422, y, 60, 16), it.name, Ui.TEXT, Ui.FONT)
+	Ui.label(root, Rect2(474, y, 78, 16), _stat_text(id, lv) + ("" if lv >= it.max else " → " + _stat_text(id, lv + 1)), Ui.GOLD if lv >= it.max else Ui.TEXT, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 	var pips := Control.new()
 	pips.position = Vector2(422, y + 20)
 	pips.size = Vector2(130, 6)
@@ -296,7 +298,7 @@ func show_result(r: Dictionary) -> void:
 	(Ui.panel(box, Rect2(0, 0, 280, tall)).get_theme_stylebox("panel") as Plate).gore = true
 	Ui.panel(box, Rect2(14, 9, 252, 38), Color("33291a") if r.won else Color("2a1114"), Color("8a6a2c") if r.won else Color("6a1c22"))
 	if r.won:
-		Ui.label(box, Rect2(0, 11, 280, 34), "%s 완료" % Data.CHAPTER[0], Ui.GOLD, Ui.BIG, 24, HORIZONTAL_ALIGNMENT_CENTER)
+		Ui.label(box, Rect2(0, 11, 280, 34), "%s 완료" % Data.CHAPTER[0], Ui.GOLD, Ui.FONT, 20, HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		var died := TextureRect.new()
 		died.texture = DIED
@@ -307,17 +309,17 @@ func show_result(r: Dictionary) -> void:
 		died.z_index = 1
 		box.add_child(died)
 	Ui.label(box, Rect2(0, 50, 280, 16), "백신은 없었다. 그래도 살아남았다." if r.won else "%d분 %02d초 동안 싸웠다" % [int(r.time) / 60, int(r.time) % 60],
-		Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
+		Ui.DIM, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_CENTER)
 	var y := 67
 	for row in r.rows:
 		Slab.lay(box, Rect2(20, y, 240, 16), 0.34)
 		Ui.label(box, Rect2(26, y + 1, 90, 18), row[0], Ui.DIM)
-		Ui.label(box, Rect2(110, y + 1, 70, 18), row[1], Ui.TEXT, Ui.FONT, 12, HORIZONTAL_ALIGNMENT_RIGHT)
-		Ui.label(box, Rect2(184, y + 1, 70, 18), "+%dG" % row[2], Ui.GOLD, Ui.FONT, 12, HORIZONTAL_ALIGNMENT_RIGHT)
+		Ui.label(box, Rect2(110, y + 1, 70, 18), row[1], Ui.TEXT, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_RIGHT)
+		Ui.label(box, Rect2(184, y + 1, 70, 18), "+%dG" % row[2], Ui.GOLD, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 		y += 18
 	y += 6
 	Slab.lay(box, Rect2(20, y, 240, 22), 0.5, Ui.GOLD)
-	Ui.label(box, Rect2(30, y + 1, 100, 22), "받은 골드", Ui.TEXT, Ui.BOLD)
-	Ui.label(box, Rect2(154, y + 1, 100, 22), "+%dG" % r.gold, Ui.GOLD, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_RIGHT)
+	Ui.label(box, Rect2(30, y + 1, 100, 22), "받은 골드", Ui.TEXT, Ui.FONT)
+	Ui.label(box, Rect2(154, y + 1, 100, 22), "+%dG" % r.gold, Ui.GOLD, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 	Ui.button(box, Rect2(26, y + 32, 228, 30), "메인화면", show_menu)
 	Ui.button(box, Rect2(26, y + 68, 228, 30), "재도전", new_run, Ui.HOT)

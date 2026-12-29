@@ -295,7 +295,7 @@ def spun(f, mid, steps=72, cell=80):
     # 정사각형 안쪽만 돌리면 잘리지 않는다
     pal = palette(im)
     pre = big.resize((cell * 4, cell * 4), Image.BOX)
-    return [shrink(pre.rotate(-i * 360.0 / steps, Image.BICUBIC), (cell, cell), 0, pal=pal) for i in range(steps)]
+    return [shrink(pre.rotate(-i * 360.0 / steps, Image.BICUBIC), (cell, cell), outline=0, pal=pal) for i in range(steps)]
 
 
 def framed(f, tilt=0.0, size=(64, 56), k=K, fit=0.96):

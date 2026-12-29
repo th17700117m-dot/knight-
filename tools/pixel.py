@@ -168,6 +168,21 @@ class Canvas:
             k = i / max(1, n)
             self._block(*self.at((p0[0] + (p1[0] - p0[0]) * k, p0[1] + (p1[1] - p0[1]) * k)), col, s, s)
 
+    def steel(self, rim):
+        """무기에만 닿은 테두리의 색"""
+        out = np.zeros_like(self.px) + np.array(OUTLINE, np.uint8)
+        total, n, body = np.zeros(self.px.shape), np.zeros(self.a.shape), np.zeros(self.a.shape, bool)
+        h, w = self.a.shape
+        tool, skin, col = np.pad(self.tool & self.a, 1), np.pad(self.a & ~self.tool, 1), np.pad(self.px.astype(float), ((1, 1), (1, 1), (0, 0)))
+        for y, x in ((0, 1), (2, 1), (1, 0), (1, 2)):
+            s = (slice(y, y + h), slice(x, x + w))
+            total += col[s] * tool[s][..., None]
+            n += tool[s]
+            body |= skin[s]
+        on = rim & (n > 0) & ~body
+        out[on] = np.minimum(total[on] / n[on][:, None] * 0.36 + 14, 92).astype(np.uint8)
+        return out
+
     def image(self, outline=True):
         a = self.a.copy()
         px = self.px.copy()
@@ -176,6 +191,8 @@ class Canvas:
             near = p[:-2, 1:-1] | p[2:, 1:-1] | p[1:-1, :-2] | p[1:-1, 2:]
             rim = near & ~a
             px[rim] = OUTLINE
+            if hasattr(self, "tool"):  # 손에 든 무기의 테두리는 무기 색의 짙은 색으로: 가는 날이 검은 선에 묻히지 않는다
+                px[rim] = self.steel(rim)[rim]
             a |= rim
         return Image.fromarray(np.dstack([px, a.astype(np.uint8) * 255]), "RGBA")
 

@@ -5,8 +5,10 @@ from PIL import Image
 
 import flat
 from apes import ARM, LEG, joint, lerp
-from flat import Ink, Sheet, ring, tube
+from flat import Ink, ring, tube
+from hands import dorsal
 from pixel import K, noise
+from sculpt import Clay, Skin, fibre, of
 
 FUR = Ink("#15151d", "#2e2e39", "#474753", "#6a6a76")
 FAR = Ink("#0f0f16", "#20202a", "#30303b", "#3e3e4a")
@@ -31,7 +33,7 @@ def splats(c, m, spots, seed):
 
 
 def cell(pose):
-    c = Sheet(230, 180, 105, 174)
+    c = Clay(230, 180, 105, 174)
     hip, sh = pose["hip"], pose["sh"]
     a = math.atan2(sh[1] - hip[1], sh[0] - hip[0])
     ax, ay = math.cos(a), math.sin(a)
@@ -61,6 +63,7 @@ def cell(pose):
             pass
 
     def fist(w, e, skin, r):
+        dark = Skin(of(skin).ramp * 0.74, None, 0)
         b = math.atan2(w[1] - e[1], w[0] - e[0])
         if w[1] > -20:
             b += (math.pi / 2 - b) * 0.8
@@ -69,12 +72,12 @@ def cell(pose):
 
         def q(f, s):
             return (w[0] + ux * f * r + px * s * r, w[1] + uy * f * r + py * s * r)
-        m = c.part([q(-0.5, -0.75), q(0.35, -1.0), q(1.25, -0.92), q(1.5, -0.5), q(1.5, 0.55), q(1.2, 0.95), q(0.2, 0.95), q(-0.5, 0.7)], skin, 0.28, 2)
-        for k in (-0.45, 0.02, 0.48):  # 손가락 사이
-            c.line([q(0.62, k), q(1.5, k)], skin.line, 1, m)
-        for k in (-0.7, -0.22, 0.25, 0.72):  # 마디
-            c.line([q(0.62, k - 0.12), q(0.62, k + 0.12)], skin.light, 1, m)
-        c.part([q(0.1, 0.55), q(0.75, 0.98), q(0.95, 1.3), q(0.6, 1.4), q(-0.1, 1.05)], skin, 0.3, 1)
+        turn = math.pi / 2 - b
+        for kind, poly in dorsal(q(-0.35, 0), turn, r * 1.05, 1.4):
+            if kind in ("knuckle", "joint"):
+                c.dots(poly, skin.light, 2, None)
+                continue
+            c.part(poly, dark if kind == "far" else skin)
 
     def arm(hand, near):
         at = on(0.93, -5) if near else on(0.97, 0)

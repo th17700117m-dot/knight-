@@ -10,7 +10,7 @@ from gen_scenes import DEPTH, OFF, WORLD, barrel, bags, sandbags, shade
 from pixel import blotch, noise, rgb
 from scene_city import blob, grid
 from scene_kit import (BIG, COLD, G, HUGE, INK, RED, TINY, TOP, W, WARM, Room, Stage, bag, drag, floor_tiles, left_wall, save_alpha,
-                       sheet_body, shoe, silhouettes, slumped, surface, tape)
+                       shoe, surface, tape)
 from PIL import Image
 
 TILE = "#76837c"
@@ -86,9 +86,12 @@ def car(s, x, w, lit, seed):
             s.rect(a + k, b + 12, 1, 1, shade(inside, 0.9))
         if hh > 32 or ww > 30:
             s.rect(a, b + hh - 5, ww, 5, "#5c3a3c" if lit else "#1c1618")
-        if q < 0.5:
-            for k in range(r.randint(1, 3)):
-                silhouettes(s, a + r.randint(6, ww - 6), b + hh, dark, r.random() < 0.4, r.randint(24, 31))
+        if q < 0.5 and ww > 30:  # 선반에 두고 내린 짐과 천장 광고
+            s.rect(a, b + 15, ww, 1, shade(inside, 0.4))
+            for k in range(r.randint(1, 2)):
+                u = a + r.randint(3, ww - 14)
+                s.rect(u, b + 10, 10, 5, shade(r.choice(["#7a4a3a", "#4a5a6a", "#5c5a3c"]), 0.9 if lit else 0.35))
+                s.rect(u + 3, b + 9, 4, 1, shade(inside, 0.4))
         if q > 0.72:  # 깨진 창
             s.poly(blob(r, a + ww * 0.55, b + hh * 0.5, ww * 0.3, hh * 0.36, 11), "#05070a")
             for k in range(7):
@@ -105,10 +108,9 @@ def car(s, x, w, lit, seed):
         gap = 9 if ajar else 0
         s.rect(k + 1, y + 16, 38, 134, dark if not lit else "#6c6648")
         if ajar:
-            silhouettes(s, k + 20, y + 142, "#0b0c0c", 1, 70)
-            if not lit:
-                s.rect(k + 18, y + 75, 1, 1, "#d8503c")
-                s.rect(k + 21, y + 75, 1, 1, "#d8503c")
+            s.rect(k + 19, y + 24, 1, 118, shade(inside, 0.5))  # 안쪽 손잡이 기둥
+            s.rect(k + 20, y + 24, 1, 118, shade(inside, 0.8))
+            s.splat(k + 20, y + 120, 8, "#4c1418")
         for u in (0, 1):
             dx = k + 1 + u * 20 + (gap if u else -gap)
             dw = 18
@@ -192,32 +194,111 @@ def train():
     car(s, 810, 474, False, 2)
     s.rect(324, 70, 6, 130, "#0a0c0e")
     s.rect(804, 70, 6, 130, "#0a0c0e")
-    # 맨 앞 운전실
-    x, y = 1284, 58
-    s.poly([(x, y - 9), (x + 34, y - 6), (x + 56, y + 24), (x + 64, y + 78), (x + 64, y + 142), (x, y + 150)], "#59656c")
-    s.poly([(x + 6, y + 8), (x + 32, y + 9), (x + 49, y + 32), (x + 54, y + 66), (x + 6, y + 66)], "#0a0e11")
-    s.line(x + 34, y - 6, x + 56, y + 24, "#90a0a8")
-    s.line(x + 56, y + 24, x + 64, y + 78, "#90a0a8")
-    for k in range(9):
-        t = k / 9 * math.tau
-        s.line(x + 28, y + 36, x + 28 + math.cos(t) * 17, y + 36 + math.sin(t) * 19, "#7c9298")
-    s.splat(x + 28, y + 40, 12, "#5a1418")
-    s.rect(x, y + 80, 64, 7, LINE)
-    s.box(x + 46, y + 96, 15, 10, "#3a4248")
-    s.rect(x + 49, y + 98, 11, 6, "#ffe9b0")
-    s.rect(x + 40, y + 124, 26, 18, "#2a3034")
+    tunnel(s, 1300, w)
+    cab(s, 1284, 58)
     # 선로 위에 떨어진 것들
     for a, c in ((1420, "#5a4a3c"), (1530, "#4a5058"), (1700, "#5a4a3c")):
         s.poly(blob(r, a, 196, 26, 9), shade(c, 0.6))
         s.poly(blob(r, a + 4, 191, 17, 7), c)
         s.bars(a, 186, 3)
-    sheet_body(s, 1590, 194, 60, "#6c706c")
     xx, yy = grid(w, h)
     L = np.zeros((h, w, 3)) + np.array([0.4, 0.47, 0.5])
     for x, y0, rr, p, col in ((570, 100, 300, 0.85, (1.0, 0.92, 0.66)), (1360, 160, 170, 1.2, WARM), (140, 110, 170, 0.25, COLD), (1040, 110, 180, 0.3, COLD)):
         d = np.hypot(xx - x, (yy - TOP - y0) * 1.2) / rr
         L += (p * np.clip(1 - d, 0, 1) ** 1.4)[..., None] * np.array(col)
     save_alpha(s, "subway_mid.png", light=L)
+
+
+
+def tunnel(s, x0, x1):
+    """열차 앞쪽 굴의 벽. 콘크리트 조각판, 전선 받침, 대피 자리, 역 이름"""
+    r = s.r
+    s.im.paste(surface(x1 - x0, 134, "#4a5456", 46, 34, 33, shift=False, lost=0.0, dirt=1.2), (x0, TOP + 44))
+    s.rect(x0, 44, x1 - x0, 14, "#1a2022")
+    for x in range(x0 + 30, x1, 92):  # 전선 받침
+        s.box(x, 62, 4, 48, "#5c686c")
+        for k in range(4):
+            s.rect(x - 4, 68 + k * 11, 12, 2, "#38444a")
+            s.rect(x - 4, 68 + k * 11, 12, 1, "#7c8a8e")
+    for k, c in enumerate(("#2c3436", "#5a3c30", "#2c3436", "#3c4a40")):
+        for x in range(x0, x1, 2):
+            sag = abs(math.sin((x - x0 - 32) / 92 * math.pi)) * 5
+            s.rect(x, 65 + k * 11 + sag, 2, 3, c)
+            s.rect(x, 65 + k * 11 + sag, 2, 1, shade(c, 1.7))
+    s.rect(x0, 126, x1 - x0, 3, "#6c7678")  # 난간
+    s.rect(x0, 129, x1 - x0, 1, "#1c2224")
+    for x in range(x0 + 14, x1, 46):
+        s.rect(x, 126, 2, 52, "#56625f")
+    for x in (x0 + 150, x0 + 420):  # 대피 자리와 비상등
+        s.rect(x, 96, 32, 82, "#0a0d0f")
+        s.box(x - 3, 93, 38, 4, "#6c787a")
+        s.rect(x - 3, 97, 3, 81, "#5a6668")
+        s.rect(x + 32, 97, 3, 81, "#363f42")
+        s.rect(x + 6, 116, 1, 62, "#66757a")  # 사다리
+        s.rect(x + 18, 116, 1, 62, "#66757a")
+        for k in range(7):
+            s.rect(x + 6, 122 + k * 8, 13, 1, "#7c8a8e")
+        s.box(x + 9, 84, 14, 8, "#2c5a40")
+        s.rect(x + 11, 86, 10, 4, "#8ce0a8")
+    x = x0 + 220
+    s.box(x, 134, 84, 26, "#8c988e")  # 선로 쪽 역 이름
+    s.rect(x + 2, 136, 80, 22, "#b4b8a4")
+    s.rect(x + 2, 150, 80, 4, LINE)
+    s.oval(x + 42, 152, 3, 3, "#e8e8dc")
+    s.text(x + 31, 136, "희주", "#1c2426")
+    s.text(x + 6, 140, "태호", "#5c6460", TINY)
+    s.text(x + 62, 140, "서연", "#5c6460", TINY)
+    s.splat(x + 60, 146, 9, "#5a1418")
+    for x, t in ((x0 + 108, "12"), (x0 + 330, "13"), (x0 + 520, "14")):  # 거리 표지
+        s.box(x, 136, 16, 12, "#a89038")
+        s.text(x + 3, 137, t, "#1e1c16", TINY)
+    for x in range(x0 + 70, x1, 130):  # 물자국
+        for k in range(9):
+            s.rect(x + k * 2 + r.randint(-3, 3), 112, 1, r.randint(20, 62), "#262e2e")
+    s.rect(x0, 172, x1 - x0, 6, "#2c3436")  # 물길
+    s.rect(x0, 172, x1 - x0, 1, "#5c686a")
+
+
+def cab(s, x, y):
+    """맨 앞 운전실. 행선판, 와이퍼, 전조등, 찌그러진 문"""
+    s.poly([(x, y - 9), (x + 40, y - 7), (x + 60, y + 14), (x + 68, y + 78), (x + 68, y + 142), (x, y + 150)], "#66727a")
+    s.poly([(x + 60, y + 90), (x + 68, y + 78), (x + 68, y + 142), (x, y + 150), (x, y + 128), (x + 56, y + 122)], "#465258")
+    s.line(x, y - 9, x + 40, y - 7, "#9caab0")
+    s.line(x + 40, y - 7, x + 60, y + 14, "#90a0a8")
+    s.line(x + 60, y + 14, x + 68, y + 78, "#90a0a8")
+    # 기관사 문
+    s.rect(x + 3, y + 10, 20, 128, "#2c363a")
+    s.rect(x + 4, y + 11, 18, 126, "#747f86")
+    s.rect(x + 7, y + 20, 12, 34, "#0a0e11")
+    s.line(x + 8, y + 50, x + 13, y + 22, "#3c4c52")
+    s.rect(x + 5, y + 66, 2, 12, "#c0c8c8")
+    s.poly([(x + 8, y + 96), (x + 17, y + 92), (x + 20, y + 104), (x + 11, y + 109)], "#58646a")
+    s.line(x + 8, y + 96, x + 17, y + 92, "#98a6ac")
+    # 행선판
+    s.poly([(x + 28, y - 3), (x + 44, y - 1), (x + 55, y + 11), (x + 28, y + 11)], "#14181a")
+    s.text(x + 30, y, "회송", "#e08a34", TINY)
+    # 앞 유리
+    s.poly([(x + 27, y + 15), (x + 57, y + 15), (x + 61, y + 34), (x + 63, y + 68), (x + 27, y + 68)], "#22292d")
+    s.poly([(x + 29, y + 17), (x + 55, y + 17), (x + 59, y + 35), (x + 61, y + 66), (x + 29, y + 66)], "#0a0e11")
+    s.rect(x + 29, y + 60, 32, 6, "#1c2428")
+    for k in range(4):
+        s.rect(x + 32 + k * 5, y + 62, 2, 1, ["#8c3c30", "#4c7c5c", "#a08c40", "#5c686c"][k])
+    for k in range(9):
+        t = k / 9 * math.tau
+        s.line(x + 45, y + 38, x + 45 + math.cos(t) * 13, y + 38 + math.sin(t) * 18, "#7c9298")
+    s.line(x + 33, y + 68, x + 47, y + 44, "#2c363a", 2)
+    s.line(x + 38, y + 60, x + 51, y + 36, "#8a989c")
+    s.splat(x + 45, y + 42, 10, "#5a1418")
+    s.poly([(x + 23, y + 80), (x + 68, y + 80), (x + 68, y + 87), (x + 23, y + 87)], LINE)
+    s.rect(x + 23, y + 88, 45, 2, "#b4a878")
+    s.text(x + 28, y + 91, "3031", "#c8ccc0", TINY)
+    s.box(x + 48, y + 101, 18, 12, "#2c363a")
+    s.rect(x + 50, y + 103, 8, 8, "#ffe9b0")
+    s.rect(x + 51, y + 104, 3, 3, "#fffbe8")
+    s.rect(x + 60, y + 104, 5, 6, "#7a2420")
+    s.rect(x + 26, y + 126, 44, 14, "#2a3034")
+    s.rect(x + 26, y + 126, 44, 1, "#6c787c")
+    s.box(x + 66, y + 128, 9, 7, "#4a5458")
 
 
 def ceiling(s, em):
@@ -273,8 +354,9 @@ def pillar(s, x, no):
             for k in range(4):
                 a, b = x - 12 + (k % 2) * 13, 124 + (k // 2) * 17 + k
                 p.rect(a, b, 10, 13, ["#a8a48c", "#8c8874", "#b0a08c", "#98988c"][k])
-                p.oval(a + 5, b + 4, 2, 2, "#4c443c")
-                p.rect(a + 2, b + 8, 6, 1, "#5c5648")
+                p.rect(a + 2, b + 2, 6, 2, ["#7a3430", "#3c4a50", "#3c4a50", "#7a3430"][k])
+                p.rect(a + 2, b + 6, 6, 1, "#5c5648")
+                p.rect(a + 2, b + 8, 5, 1, "#5c5648")
                 p.rect(a + 2, b + 10, 4, 1, "#5c5648")
         else:
             p.splat(x, 140, 10, "#561519")
@@ -296,37 +378,103 @@ def bench(s, x, w):
 
 
 def kiosk(s, em, x):
-    """무너지다 만 매점"""
+    """무너지다 만 매점. 왼쪽은 신문, 가운데는 과자와 껌, 오른쪽은 음료 냉장고"""
     r = s.r
     w = 138
     with s.bit(x - 6, 92, x + w + 6, 214, (6, 2)) as b:
         b.box(x, 96, w, 114, "#4c4438")
-        b.rect(x + 5, 122, w - 10, 48, "#14130f")
-        for j in range(3):  # 안쪽 선반과 남은 물건
-            y = 134 + j * 13
-            b.rect(x + 7, y, w - 14, 2, "#6a5a44")
-            for k in range(x + 9, x + w - 12, 4):
-                if r.random() < 0.62 - j * 0.12:
-                    n = r.randint(5, 9)
-                    c = r.choice(["#8c4436", "#4c7c68", "#a4904c", "#546c94", "#8c8c80", "#7c4c6c"])
-                    b.rect(k, y - n, 3, n, c)
-                    b.rect(k, y - n, 3, 1, shade(c, 1.5))
-        b.rect(x + 56, 142, 28, 28, "#0c0b0a")
-        b.poly([(x + 60, 170), (x + 61, 156), (x + 66, 150), (x + 74, 151), (x + 79, 157), (x + 80, 170)], "#1f1b1a")  # 안에 숨은 것
-        b.oval(x + 70, 147, 5, 6, "#1f1b1a")
-        b.box(x - 3, 170, w + 6, 8, "#7c6c54")
+        b.rect(x + 5, 122, w - 10, 48, "#17150f")
+        b.rect(x + 5, 122, w - 10, 3, "#0b0a08")
+        for j in range(3):  # 안쪽 선반: 봉지 과자, 상자, 통조림
+            y = 136 + j * 13
+            b.rect(x + 7, y, 58, 2, "#7a6648")
+            b.rect(x + 7, y + 2, 58, 1, "#2c2418")
+            k = x + 9
+            while k < x + 60:
+                c = r.choice(["#94483a", "#4c7c68", "#ac964c", "#546c94", "#8c8c80", "#7c4c6c"])
+                if r.random() < 0.16:
+                    k += 6
+                    continue
+                if j == 0:  # 봉지
+                    b.poly([(k, y), (k, y - 7), (k + 1, y - 9), (k + 6, y - 9), (k + 7, y - 7), (k + 7, y)], c)
+                    b.rect(k, y - 9, 7, 1, shade(c, 1.6))
+                    b.rect(k + 2, y - 6, 3, 3, shade(c, 1.7))
+                    k += 9
+                elif j == 1:  # 상자
+                    n = r.randint(5, 8)
+                    b.rect(k, y - n, 6, n, c)
+                    b.rect(k, y - n, 6, 1, shade(c, 1.5))
+                    b.rect(k + 1, y - n + 2, 4, 1, "#d8d0b0")
+                    b.rect(k + 5, y - n, 1, n, shade(c, 0.6))
+                    k += 7
+                else:  # 통조림
+                    b.rect(k, y - 6, 4, 6, "#8c9490")
+                    b.rect(k, y - 5, 4, 3, c)
+                    b.rect(k, y - 6, 1, 6, "#c0c8c0")
+                    k += 5
+            for q in range(5):  # 값표
+                b.rect(x + 11 + q * 11, y, 5, 2, "#d0c48c")
+        # 음료 냉장고
+        b.box(x + 69, 126, 27, 44, "#5c666a")
+        b.rect(x + 71, 128, 23, 40, "#121a1c")
+        for j in range(4):
+            y = 137 + j * 10
+            b.rect(x + 71, y, 23, 1, "#6c787c")
+            for k in range(7):
+                if r.random() < 0.72:
+                    c = r.choice(["#8c3c30", "#3c7860", "#a08c40", "#4c6494", "#a0a094"])
+                    b.rect(x + 72 + k * 3, y - 6, 2, 6, c)
+                    b.rect(x + 72 + k * 3, y - 7, 1, 1, "#c8ccbc")
+        b.rect(x + 82, 128, 1, 40, "#48545a")
+        b.line(x + 73, 160, x + 81, 131, "#8aa4a8")
+        b.rect(x + 80, 146, 1, 8, "#b0bcbc")
+        for k in range(5):  # 줄에 집게로 매단 과자
+            c = ["#a4503c", "#ac964c", "#4c7c68", "#7c5474", "#546c94"][k]
+            b.rect(x + 13 + k * 12, 122, 1, 3, "#8c8c80")
+            b.rect(x + 11 + k * 12, 125, 5, 4, c)
+        b.box(x - 3, 170, w + 6, 8, "#8a785c")
+        b.rect(x - 2, 172, w + 4, 1, "#6a5a44")
+        # 판매대 위: 계산기, 껌 상자, 라이터 통
+        b.poly([(x + 36, 170), (x + 37, 162), (x + 41, 159), (x + 54, 159), (x + 55, 170)], "#4a5254")
+        b.rect(x + 41, 160, 11, 4, "#1a2422")
+        b.rect(x + 43, 161, 5, 1, "#5c9a7c")
+        for q in range(8):
+            b.rect(x + 40 + q % 4 * 3, 166 + q // 4 * 2, 2, 1, "#a8b0a8")
+        for k, c in enumerate(("#4c8c70", "#b0a04c", "#a04c44")):
+            b.box(x + 8 + k * 9, 164, 8, 6, c)
+            b.rect(x + 9 + k * 9, 165, 6, 1, "#dcd8c0")
         b.box(x, 178, w, 32, "#5a4a3c")
-        for k in range(4, w - 20, 27):  # 앞에 꽂힌 잡지
-            b.rect(x + k, 182, 23, 22, "#2a241e")
+        # 앞: 신문 꽂이와 잡지, 아이스크림통
+        for k in range(3):
+            b.rect(x + 5 + k * 17, 181, 15, 25, "#2a241e")
+            c = ["#a8a494", "#989484", "#b0aa94"][k]
+            b.poly([(x + 6 + k * 17, 183), (x + 18 + k * 17, 183), (x + 19 + k * 17, 204), (x + 6 + k * 17, 204)], c)
+            b.rect(x + 7 + k * 17, 185, 10, 2, "#2c2a28")
+            b.rect(x + 7 + k * 17, 189, 5, 6, "#6c6a60")
+            for q in range(5):
+                b.rect(x + 13 + k * 17, 189 + q * 2, 5, 1, "#7c7a6c")
+            for q in range(3):
+                b.rect(x + 7 + k * 17, 197 + q * 2, 11, 1, "#7c7a6c")
+        for k in range(3):
+            b.rect(x + 57 + k * 14, 181, 13, 25, "#2a241e")
             for q in range(2):
-                c = r.choice(["#8a4a3c", "#4a6a7c", "#8c8050", "#6c5a74", "#a09c88"])
-                b.rect(x + k + 1 + q * 11, 184 + q, 10, 14, c)
-                b.rect(x + k + 2 + q * 11, 186 + q, 8, 2, shade(c, 1.6))
-                b.oval(x + k + 6 + q * 11, 193 + q, 2, 2, shade(c, 0.6))
+                c = r.choice(["#8a4a3c", "#4a6a7c", "#8c8050", "#6c5a74"])
+                y = 183 + q * 11
+                b.rect(x + 58 + k * 14, y, 11, 10, c)
+                b.rect(x + 59 + k * 14, y + 1, 9, 2, shade(c, 1.7))
+                b.rect(x + 60 + k * 14, y + 5, 5, 3, shade(c, 0.55))
+        b.box(x + 101, 180, 33, 28, "#8c9c9c")
+        b.rect(x + 102, 181, 31, 5, "#324044")
+        b.line(x + 104, 185, x + 109, 181, "#8cacb0")
+        b.rect(x + 102, 190, 31, 3, "#3c6c84")
+        b.poly([(x + 112, 205), (x + 115, 194), (x + 121, 194), (x + 124, 205)], "#a05444")
+        b.oval(x + 118, 194, 4, 3, "#c8c4b0")
         b.box(x - 4, 96, w + 8, 21, "#7c2c28")
         b.rect(x - 2, 98, w + 4, 2, "#b04c40")
         b.text(x + 14, 101, "HJ 매점", "#f0e2c0")
-        b.poly([(x + 88, 98), (x + 116, 98), (x + 108, 106), (x + 112, 115), (x + 90, 115), (x + 96, 107)], "#241414")
+        b.poly([(x + 72, 103), (x + 70, 111), (x + 78, 111), (x + 77, 103)], "#d8ccac")  # 컵
+        b.rect(x + 71, 105, 6, 3, "#a86c3c")
+        b.poly([(x + 96, 98), (x + 116, 98), (x + 108, 106), (x + 112, 115), (x + 98, 115), (x + 102, 107)], "#241414")
         for k in range(0, w + 8, 10):  # 차양
             n = r.randint(6, 12)
             c = "#8a3a30" if k // 10 % 2 else "#9c9480"
@@ -335,30 +483,54 @@ def kiosk(s, em, x):
         for k in range(0, 44, 5):
             b.line(x + 98, 121 + k, x + 133, 127 + k, "#343a3e")
             b.line(x + 98, 120 + k, x + 133, 126 + k, "#7c8488")
-    s.splat(x + 40, 188, 11, "#5a1519")
-    for k in range(16):  # 쏟아진 물건
+        b.poly([(x + 108, 134), (x + 125, 137), (x + 124, 152), (x + 107, 149)], "#a8a48c")  # 셔터에 붙인 종이
+        b.text(x + 109, 138, "휴업", "#6a2420", TINY)
+    s.splat(x + 28, 190, 9, "#5a1519")
+    for k in range(20):  # 쏟아진 물건
         c = r.choice(["#8c4436", "#4c7c68", "#a4904c", "#546c94", "#a8a898"])
         s.rect(x + r.randint(-6, w + 14), 209 + r.randint(0, 9), r.randint(2, 5), 2, c)
 
 
+def bins(s, x):
+    """분리수거함 두 칸"""
+    with s.bit(x, 168, x + 32, 214, (4, 1)) as b:
+        for k, (c, t) in enumerate((("#4a6a7c", "캔"), ("#6c7460", "종이"))):
+            a = x + k * 16
+            b.box(a, 174, 15, 36, c)
+            b.poly([(a, 174), (a + 2, 170), (a + 12, 170), (a + 14, 174)], shade(c, 1.25))
+            b.rect(a + 3, 177, 9, 5 if k == 0 else 3, "#0c1012")
+            b.rect(a + 1, 186, 13, 10, shade(c, 1.5))
+            b.text(a + (4 if k == 0 else 1), 186, t, "#1c2426", TINY)
+            b.rect(a + 2, 206, 11, 1, shade(c, 0.5))
+        b.poly([(x + 20, 178), (x + 27, 175), (x + 30, 179), (x + 24, 181)], "#a8a48c")
+
+
 def route_map(s, x, y):
-    with s.bit(x, y, x + 96, y + 52) as b:
+    """벽에 붙은 안내판: 노선도. 태호, 희주, 서연이 이어진다"""
+    with s.bit(x, y, x + 96, y + 60) as b:
         b.box(x, y, 96, 52, "#3a464a")
         b.rect(x + 3, y + 3, 90, 46, "#a4a694")
-        b.rect(x + 3, y + 3, 90, 8, LINE)
+        b.rect(x + 3, y + 3, 90, 9, LINE)
         b.text(x + 6, y + 3, "노선도", "#dfe4d4", TINY)
-        lines = [("#2f7f86", [(8, 22), (30, 22), (44, 32), (88, 32)]), ("#a8502c", [(14, 44), (30, 38), (56, 38), (70, 18), (88, 18)]), ("#6c7a34", [(22, 14), (22, 34), (40, 45), (84, 45)])]
-        for c, pts in lines:
+        b.oval(x + 86, y + 7, 3, 3, "#dfe4d4")
+        b.rect(x + 86, y + 6, 1, 3, LINE)
+        for c, pts in (("#a8502c", [(8, 44), (28, 44), (38, 36), (62, 36), (72, 41), (90, 41)]), ("#6c7a34", [(16, 15), (16, 32), (30, 46), (88, 46)])):
             for p, q in zip(pts, pts[1:]):
                 b.line(x + p[0], y + p[1], x + q[0], y + q[1], c, 2)
-                for t in (0, 0.34, 0.67):
+                for t in (0, 0.5):
                     b.rect(x + p[0] + (q[0] - p[0]) * t - 1, y + p[1] + (q[1] - p[1]) * t - 1, 3, 3, "#ecebdc")
-                    b.rect(x + p[0] + (q[0] - p[0]) * t, y + p[1] + (q[1] - p[1]) * t, 1, 1, "#22282a")
-        b.oval(x + 44, y + 32, 3, 3, "#c03028")
-        for px, py in ((34, 14), (58, 26), (48, 40), (72, 24), (64, 49)):
-            b.rect(x + px, y + py, 8, 1, "#5c6058")
-        b.poly([(x + 93, y + 3), (x + 70, y + 3), (x + 93, y + 20)], "#6c6c60")
-    s.splat(x + 26, y + 34, 8, "#5c1418")
+        b.rect(x + 8, y + 25, 82, 3, LINE)
+        for k, n in enumerate(("태호", "희주", "서연")):
+            a = x + 20 + k * 28
+            b.oval(a, y + 26, 3, 3, "#22282a")
+            b.oval(a, y + 26, 2, 2, "#c03028" if k == 1 else "#ecebdc")
+            b.text(a - 8, y + 14, n, "#8a2420" if k == 1 else "#2c3230", TINY)
+        b.poly([(x + 93, y + 49), (x + 93, y + 34), (x + 82, y + 49)], "#6c6c60")
+        b.rect(x + 14, y + 52, 68, 6, "#7c8478")  # 점자 안내
+        for k in range(16):
+            b.rect(x + 17 + k * 4, y + 54 + k % 2 * 2, 1, 1, "#c8ccbc")
+            b.rect(x + 19 + k * 4, y + 54, 1, 1, "#c8ccbc")
+    s.splat(x + 70, y + 40, 7, "#5c1418")
 
 
 def vending(s, em, x, c, lit, on=None):
@@ -415,12 +587,15 @@ def poster(s, x, y, kind):
             for k in range(7):
                 b.rect(x + 5 + k * 5, y + 42 + k % 3 * 3, 4, 1, "#7ca4ac")
             b.text(x + 6, y + 53, "떠나자", "#e4e4d0", TINY)
-        else:  # 사람 얼굴이 긁혀 나간 광고
-            b.poly([(x + 8, y + 50), (x + 13, y + 37), (x + 33, y + 37), (x + 38, y + 50)], "#2c3440")
-            b.oval(x + 23, y + 26, 9, 11, "#b09478")
-            b.poly([(x + 13, y + 24), (x + 15, y + 13), (x + 30, y + 12), (x + 34, y + 25), (x + 28, y + 18)], "#2a2220")
-            for k in range(9):
-                b.line(x + 12 + k * 2, y + 18 + k % 3 * 2, x + 18 + k * 2, y + 34 - k % 4, "#201c1a")
+        else:  # 펼친 책과 연필
+            b.poly([(x + 8, y + 26), (x + 22, y + 30), (x + 22, y + 48), (x + 8, y + 43)], "#c8c4ac")
+            b.poly([(x + 38, y + 26), (x + 24, y + 30), (x + 24, y + 48), (x + 38, y + 43)], "#a8a490")
+            for k in range(4):
+                b.line(x + 10, y + 30 + k * 4, x + 20, y + 33 + k * 4, "#7c7a68")
+                b.line(x + 26, y + 33 + k * 4, x + 36, y + 30 + k * 4, "#6c6a5c")
+            b.line(x + 17, y + 24, x + 31, y + 10, "#c8862c", 3)
+            b.line(x + 15, y + 26, x + 17, y + 24, "#e0ccaa", 2)
+            b.line(x + 30, y + 11, x + 32, y + 9, "#a84c4c", 3)
             b.text(x + 5, y + 53, "TH 학원", "#ece0b0", TINY)
         b.line(x + 6, y + 60, x + 22, y + 5, shade(c, 1.5))
         if kind != 1:
@@ -475,10 +650,23 @@ def doors(s, em, x0, x1):
                 s.rect(a + 1, 186, pw, 3, "#a88a30")
             if i == 3:
                 s.hole(x + 13, 91, 13, 117)
+            s.rect(x + 9, 88, 22, 9, "#1f4a54")  # 칸과 문 번호
+            s.text(x + 13, 88, "3-%d" % (i // 3 + 1), "#d8dcd0", TINY)
+            for u in (3, 24):  # 끼임 주의
+                a = x + u + (6 if i == 3 and u == 24 else 0)
+                if i != 3 or u == 3:
+                    s.poly([(a + 5, 151), (a, 160), (a + 10, 160)], "#c4a02c")
+                    s.rect(a + 5, 154, 1, 3, "#1c1a14")
+                    s.rect(a + 5, 158, 1, 1, "#1c1a14")
+            s.rect(x + 17, 128, 1, 16, "#a8b4b8")  # 손잡이
+            s.rect(x + 22 + (4 if i == 3 else 0), 128, 1, 16, "#a8b4b8")
         else:
             pane(s, x + 1, 92, ww - 2, 92, broken)
             s.box(x + 1, 187, ww - 2, 18, "#49565c")
-            s.rect(x + 6, 191, 10, 7, "#a88a30" if i % 2 else "#8a3c30")
+            s.box(x + 3, 170, ww - 6, 5, "#a83830")  # 비상문의 미는 막대
+            s.rect(x + 4, 171, ww - 8, 1, "#d87060")
+            s.rect(x + 2, 190, ww - 4, 11, "#b0b4a4")
+            s.text(x + 5, 190, "비상문", "#8a2420", TINY)
         for _ in range(r.randint(0, 2)):
             s.hand(x + r.randint(4, ww - 10), r.randint(110, 158), "#661a1e")
         x += ww + 5
@@ -493,8 +681,22 @@ def doors(s, em, x0, x1):
         for k in range(x0 + 108, x0 + 208, 2):
             for q in range(60, 77, 2):
                 b.rect(k, q, 1, 1, "#1c1410")
-    s.text(x0 + 32, 62, "승강문 3", "#d8dcd0")
-    s.text(x0 + 238, 62, "은솔숲 방면", "#d8dcd0")
+    # 문 위의 한 줄 노선도와 방면
+    s.rect(x0 + 20, 58, 80, 22, "#a8aea2")
+    s.rect(x0 + 20, 58, 80, 1, "#d0d4c8")
+    s.rect(x0 + 24, 74, 72, 2, LINE)
+    for k, n in enumerate(("태호", "희주", "서연")):
+        a = x0 + 34 + k * 26
+        s.oval(a, 74, 2, 2, "#22282a")
+        s.rect(a - 1, 73, 3, 3, "#c03028" if k == 1 else "#e8e8dc")
+        s.text(a - 8, 61, n, "#8a2420" if k == 1 else "#2c3230", TINY)
+    s.rect(x0 + 226, 58, 100, 22, "#1f4a54")
+    s.rect(x0 + 226, 58, 100, 1, "#5c8a92")
+    s.oval(x0 + 239, 69, 7, 7, "#b8bcae")
+    s.oval(x0 + 239, 69, 6, 6, LINE)
+    s.text(x0 + 237, 64, "3", "#f0f0e0", TINY)
+    s.text(x0 + 251, 62, "서연 방면", "#d8dcd0")
+    s.poly([(x0 + 322, 69), (x0 + 316, 65), (x0 + 316, 73)], "#d8dcd0")
 
 
 def collapse(s, x0, x1):
@@ -549,17 +751,28 @@ def collapse(s, x0, x1):
     for _ in range(12):
         a = x0 + r.uniform(0.2, 0.8) * (x1 - x0)
         s.line(a, 176, a + r.randint(-12, 12), 176 - r.randint(6, 26), "#7a4a36")
-    s.poly([(x0 + 66, 210), (x0 + 72, 200), (x0 + 84, 199), (x0 + 90, 210)], "#7e7a6c")  # 깔린 손
-    for k in range(4):
-        s.rect(x0 + 72 + k * 4, 194 + abs(k - 1), 2, 8, "#7e7a6c")
-    s.splat(x0 + 80, 208, 9, "#5a1418", False)
+    with s.bit(x0 + 46, 176, x0 + 104, 214) as b:  # 천장에서 떨어진 안내판
+        b.poly([(x0 + 50, 196), (x0 + 96, 182), (x0 + 101, 197), (x0 + 55, 211)], "#1f4a54")
+        b.line(x0 + 50, 196, x0 + 96, 182, "#7c9a9c")
+        b.poly([(x0 + 56, 200), (x0 + 82, 192), (x0 + 84, 197), (x0 + 58, 205)], "#a4a894")
+        b.oval(x0 + 91, 192, 4, 4, "#c4a83c")
 
 
 def edge(s, em, x0, x1):
-    """스크린도어가 없는 끝자락. 불 꺼진 선로가 그대로 드러난다"""
+    """스크린도어가 없는 끝자락. 불 꺼진 선로와 굴이 그대로 드러난다"""
     r = s.r
     s.hole(x0, 58, x1 - x0, 138)
     s.rect(x0, 36, x1 - x0, 22, "#3e494d")
+    s.rect(x0, 36, x1 - x0, 1, "#6c7a7e")
+    for x in range(x0 + 6, x1 - 6, 24):  # 천장 끝의 덮개판
+        s.rect(x, 40, 22, 13, "#48555a")
+        s.rect(x, 40, 22, 1, "#66757a")
+        s.rect(x + 2, 43, 1, 1, "#8a989c")
+        s.rect(x + 19, 43, 1, 1, "#8a989c")
+    for x in (x0 + 54, x0 + 198):  # 떨어진 덮개판 자리와 전선
+        s.rect(x, 40, 22, 13, "#0c1012")
+        for k in range(3):
+            s.line(x + 4 + k * 6, 50, x + 2 + k * 7, 68 + k * 5, ["#6a3a30", "#3c5a50", "#1c2022"][k])
     s.rect(x0, 56, x1 - x0, 3, "#161b1d")
     s.rust(x0, 59, x1 - x0, 9, "#3a2a24")
     s.rect(x0, 196, x1 - x0, 14, "#59615c")
@@ -572,18 +785,60 @@ def edge(s, em, x0, x1):
         a = r.randint(x0, x1 - 20)
         s.rect(a, 200, r.randint(6, 22), 9, "#4a4c46")
     s.splat(x0 + 190, 200, 13, "#5a1418", True)
-    with s.bit(x0 + 14, 150, x0 + 110, 212) as b:  # 쓰러진 난간과 공사 가림막
+    with s.bit(x0 + 14, 60, x0 + 58, 96, None) as b:  # 기관사용 거울과 감시 화면
+        b.rect(x0 + 34, 58, 2, 8, "#48545a")
+        b.box(x0 + 20, 66, 32, 23, "#3a4448")
+        b.rect(x0 + 22, 68, 28, 18, "#0c1416")
+        b.line(x0 + 24, 83, x0 + 32, 69, "#28383c")
+        for k in range(6):
+            a = k * 1.05
+            b.line(x0 + 40, 78, x0 + 40 + math.cos(a) * 8, 78 + math.sin(a) * 6, "#6c8488")
+    with s.bit(x0 + 14, 150, x0 + 110, 212) as b:  # 쓰러진 난간
         for k in range(4):
             b.rect(x0 + 18 + k * 28, 156 + (k == 3) * 16, 3, 54 - (k == 3) * 16, "#8a7a3c")
         b.line(x0 + 18, 158, x0 + 104, 160, "#a8964c", 3)
         b.line(x0 + 18, 178, x0 + 84, 180, "#a8964c", 3)
         b.line(x0 + 80, 180, x0 + 108, 200, "#a8964c", 3)
+        b.box(x0 + 24, 163, 50, 13, "#b0b0a0")
+        b.rect(x0 + 24, 163, 50, 2, "#a83830")
+        b.text(x0 + 27, 166, "출입금지", "#8a2420", TINY)
     tape(s, x0 + 104, 160, x0 + 300, 172)
+    with s.bit(x0 + 122, 172, x0 + 172, 214) as b:  # 비상 사다리 함
+        b.box(x0 + 126, 178, 42, 32, "#8a7430")
+        b.rect(x0 + 128, 180, 38, 1, "#c4aa54")
+        b.text(x0 + 131, 183, "사다리", "#1e1c16", TINY)
+        b.rect(x0 + 144, 196, 6, 4, "#3a3420")
+        for k in range(6):
+            b.poly([(x0 + 128 + k * 7, 208), (x0 + 131 + k * 7, 203), (x0 + 134 + k * 7, 203), (x0 + 131 + k * 7, 208)], "#24221a")
+    with s.bit(x0 + 178, 150, x0 + 246, 214) as b:  # 작업 수레와 공구
+        b.line(x0 + 236, 200, x0 + 243, 158, "#7c888c", 2)
+        b.line(x0 + 228, 200, x0 + 235, 158, "#5c686c", 2)
+        b.rect(x0 + 234, 156, 11, 3, "#a83830")
+        b.box(x0 + 182, 197, 58, 5, "#5c6a70")
+        for a in (x0 + 190, x0 + 231):
+            b.oval(a, 206, 4, 4, "#16191b")
+            b.oval(a, 206, 1, 1, "#8a9498")
+        b.box(x0 + 186, 184, 25, 13, "#9a3c30")  # 공구함
+        b.rect(x0 + 186, 188, 25, 1, "#5a201c")
+        b.rect(x0 + 193, 181, 11, 2, "#b0b4a8")
+        b.rect(x0 + 197, 187, 3, 3, "#c8c0a0")
+        b.poly([(x0 + 213, 197), (x0 + 214, 190), (x0 + 219, 186), (x0 + 225, 187), (x0 + 229, 192), (x0 + 231, 197)], "#c4a02c")  # 안전모
+        b.rect(x0 + 219, 187, 2, 8, "#ecd070")
+        b.rect(x0 + 211, 196, 21, 2, "#94781c")
+        b.line(x0 + 205, 183, x0 + 224, 172, "#8c9ca0", 2)
+    with s.bit(x0 + 256, 186, x0 + 274, 214) as b:  # 고깔
+        b.poly([(x0 + 258, 208), (x0 + 263, 188), (x0 + 267, 188), (x0 + 272, 208)], "#b4522c")
+        b.poly([(x0 + 260, 200), (x0 + 262, 194), (x0 + 268, 194), (x0 + 270, 200)], "#c8c8b8")
+        b.rect(x0 + 256, 208, 18, 3, "#8a3c20")
     with s.bit(x1 - 48, 88, x1 - 26, 198) as b:  # 신호등
         b.rect(x1 - 38, 128, 4, 70, "#3c464a")
+        b.rect(x1 - 38, 128, 1, 70, "#7c888c")
         b.box(x1 - 46, 92, 20, 38, "#262c30")
         for k in range(3):
             b.oval(x1 - 36, 98 + k * 12, 4, 4, ["#4a2420", "#4a4020", "#1e3c2c"][k])
+            b.rect(x1 - 41, 93 + k * 12, 11, 1, "#4c585e")
+        b.box(x1 - 43, 142, 14, 10, "#b0b4a4")
+        b.text(x1 - 41, 142, "12", "#22282a", TINY)
     em("sig").oval(x1 - 36, 98, 4, 4, "#ff4a34")
     em("sig").oval(x1 - 37, 97, 1, 1, "#ffd0b0")
 
@@ -614,31 +869,67 @@ def stairs(s, em, x0, x1):
         for k in range(5):
             a = x0 + 62 + k * 46
             b.line(a, 173 - k * 25, a, 202 - k * 27, "#6a787c", 2)
-    # 책상과 의자로 막은 더미
-    with s.bit(x0 + 96, 104, x0 + 272, 212) as b:
+    # 위층에서 새어 드는 빛과 반쯤 내려온 셔터
+    s.poly([(x0 + 238, 59), (x0 + 276, 59), (x0 + 276, 78), (x0 + 254, 84)], "#5a6c78")
+    for k in range(5):
+        s.line(x0 + 236, 60 + k * 3, x0 + 275, 60 + k * 3, "#8494a0" if k % 2 else "#3a464e")
+    # 벽의 광고틀과 출구 번호
+    with s.bit(x0 + 48, 74, x0 + 92, 122, (3, 2)) as b:
+        b.box(x0 + 50, 76, 40, 44, "#a8902c")
+        b.oval(x0 + 70, 92, 11, 11, "#1e1c16")
+        b.text(x0 + 66, 86, "2", "#e4c44c")
+        b.text(x0 + 55, 107, "출구", "#1e1c16", TINY)
+        b.poly([(x0 + 85, 112), (x0 + 79, 108), (x0 + 79, 116)], "#1e1c16")
+    with s.bit(x0 + 104, 72, x0 + 160, 104, (3, 2)) as b:  # 나가는 곳 안내
+        b.box(x0 + 106, 74, 52, 28, "#3a464a")
+        b.rect(x0 + 108, 76, 48, 24, "#a4a694")
+        for k, t in enumerate(("시장", "공원")):
+            b.rect(x0 + 111, 79 + k * 10, 7, 7, "#a8902c")
+            b.text(x0 + 113, 78 + k * 10, str(k + 1), "#1e1c16", TINY)
+            b.text(x0 + 122, 78 + k * 10, t, "#2c3230", TINY)
+    # 책상, 의자, 냉장고로 막은 더미
+    with s.bit(x0 + 92, 96, x0 + 274, 214) as b:
         def desk(a, c, t, w=58):
-            b.poly([(a, c), (a + w, c + t), (a + w, c + t + 5), (a, c + 5)], "#7c6248")
-            b.line(a, c, a + w, c + t, "#b0906c")
-            b.line(a + 4, c + 5, a + 2 - t * 0.4, c + 34, "#5c666a", 2)
-            b.line(a + w - 5, c + t + 5, a + w - 7 - t * 0.4, c + t + 34, "#5c666a", 2)
-            b.rect(a + 14, c + 6 + t * 0.4, 26, 11, "#54606a")
+            for q, n in ((4, 0), (w - 6, t)):
+                b.line(a + q, c + 5 + n, a + q - 2 - t * 0.4, c + 35 + n, "#7c888c", 2)
+                b.line(a + q + 2, c + 5 + n, a + q - t * 0.4, c + 35 + n, "#3c464a")
+            b.poly([(a + 10, c + 6 + t * 0.2), (a + w - 10, c + 6 + t * 0.8), (a + w - 10, c + 17 + t * 0.8), (a + 10, c + 17 + t * 0.2)], "#4a5860")
+            b.poly([(a, c), (a + w, c + t), (a + w, c + t + 5), (a, c + 5)], "#8a6c4c")
+            b.line(a, c, a + w, c + t, "#c09c74")
+            b.line(a, c + 5, a + w, c + t + 5, "#4a3826")
 
-        def chair(a, c, f):
-            b.line(a, c, a + 5 * f, c + 22, "#6a7478", 2)
-            b.poly([(a - 2, c), (a + 9, c - 3), (a + 12, c + 11), (a + 1, c + 14)], "#7c4a34")
-            b.poly([(a + 5 * f, c + 20), (a + 5 * f + 17, c + 17), (a + 5 * f + 18, c + 21), (a + 5 * f, c + 24)], "#7c4a34")
-            b.line(a + 5 * f + 15, c + 20, a + 5 * f + 18, c + 36, "#6a7478", 2)
-        desk(x0 + 104, 176, 0)
-        desk(x0 + 168, 174, 3, 66)
-        desk(x0 + 134, 140, -7, 62)
-        chair(x0 + 202, 128, 1)
-        chair(x0 + 112, 146, -1)
-        desk(x0 + 176, 112, 9, 54)
-        for k in range(3):
-            b.poly([(x0 + 100 + k * 40, 192 - k * 19), (x0 + 172 + k * 30, 168 - k * 17), (x0 + 173 + k * 30, 173 - k * 17), (x0 + 101 + k * 40, 197 - k * 19)], shade("#84684a", 1.0 - k * 0.1))
-    s.splat(x0 + 170, 158, 15, "#5c1519")
-    s.hand(x0 + 150, 166)
-    s.hand(x0 + 186, 122)
+        def chair(a, c, f, col="#8a5038"):
+            b.line(a, c, a + 5 * f, c + 22, "#7c888c", 2)
+            b.line(a + 5 * f, c + 22, a + 2 * f, c + 36, "#7c888c", 2)
+            b.poly([(a - 2, c), (a + 9, c - 3), (a + 12, c + 11), (a + 1, c + 14)], col)
+            b.line(a - 2, c, a + 9, c - 3, shade(col, 1.5))
+            b.poly([(a + 5 * f, c + 20), (a + 5 * f + 17, c + 17), (a + 5 * f + 18, c + 21), (a + 5 * f, c + 24)], col)
+            b.line(a + 5 * f, c + 20, a + 5 * f + 17, c + 17, shade(col, 1.5))
+            b.line(a + 5 * f + 15, c + 20, a + 5 * f + 18, c + 36, "#7c888c", 2)
+        # 옆으로 쓰러진 음료 냉장고
+        b.box(x0 + 176, 178, 86, 32, "#7c3c34")
+        b.rect(x0 + 180, 182, 58, 24, "#10181a")
+        for k in range(5):
+            b.rect(x0 + 191 + k * 11, 182, 1, 24, "#5c686c")
+        b.line(x0 + 184, 204, x0 + 200, 183, "#6a8488")
+        b.rect(x0 + 243, 184, 14, 20, "#a89c80")
+        desk(x0 + 104, 176, 0, 66)
+        chair(x0 + 114, 141, -1)
+        desk(x0 + 142, 144, -5, 62)
+        chair(x0 + 206, 110, 1, "#5a6c5c")
+        desk(x0 + 200, 146, 4, 58)
+        chair(x0 + 160, 111, -1)
+        b.poly([(x0 + 128, 204), (x0 + 236, 136), (x0 + 239, 141), (x0 + 131, 209)], "#9a7a54")  # 엇질러 박은 널
+        b.line(x0 + 128, 204, x0 + 236, 136, "#c8a478")
+        b.poly([(x0 + 158, 132), (x0 + 252, 196), (x0 + 249, 201), (x0 + 155, 137)], "#8a6c4a")
+        b.line(x0 + 158, 132, x0 + 252, 196, "#b8946c")
+        for u, v in ((136, 201), (230, 142), (164, 138), (244, 193)):
+            b.rect(x0 + u, v, 1, 1, "#d8dcd0")
+        b.box(x0 + 174, 160, 38, 18, "#b0b0a0")
+        b.rect(x0 + 174, 160, 38, 2, "#a83830")
+        b.text(x0 + 184, 165, "폐쇄", "#8a2420", TINY)
+    s.splat(x0 + 158, 186, 12, "#5c1519")
+    s.hand(x0 + 122, 184)
     # 보관함
     with s.bit(x0 + 296, 114, x0 + 398, 212, (4, 1)) as b:
         for i in range(4):
@@ -656,6 +947,39 @@ def stairs(s, em, x0, x1):
                     b.rect(a + 18, c + 15, 2, 5, "#b0b4a8")
                     b.rect(a + 5, c + 24, 13, 1, shade(col, 0.6))
                     b.rect(a + 5, c + 26, 13, 1, shade(col, 0.6))
+
+
+def phone(s, em, x, y):
+    """비상 전화와 심장충격기 함"""
+    with s.bit(x, y - 40, x + 13, y + 26, (3, 1)) as b:
+        b.box(x, y, 12, 24, "#a88a30")
+        b.rect(x + 2, y + 3, 4, 14, "#22282a")
+        b.rect(x + 8, y + 5, 2, 2, "#c03028")
+        b.rect(x + 7, y + 10, 4, 5, "#d8d4bc")
+        b.rect(x + 2, y + 20, 8, 1, "#5c4a18")
+
+
+def rescue(s, x, y):
+    """구호용품 보관함: 비상 마스크, 물, 손전등"""
+    with s.bit(x, y, x + 34, y + 72, (4, 1)) as b:
+        b.box(x, y, 34, 70, "#a8aca0")
+        b.rect(x + 2, y + 2, 30, 10, "#a83830")
+        b.text(x + 5, y + 3, "구호함", "#f0ead8", TINY)
+        b.rect(x + 3, y + 15, 28, 45, "#141c1e")
+        for j in range(3):
+            b.rect(x + 3, y + 28 + j * 15, 28, 1, "#7c8a8e")
+        for k in range(4):  # 마스크 봉지
+            if k != 2:
+                b.rect(x + 5 + k * 6, y + 19, 5, 9, "#b0803c")
+                b.rect(x + 5 + k * 6, y + 21, 5, 2, "#e0c890")
+        for k in range(5):  # 물병
+            if k not in (1, 4):
+                b.rect(x + 5 + k * 5, y + 35, 3, 8, "#6c9cac")
+                b.rect(x + 5 + k * 5, y + 34, 3, 1, "#c8d8d8")
+        b.rect(x + 6, y + 51, 9, 4, "#c4a02c")
+        b.rect(x + 15, y + 50, 3, 6, "#d8dcd0")
+        b.line(x + 6, y + 57, x + 18, y + 17, "#5c7478")
+        b.rect(x + 4, y + 63, 26, 2, "#7c8478")
 
 
 def tube(s, em, x, state, on=None):
@@ -692,11 +1016,10 @@ def platform():
     kiosk(s, em, 58)
     route_map(s, 214, 104)
     bench(s, 214, 90)
-    with s.bit(270, 170, 330, 216) as b:
-        slumped(b, 312, 211, "#5a6a54", "#46485a", "#2a201c", -1)
+    bins(s, 306)
     em().rect(180, 121, 5, 3, "#ffe0a0")
     st.light(150, 140, 74, 0.8, WARM)
-    sign(s, em, 208, 56, 104, "새벽골", sub="승강장")
+    sign(s, em, 208, 56, 104, "희주", sub="승강장")
 
     doors(s, em, 345, 690)
 
@@ -707,10 +1030,14 @@ def platform():
         b.rect(773, 118, 158, 6, LINE)
         b.oval(852, 121, 5, 5, "#d8dccc")
         b.oval(852, 121, 3, 3, "#a03028")
-        b.text(834, 102, "새벽골", "#1c2426")
-        b.text(778, 107, "무영", "#4c5450", TINY)
-        b.text(902, 107, "은솔숲", "#4c5450", TINY)
-        b.poly([(916, 101), (931, 101), (931, 129), (921, 129), (925, 116)], "#4a4c44")
+        b.text(840, 102, "희주", "#1c2426")
+        b.text(788, 107, "태호", "#4c5450", TINY)
+        b.text(896, 107, "서연", "#4c5450", TINY)
+        for a, t in ((778, -1), (926, 1)):  # 앞뒤 역 화살표
+            b.poly([(a + 3 * t, 111), (a - 2 * t, 107), (a - 2 * t, 115)], "#4c5450")
+        for k in range(12):  # 역 번호와 로마자
+            b.rect(841 + k * 2, 127, 1, 1, "#6c746c")
+        b.poly([(922, 129), (931, 129), (931, 119), (926, 123)], "#4a4c44")
     s.splat(800, 116, 10, "#64161a")
     s.hand(882, 126, "#64161a")
     vending(s, em, 722, "#7c3430", True)
@@ -728,6 +1055,7 @@ def platform():
     em().rect(966, 146, 5, 3, "#ff5a40")
     st.light(968, 147, 46, 0.7, RED)
 
+    phone(s, em, 992, 150)
     collapse(s, 1028, 1350)
     edge(s, em, 1366, 1690)
     stairs(s, em, 1706, 2100)
@@ -753,10 +1081,16 @@ def platform():
         bag(b, 566, 214, "#4a5a4c", 0)
         bag(b, 640, 213, "#6a4a3c", 2)
         bag(b, 590, 215, "#54485a", 1)
-    with s.bit(900, 196, 960, 222) as b:
-        sheet_body(b, 902, 216, 54)
+    with s.bit(890, 186, 960, 222) as b:  # 쏟아진 물건 상자
+        b.box(896, 196, 30, 20, "#7a6448")
+        b.rect(909, 196, 4, 20, "#a08c60")
+        b.poly([(896, 196), (890, 190), (904, 189), (909, 196)], "#94795a")
+        b.poly([(913, 196), (918, 189), (932, 191), (926, 196)], "#94795a")
+        for k, c in enumerate(("#8c4436", "#546c94", "#a4904c")):
+            b.box(932 + k * 8, 210 - k % 2 * 2, 6, 6 + k % 2 * 2, c)
     with s.bit(1690, 186, 1740, 222) as b:
         bag(b, 1716, 215, "#5a4438", 0)
+    rescue(s, 1962, 134)
     with s.bit(1984, 180, 2090, 224) as b:
         for k, c in enumerate(("#4c5a48", "#6a3c30")):
             b.box(2004 + k * 26, 190, 20, 28, c)
@@ -783,6 +1117,14 @@ def platform():
         f.rect(x + 2, G + 12, 2, 2, "#b49a48")
         if x % 25 == 3:
             f.rect(x, G + 8, 1, 8, "#5a4a24")
+    for x in (348, 470, 592):  # 문 앞의 타는 자리
+        f.rect(x + 4, G + 18, 34, 10, "#8a7230")
+        for a in range(x + 5, x + 37, 4):
+            f.rect(a, G + 20, 2, 1, "#b49a48")
+            f.rect(a, G + 24, 2, 1, "#b49a48")
+        for u in (-9, 43):
+            f.poly([(x + u, G + 26), (x + u + 7, G + 26), (x + u + 4, G + 19)], "#a8aca0")
+            f.rect(x + u + 2, G + 27, 4, 7, "#a8aca0")
     for _ in range(34):
         f.rect(r.randint(28, 2060), G + 8, r.randint(6, 40), 8, r.choice(["#4a4c44", "#50524a", "#3c403c"]))
     for _ in range(60):

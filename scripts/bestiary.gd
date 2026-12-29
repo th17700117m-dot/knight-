@@ -6,14 +6,14 @@ extends RefCounted
 const FOES := {
 	"walker": ["일반 좀비", "머리", "머리를 맞고 버티면 팔로 얼굴을 가린다"],
 	"runner": ["질주 좀비", "다리. 맞으면 느리게 기어 온다", "빠르게 달려와 뛰어 덮친다"],
-	"dog": ["좀비 개", "다리. 맞으면 넘어진다", "웅크렸다가 덮친다. 가끔 무리로 온다"],
+	"dog": ["개 좀비", "다리. 맞으면 넘어진다", "웅크렸다가 덮친다. 가끔 무리로 온다"],
 	"monkey": ["원숭이 좀비", "머리", "장애물을 뛰어넘고 바닥의 달러를 훔친다"],
 	"bomber": ["폭발 좀비", "부풀 때 머리나 다리. 폭발이 약해진다", "가까이 오면 1초 동안 부풀다 터진다"],
 	"armor": ["무장 좀비", "다리, 활, 소방 도끼, 대형 도끼", "머리와 몸통이 총알 피해를 92% 막는다. 넘어지면 못 막는다"],
 	"spitter": ["산성 좀비", "머리", "멀리서는 하늘로, 가까우면 앞으로 산성 침을 뱉는다"],
-	"bird": ["좀비 새", "머리", "내리꽂아 공격한다. 돌연변이는 수류탄을 떨군다"],
+	"bird": ["새 좀비", "머리", "내리꽂아 공격한다. 돌연변이는 수류탄을 떨군다"],
 	"brute": ["거인 좀비", "다리. 많이 맞으면 3초 동안 무릎을 꿇는다", "바닥을 내리찍는다. 바리케이드도 부순다"],
-	"fused": ["혼합 좀비", "머리", "일반 좀비를 던진다. 없으면 터져서 무리가 된다"],
+	"fused": ["군체 좀비", "머리", "몸에 엉킨 좀비를 뜯어 던지고, 붙으면 터져서 갈라진다"],
 }
 const BOSSES := {
 	"boss10": ["변이 고릴라", "머리", "차를 던지고 좀비를 부른다. 체력이 절반 아래면 빨라진다"],
@@ -93,7 +93,7 @@ static func grade(id: String) -> String:
 static func open(parent: Node, back: Callable) -> void:
 	Ui.book(parent)
 	var met := FOES.keys().filter(func(id): return count(id) > 0).size() + BOSSES.keys().filter(func(id): return count(id) > 0).size()
-	Ui.label(parent, Rect2(32, 20, 220, 20), "좀비 도감  %d / %d" % [met, FOES.size() + BOSSES.size()], Ui.TEXT, Ui.BOLD)
+	Ui.label(parent, Rect2(32, 20, 220, 20), "좀비 도감  %d / %d" % [met, FOES.size() + BOSSES.size()], Ui.TEXT, Ui.FONT)
 	var again := func(id: String):
 		Sfx.play("click")
 		picked = id
@@ -101,7 +101,7 @@ static func open(parent: Node, back: Callable) -> void:
 		open(parent, back)
 	for part in [[FOES, 44], [BOSSES, 220]]:
 		if part[0] == BOSSES:
-			Ui.label(parent, Rect2(32, 202, 100, 16), "보스", Ui.BLOOD.lightened(0.2), Ui.BOLD)
+			Ui.label(parent, Rect2(32, 202, 100, 16), "보스", Ui.BLOOD.lightened(0.2), Ui.FONT)
 		var i := 0
 		for id: String in part[0]:
 			_cell(parent, Rect2(32 + i % 5 * 68, part[1] + i / 5 * 78, 64, 74), id, again)
@@ -125,7 +125,7 @@ static func _cell(parent: Node, r: Rect2, id: String, pick: Callable) -> void:
 	pic.size = r.size - Vector2(6, 19)
 	var title: String = entry(id)[0] if known else "???" if BOSSES.has(id) else "?"
 	title = title.replace("좀비 ", "").replace(" 좀비", "").replace("변이 ", "").replace("30일째의 ", "")
-	Ui.label(parent, Rect2(r.position + Vector2(0, r.size.y - 16), Vector2(r.size.x, 14)), title, Ui.HOT if on else Ui.TEXT if known else Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_CENTER)
+	Ui.label(parent, Rect2(r.position + Vector2(0, r.size.y - 16), Vector2(r.size.x, 14)), title, Ui.HOT if on else Ui.TEXT if known else Ui.DIM, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## 오른쪽: 고른 좀비 한 쪽
@@ -142,9 +142,9 @@ static func _page(parent: Node, id: String) -> void:
 	parent.add_child(pic)
 	pic.position = Vector2(x + 2, 46)
 	pic.size = Vector2(228, 136)
-	Ui.label(parent, Rect2(x, 20, 160, 20), it[0] if known else "???" if BOSSES.has(id) else "?", Ui.TEXT if known else Ui.DIM, Ui.BOLD)
+	Ui.label(parent, Rect2(x, 20, 160, 20), it[0] if known else "???" if BOSSES.has(id) else "?", Ui.TEXT if known else Ui.DIM, Ui.FONT)
 	if known:
-		Ui.label(parent, Rect2(x + 112, 20, 120, 20), "처치 %d" % count(id), Ui.HOT, Ui.BOLD, 12, HORIZONTAL_ALIGNMENT_RIGHT)
+		Ui.label(parent, Rect2(x + 112, 20, 120, 20), "처치 %d" % count(id), Ui.HOT, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_RIGHT)
 	var all := Art.rows(id)
 	if all > 1:  # 모습을 넘겨 본다. 못 잡아 본 모습은 실루엣이다
 		var turn := func(step: int):
@@ -160,6 +160,6 @@ static func _page(parent: Node, id: String) -> void:
 			continue
 		var tall := 32.0 if line[0] in ["약점", "특징"] else 18.0
 		Slab.lay(parent, Rect2(x, y, 232, tall), 0.36)
-		Ui.label(parent, Rect2(x + 8, y, 42, tall), line[0], Ui.DIM, Ui.SMALL, 10)
-		Ui.label(parent, Rect2(x + 50, y, 178, tall), line[1], Ui.TEXT if known else Ui.DIM, Ui.SMALL, 10, HORIZONTAL_ALIGNMENT_LEFT, true)
+		Ui.label(parent, Rect2(x + 8, y, 42, tall), line[0], Ui.DIM, Ui.FONT, 10)
+		Ui.label(parent, Rect2(x + 50, y, 178, tall), line[1], Ui.TEXT if known else Ui.DIM, Ui.FONT, 10, HORIZONTAL_ALIGNMENT_LEFT, true)
 		y += tall + 3.0

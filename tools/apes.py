@@ -98,7 +98,7 @@ def gorilla_poses():
 
 MONKEYS = [
     dict(seed=5, kind="macaque", s=1.0, arm=(8.6, 8.2), leg=(7.4, 7.6), fat=1.05, tail=4),   # 일본원숭이
-    dict(seed=9, kind="baboon", s=1.14, arm=(9.4, 9.2), leg=(8.4, 8.6), fat=1.08, tail=17),  # 개코원숭이
+    dict(seed=9, kind="spider", s=1.08, arm=(11.4, 11.4), leg=(9.0, 9.2), fat=0.98, tail=27),  # 거미원숭이
     dict(seed=14, kind="chimp", s=1.16, arm=(11.0, 10.8), leg=(7.8, 7.6), fat=1.06, tail=0),  # 침팬지
 ]
 M_SETS = {"run": 0, "hang": 24, "hangs": 16, "crouch": 40, "crouches": 6, "leap": 46, "leaps": 12, "land": 58, "lands": 6, "grab": 64, "grabs": 8,

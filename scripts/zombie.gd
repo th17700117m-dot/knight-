@@ -32,6 +32,9 @@ var bleed := 0.0  ## 아직 안 들어간 출혈 피해
 var bleed_t := 0.0
 var bleed_tick := 0.0
 var stun_t := 0.0
+var nails: Array = []  ## 몸에 박힌 못 [발밑에서 잰 자리, 각도, 대못인가]
+var jolt_t := 0.0  ## 톱날에 걸려 움찔거리는 시간
+var zap_t := 0.0  ## 감전되어 떠는 시간. 겉모습뿐이다
 var ice_t := 0.0  ## 얼어붙은 시간과 그동안 더 받는 피해
 var brittle := 0.0
 var slipped := -9.0
@@ -84,6 +87,16 @@ var entrance := false  ## 고릴라가 들어서며 울었는가
 var stage := 1  ## 최종 보스의 단계: 1 인간, 2 반쪽, 3 괴물
 var aim := 0.0
 var shots_left := 0
+const RIFLE := "rifle"  ## 의사의 총. 플레이어의 돌격소총과 같은 총이고 수치도 같은 표에서 읽는다
+var mag: int = Data.WEAPONS[RIFLE].mag
+var load_t := 0.0  ## 탄창을 갈아 끼우는 중
+var load_tilt := 0.0
+var ejected := false
+var seated := false
+var gun_cd := 0.0
+var kick := 0.0
+var bloom := 0.0
+var burst := 0
 var dodge_cd := 0.0
 var goal_d := 36.0
 var roll_dir := Vector2.ZERO
@@ -91,11 +104,11 @@ var leap_from := Vector2.ZERO
 var leap_to := Vector2.ZERO
 var strike_len := 0.22
 var strike := 0.0  ## 때리는 그림을 보여 줄 시간
-var held_by: Zombie = null  ## 나를 붙잡은 혼합 좀비
-var prey_z: Zombie = null  ## 혼합 좀비가 붙잡은 놈
+var thrown := 0  ## 군체 좀비가 몸에서 뜯어 던진 사람 수
+var shed := false  ## 막 던졌다. 팔을 거두고 나면 몸이 줄어든다
+var bonus := 0.0  ## 갈라져 나온 좀비가 나눠 가진 군체의 달러
 var slam_at := Vector2.ZERO  ## 거인이 내리찍을 바닥
 var loot := 0  ## 원숭이가 훔친 달러
-var bored := 0.0  ## 던질 놈이 없던 시간
 var hurl_from := Vector2.ZERO
 var tall := 0.0  ## 서 있을 때의 키와 폭
 var wide := 0.0
@@ -174,6 +187,8 @@ func arm_rect() -> Rect2:
 func row() -> int:
 	if type == "bird":
 		return (Data.BIRD_LOOKS + (0 if bomb else 1)) if mutant else int(tint * Data.BIRD_LOOKS)
+	if type == "fused":
+		return int(tint * 3.0) * 3 + thrown
 	return int(tint * Art.rows(sheet())) if type != "final" else 0
 
 
@@ -189,7 +204,7 @@ func frame() -> int:
 		return _monkey_frame(s, step)
 	if sheet() == "boss10":
 		return _gorilla_frame(s)
-	if big() and state in ["slam", "kneel", "tremble", "hurl"] or big() and strike > 0.0 and att == 9:
+	if big() and state in ["slam", "kneel", "tremble", "hurl"] or big() and strike > 0.0 and (att == 9 or type == "fused"):
 		return _big_frame(s)
 	if type == "final" and stage == 1:
 		return s.roll + posmod(int(anim / TAU * s.rolls), s.rolls) if state == "roll" else step if state == "walk" else int(s.stand)
@@ -215,6 +230,8 @@ func frame() -> int:
 		return s.crawl + step
 	if s.has("hurt") and hurt_t > 0.0:
 		return s.hurt + (0 if hurt_head or type == "fused" else s.hurts) + clampi(int((1.0 - hurt_t / HURT_TIME) * s.hurts), 0, s.hurts - 1)
+	if s.has("hurt") and stun_t > 0.0 and ice_t <= 0.0:  # 기절: 몸을 숙인 채 느리게 비틀거린다
+		return s.hurt + (0 if type == "fused" else s.hurts) + clampi(int(s.hurts * (0.45 + 0.3 * sin(stun_t * 5.0))), 0, s.hurts - 1)
 	if s.has("idle") and still_t > 0.12:
 		return s.idle + int(idle_t * 7.0 / 8.0 * s.idles) % int(s.idles)
 	return gait * s.walk + step
@@ -248,6 +265,8 @@ func _big_frame(s: Dictionary) -> int:
 		"kneel": return s.kneel + _along(s.kneels, minf((state_len - timer) / 0.35, timer / 0.3))
 		"tremble": return s.swell_at + _along(s.swell, k)
 		"hurl": return s.attack + _along(s.wind, k)
+	if type == "fused":
+		return s.attack + s.wind + _along(s.hit, 1.0 - strike / strike_len)
 	return s.slam + s.raise + _along(s.smash, 1.0 - strike / strike_len)
 
 
@@ -328,7 +347,7 @@ func is_boss() -> bool:
 	return type == "boss" or type == "final"
 
 
-## 거인과 혼합 좀비. 한 번에 한 마리씩만 나오고 길을 비켜 가지 않는다
+## 거인과 군체 좀비. 한 번에 한 마리씩만 나오고 길을 비켜 가지 않는다
 func big() -> bool:
 	return type == "brute" or type == "fused"
 
@@ -569,7 +588,7 @@ func _flung(dt: float) -> void:
 
 ## 넘어뜨릴 수 있는가
 func can_fall() -> bool:
-	return not is_boss() and not big() and type != "bird" and down <= 0.0 and (type != "bomber" or fuse <= 0.0 and knee_t <= -Data.KNEE_REST) and (not shy() or knee_t <= -Data.SHY_REST) and held_by == null
+	return not is_boss() and not big() and type != "bird" and down <= 0.0 and (type != "bomber" or fuse <= 0.0 and knee_t <= -Data.KNEE_REST) and (not shy() or knee_t <= -Data.SHY_REST)
 
 
 ## 기절. 보스에게는 안 통한다
@@ -667,6 +686,8 @@ func tick(dt: float, g: Game) -> void:
 	poison_t = maxf(0.0, poison_t - dt)
 	ice_t = maxf(0.0, ice_t - dt)
 	stun_t = maxf(0.0, stun_t - dt)
+	zap_t = maxf(0.0, zap_t - dt)
+	jolt_t = maxf(0.0, jolt_t - dt)
 	var slow := 1.0 - chill if chill_t > 0.0 else 1.0
 	if guarding():
 		slow *= Data.GUARD_SLOW
@@ -678,7 +699,7 @@ func tick(dt: float, g: Game) -> void:
 				if dead:
 					return
 				break
-	if held_by != null or state == "hurled":
+	if state == "hurled":
 		_carried(dt, g)
 		return
 	if down > 0.0:
@@ -703,7 +724,7 @@ func tick(dt: float, g: Game) -> void:
 	var way_round := g.wall_gap(wall, d) if blocked else -1.0
 	stuck_t = stuck_t + dt if close else 0.0
 	# 빈틈이 있으면 돌아가고, 다 막혔거나 한참 못 지나가면 부순다. 큰 놈들은 돌아가지 않는다
-	var breaking := close and not is_boss() and (way_round < 0.0 or stuck_t > Data.WALL_PATIENCE or big()) and type != "brute" and state in ["walk", "windup"]
+	var breaking := close and not is_boss() and (way_round < 0.0 or stuck_t > Data.WALL_PATIENCE or big()) and type != "brute" and type != "fused" and state in ["walk", "windup"]
 	# 주인공보다 앞에 생존자가 있으면 생존자부터 친다
 	var prey: Pet = null
 	if lured:
@@ -764,7 +785,7 @@ func tick(dt: float, g: Game) -> void:
 		"brute":
 			move = _brute(dist, reach, wall if close else {}, g)
 		"fused":
-			move = _fused(dist, reach, dt, g)
+			move = _fused(dist, close, g)
 		"final":
 			dodge_cd = maxf(0.0, dodge_cd - dt)
 			match "morph" if state == "morph" else str(stage):
@@ -1135,53 +1156,71 @@ func kneel(g: Game) -> void:
 	Sfx.play("stomp", 0.7)
 
 
-## 혼합: 멀리서 일반 좀비를 붙잡아 던진다. 던질 놈이 한참 없으면 떨다가 터져 무리가 된다
-func _fused(dist: float, reach: float, dt: float, g: Game) -> float:
+## 군체: 멀리서는 제 몸에 엉킨 사람을 뜯어 던지고, 가까이 붙으면 터져서 산 좀비들로 갈라진다. 직접 때리지는 않는다
+func _fused(dist: float, close: bool, g: Game) -> float:
 	match state:
 		"hurl":
-			if prey_z == null or prey_z.dead or prey_z.held_by != self:
-				prey_z = null
-				cooldown = 1.5
-				set_state("walk", 0.0)
-			elif timer <= 0.0:
-				prey_z.hurl(g)
-				prey_z = null
-				att = 0
-				cooldown = randf_range(4.0, 5.5)
-				hitting(0.4)
-				Sfx.play("dash", 0.8)
-				set_state("walk", 0.0)
+			if timer <= 0.0:
+				_let_go(g)
 			return 0.0
 		"tremble":
 			if timer <= 0.0:
 				g.split_fused(self)
 			return 0.0
-		"windup":
-			return _melee(dist, reach, g)
 	if strike > 0.0:
 		return 0.0
-	if dist < reach and same_lane and cooldown <= 0.0:
-		return _melee(dist, reach, g)
-	if entered and dist < 440.0 and dist > 80.0:
-		var one := g.throwable(self)
-		bored = 0.0 if one != null else bored + dt
-		if one != null and cooldown <= 0.0:
-			prey_z = one
-			one.held_by = self
-			one.hurl_from = Vector2(one.x, one.y + one.d)
-			one.set_state("walk", 0.0)
-			set_state("hurl", Data.HURL_WAIT)
-			return 0.0
-		if bored > 6.0:
-			set_state("tremble", Data.TREMBLE)
-			Sfx.cry(self)
-			return 0.0
-	return face * speed if dist > reach * 0.6 else 0.0
+	if shed:
+		shed = false
+		thrown += 1
+		_fit()
+	if not entered:
+		return face * speed
+	if dist < Data.FUSE_NEAR or close:
+		set_state("tremble", Data.TREMBLE)
+		Sfx.cry_out(self)
+		Sfx.say("swell", x)
+		return 0.0
+	if cooldown <= 0.0 and dist < 440.0 and dist > 150.0 and thrown < Data.FUSE_THROWS:
+		set_state("hurl", Data.HURL_WAIT)
+		Sfx.cry(self)
+		return 0.0
+	return face * speed
 
 
-## 손에서 놓였다. 주인공이 있던 자리 가까이로 날아간다
+## 몸에 남은 사람들의 생김새
+func members() -> Array:
+	var all: Array = Data.MEMBERS[int(tint * 3.0)]
+	return all.slice(0, all.size() - thrown - (1 if shed else 0))
+
+
+## 머리 뒤로 젖혔던 사람을 놓는다. 주인공이 있던 자리 가까이로 날아간다
+func _let_go(g: Game) -> void:
+	var look: int = members()[-1]
+	var from: Vector3 = Hitbox.HANDS.fused[row()][frame()]
+	var one := g.add_zombie("walker", x + from.x * face)
+	one.arm = ""
+	one.wear(look)
+	one.d = d
+	one.y = minf(Data.GROUND, Data.GROUND + from.y + 30.0)
+	one.hurl(g)
+	g.to_spawn = maxi(0, g.to_spawn - 1)
+	g.fx.blood(Vector2(one.x, one.y + d - 26.0), Vector2(face, -0.4), 9, d)
+	g.fx.meat(Vector2(one.x, one.y + d - 26.0), Vector2(face * 120.0, -60.0), d, 3)
+	shed = true
+	att = 9
+	cooldown = randf_range(3.6, 4.8)
+	set_state("walk", 0.0)
+	hitting(0.5)
+	Sfx.play("dash", 0.8)
+
+
+## 정해진 생김새로 나온다
+func wear(look: int) -> void:
+	tint = (look + 0.5) / Data.LOOKS
+	_fit()
+
+
 func hurl(g: Game) -> void:
-	held_by = null
 	hurl_from = Vector2(x, y)
 	slam_at = Vector2(clampf(g.player.x + randf_range(-26.0, 26.0), Data.WALL_X + 20.0, Data.WORLD_W - 60.0), clampf(g.player.d + randf_range(-10.0, 10.0), 0.0, Data.DEPTH))
 	face = 1 if slam_at.x > x else -1
@@ -1190,26 +1229,13 @@ func hurl(g: Game) -> void:
 	set_state("hurled", Data.HURL_TIME)
 
 
+## 공중에서 버둥거리며 한 바퀴 넘게 돌아 엎어지고, 바닥을 미끄러진다
 func _carried(dt: float, g: Game) -> void:
-	anim += dt * 14.0  # 허공에서 버둥거린다
-	if held_by != null:
-		if held_by.dead or held_by.prey_z != self:
-			held_by = null
-			vy = 0.0
-			topple(face)
-			return
-		var k := 1.0 - held_by.timer / Data.HURL_WAIT
-		var hand: Vector3 = Hitbox.HANDS.fused[held_by.row()][held_by.frame()]
-		var to := Vector2(held_by.x + hand.x * held_by.face, held_by.y + held_by.d + hand.y + 30.0)
-		var at := hurl_from.lerp(to, smoothstep(0.25, 0.6, k))
-		d = lerpf(d, held_by.d + 0.5, minf(1.0, dt * 8.0))
-		x = at.x
-		y = minf(Data.GROUND, at.y - d)
-		return
+	anim += dt * 17.0
 	var k := 1.0 - timer / Data.HURL_TIME
 	x = lerpf(hurl_from.x, slam_at.x, k)
 	d = lerpf(float(way), slam_at.y, k)
-	y = lerpf(hurl_from.y, Data.GROUND, k) - sin(k * PI) * 70.0
+	y = lerpf(hurl_from.y, Data.GROUND, k * k * 0.55 + k * 0.45) - sin(k * PI) * 46.0
 	if timer > 0.0:
 		return
 	y = Data.GROUND
@@ -1220,7 +1246,15 @@ func _carried(dt: float, g: Game) -> void:
 	if Game.floor_dist(slam_at, g.player.x, g.player.d) < Data.HURL_RADIUS and g.player.y > Data.GROUND - 24.0:
 		g.hurt_player(dmg, x, self)
 	topple(face)
+	fall_t = 0.36  # 이미 엎어진 채로 떨어졌다
 	down = 1.0
+	fling_v = face * 190.0
+
+
+## 날아가는 동안의 기울기. 마지막에 엎드린 그림과 이어진다
+func whirl() -> float:
+	var k := 1.0 - timer / Data.HURL_TIME
+	return face * lerpf(-1.1, TAU + PI / 2.0, k)
 
 
 func _back_off() -> void:
@@ -1357,6 +1391,7 @@ func _rolling(dt: float) -> float:
 ## 1단계: 거리를 벌리고 소총을 끊어 쏜다
 func _human(dist: float, dt: float, g: Game) -> float:
 	var p := g.player
+	_hold_rifle(dt, g)
 	if state != "roll" and _dodge(dt, g, 0.9, 1.1):
 		return 0.0
 	match state:
@@ -1367,10 +1402,10 @@ func _human(dist: float, dt: float, g: Game) -> float:
 			if absf(goal_d - d) < 2.0 or randf() < dt * 0.6:
 				goal_d = randf_range(3.0, Data.DEPTH - 3.0)
 			d = move_toward(d, goal_d, 48.0 * dt)
-			if cooldown <= 0.0 and entered and dist < 380.0:
+			if cooldown <= 0.0 and entered and dist < 380.0 and mag > 0:
 				set_state("aim", 0.5)
 				return 0.0
-			if dist < 170.0:
+			if dist < (230.0 if load_t > 0.0 else 170.0):
 				# 구석에 몰리면 플레이어 뒤로 굴러 빠져나간다
 				if x > Data.WORLD_W - 70.0 and dodge_cd <= 0.0:
 					dodge_cd = 1.5
@@ -1383,20 +1418,73 @@ func _human(dist: float, dt: float, g: Game) -> float:
 				aim = (p.pivot() - gun_at()).angle()
 			if timer <= 0.0:
 				shots_left = 6
+				gun_cd = 0.0
 				set_state("burst", 0.0)
 		"burst":
-			if timer <= 0.0:
-				timer = 0.09
+			gun_cd -= dt
+			while gun_cd <= 0.0 and shots_left > 0 and mag > 0:
+				gun_cd += 1.0 / float(Data.WEAPONS[RIFLE].rate)
 				shots_left -= 1
-				var a := aim + deg_to_rad(randf_range(-2.5, 2.5))
-				var m := gun_at() + Vector2.from_angle(a) * 36.0
-				g.shots.append({"p": m, "v": Vector2.from_angle(a) * 430.0, "life": 1.3, "dmg": dmg * 0.4})
-				g.fx.muzzle(m, a, 2.0)
-				Sfx.play("rifle", 0.8)
-				if shots_left <= 0:
-					cooldown = randf_range(0.9, 1.5)
-					set_state("walk", 0.0)
+				_rifle(g)
+			if shots_left <= 0 or mag <= 0:
+				cooldown = randf_range(0.9, 1.5)
+				set_state("walk", 0.0)
 	return 0.0
+
+
+## 돌격소총 한 발. 탄 퍼짐, 반동, 화염, 탄피, 소리까지 플레이어가 쏠 때와 같다
+func _rifle(g: Game) -> void:
+	var w: Dictionary = Data.WEAPONS[RIFLE]
+	mag -= 1
+	var m := muzzle()
+	var a := aim + deg_to_rad(randf_range(-1.0, 1.0) * (float(w.spread) + bloom))
+	g.shots.append({"p": m, "o": m, "v": Vector2.from_angle(a) * float(w.speed), "life": float(w.life), "dmg": float(w.dmg)})
+	burst += 1
+	if burst > int(w.steady):
+		bloom = minf(bloom + float(w.kick), w.kick_max)
+	kick = w.recoil
+	g.fx.muzzle(m, aim, w.recoil)
+	g.fx.casing(gun_at() + Vector2.from_angle(aim) * 13.0, face, RIFLE, Data.GROUND + d)
+	Sfx.shot(RIFLE, RIFLE, true)
+
+
+## 총을 든 동안 늘 흐르는 것: 반동이 가라앉고, 탄창이 비면 플레이어와 같은 시간에 걸쳐 갈아 끼운다
+func _hold_rifle(dt: float, g: Game) -> void:
+	kick = move_toward(kick, 0.0, 45.0 * dt)
+	if state != "burst":
+		bloom = move_toward(bloom, 0.0, Data.KICK_RECOVER * dt)
+		burst = 0
+	load_tilt = move_toward(load_tilt, 1.0 if load_t > 0.0 else 0.0, dt / 0.13)
+	if state == "roll":
+		return
+	var full: float = Data.WEAPONS[RIFLE].reload
+	if mag <= 0 and load_t <= 0.0:
+		load_t = full
+		ejected = false
+		seated = false
+	if load_t <= 0.0:
+		return
+	load_t -= dt
+	if not ejected and load_t < full * 0.88:
+		ejected = true
+		var at := (Holds.hip(RIFLE, Holds.local(aim, face)) + Holds.port(RIFLE).rotated(Holds.local(aim, face))) * Vector2(face, 1)
+		g.fx.litter(Data.DROPS[RIFLE][0], gun_at() + at, d, Vector2(face * randf_range(-28.0, 34.0), randf_range(-20.0, 25.0)), face)
+	if not seated and load_t < full * 0.24:
+		seated = true
+		Sfx.play("reload")
+	if load_t <= 0.0:
+		mag = Data.WEAPONS[RIFLE].mag
+		Sfx.play("ready")
+
+
+func rifle_pose() -> Array:
+	var q := 1.0 - load_t / float(Data.WEAPONS[RIFLE].reload) if load_t > 0.0 else 0.0
+	return Holds.gun_pose(RIFLE, Holds.local(aim, face), load_tilt, q, 0.0, true, true, kick * Player.KICK)
+
+
+func muzzle() -> Vector2:
+	var m := Holds.muzzle(RIFLE, Holds.local(aim, face))
+	return gun_at() + Vector2(m.x * face, m.y)
 
 
 func gun_at() -> Vector2:

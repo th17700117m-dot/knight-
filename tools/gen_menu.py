@@ -172,7 +172,7 @@ def block(cv, r, x, w, top, base, c, lit, lights, fine=1.0, sign=None):
             s.line((hx - rx * 0.8, hy + k * 5), (hx + r.uniform(-0.2, 0.8) * rx, hy + k * 5 + r.randint(-1, 2)), shade(c, 0.8))
     if sign:
         word, col, sx, sy = sign
-        f = ImageFont.truetype(str(ART.parent / "fonts" / "Galmuri7.ttf"), 8)
+        f = ImageFont.truetype(str(ART.parent / "tools" / "fonts" / "Galmuri7.ttf"), 8)
         for i, ch in enumerate(word):
             s.rect(sx, sy + i * 10, 11, 10, shade(col, 0.42))
             s.d.text((sx + 2 + s.ox, sy + 1 + i * 10 + s.oy), ch, font=f, fill=shade(col, 1.0))

@@ -79,6 +79,10 @@ func _draw_bits() -> void:
 		if id in ["crow", "owl"]:
 			bits.draw_rect(Rect2(SPOT[id] + Vector2(-13, -1), Vector2(26, 3)), Color("0c0d11"))
 			bits.draw_rect(Rect2(SPOT[id] + Vector2(-12, -1), Vector2(24, 2)), Color("5c5248") * tone)
+			var set_: Dictionary = Hitbox.SETS[id]
+			var cell: int = set_.stand + int(t * 2.0) % 4 if id == "crow" else set_.perch + (3 if fmod(t, 4.3) < 0.16 else int(t) % 2)
+			Art.draw(bits, id, 0, cell, SPOT[id], -1, 0.0, Color(1.0, 0.94, 0.84) * tone)
+			continue
 		else:
 			bits.draw_rect(Rect2(at + Vector2(1, from.size.y - 2), Vector2(from.size.x - 2, 3)), Color(0, 0, 0, 0.4))
 		# 숨을 쉬면 위쪽이 한 칸 부푼다

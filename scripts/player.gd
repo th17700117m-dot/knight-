@@ -67,10 +67,16 @@ var charge := 0.0  ## 모은 정도: 0에서 1까지
 var full := false  ## 다 모은 소리를 한 번만 내려고
 var combo := false  ## 할버드의 다음 공격이 휘두르기인가
 var swept := false  ## 지금 나가는 공격이 휘두르기인가
-var slam := Vector2.ZERO  ## 지진 망치로 내리꽂는 속도. 0이면 아니다
+var slam := Vector2.ZERO  ## 지진 망치로 내리꽂는 중: 앞으로 나갈 거리, 떨어지기 시작한 높이. 0이면 아니다
+var slam_t := 0.0
 var lag := 0.0  ## 내리꽂은 뒤 움직이지 못하는 시간
 var spin_t := 0.0  ## 휠윈드
-var spin_beat := 0.0
+var spin_all := 1.0  ## 이번 휠윈드의 길이
+var spin_turns := 5.0  ## 이번 휠윈드가 도는 바퀴 수
+var spin_face := 1
+var spin_done := 0  ## 날이 지나가며 때린 반 바퀴의 수
+var roll_safe := 0.0  ## 구르기의 무적이 남은 시간
+var roll_face := 1
 var spin_best := 1.0  ## 놓을 때의 게이지 위력
 var opening := Data.OPENING_SHOTS  ## 첫 탄환: 장전한 뒤 아직 안 쏜 센 총알
 var rolled_t := 0.0  ## 구른 뒤 센 공격이 이어지는 시간
@@ -143,6 +149,7 @@ func frame() -> int:
 func tick(dt: float, g: Game) -> void:
 	flash = maxf(0.0, flash - dt)
 	iframe = maxf(0.0, iframe - dt)
+	roll_safe = maxf(0.0, roll_safe - dt)
 	dash_cd = maxf(0.0, dash_cd - dt)
 	# 0 아래로 남은 몫을 다음 발에서 갚는다. 그래야 FPS가 달라도 연사 속도가 같다
 	fire_cd = maxf(-dt, fire_cd - dt)
@@ -197,6 +204,8 @@ func tick(dt: float, g: Game) -> void:
 		dash_dir = int(signf(dir)) if dir != 0.0 else (0 if inp.move_y != 0.0 else face)
 		dash_dd = inp.move_y
 		iframe = maxf(iframe, dash_t + 0.08)
+		roll_safe = dash_t + 0.08
+		roll_face = dash_dir if dash_dir != 0 else face
 		Sfx.play("dash", 0.8)
 		g.fx.dust(Vector2(x, y + d), 6)
 	if inp.jump and on_ground() and lag <= 0.0:
@@ -204,16 +213,25 @@ func tick(dt: float, g: Game) -> void:
 		Sfx.play("jump", 0.7)
 	if melee_out and g.melee().has("slam") and inp.fire and y < Data.GROUND - 16.0 and slam == Vector2.ZERO and dash_t <= 0.0:
 		var leap := clampf(inp.aim.x - x, -170.0, 170.0)
-		slam = Vector2(leap * 3.2, 640.0)
+		slam = Vector2(leap, y)
+		slam_t = 0.0
 		swung = 0.0
 		strike_t = -1.0
-		vy = maxf(vy, 0.0)
-		Sfx.play("dash", 0.9)
 	if slam != Vector2.ZERO:
 		iframe = maxf(iframe, 0.12)
-		vx = slam.x
-		vy = slam.y
-		g.fx.ghost(self)
+		var before := slam_t
+		slam_t += dt
+		if slam_t < Data.SLAM_HANG:  # 머리 위로 들고 잠깐 떠 있는다
+			vx = slam.x * 0.6
+			vy = -46.0 * (1.0 - slam_t / Data.SLAM_HANG)
+		else:  # 천천히 시작해 점점 빠르게 꽂힌다
+			if before < Data.SLAM_HANG:
+				slam.y = y
+				Sfx.play("dash", 0.9)
+			var k := (slam_t - Data.SLAM_HANG) / Data.SLAM_DROP
+			vx = slam.x * 2.4 * minf(k, 1.0)
+			vy = maxf(40.0, 2.0 * (Data.GROUND - slam.y) * k / Data.SLAM_DROP)
+			g.fx.ghost(self)
 	elif dash_t > 0.0:
 		dash_t -= dt
 		if dash_t <= 0.0:
@@ -222,7 +240,9 @@ func tick(dt: float, g: Game) -> void:
 		vx = dash_dir * Data.PLAYER.dash_speed
 		vy = minf(vy, 0.0)
 		d = clampf(d + dash_dd * Data.PLAYER.dash_speed * 0.5 * dt, 0.0, Data.DEPTH)
-		g.fx.ghost(self)
+		if int(dash_t / 0.06) != int((dash_t + dt) / 0.06):  # 뒤에 남는 흐린 잔상
+			g.fx.ghost(self)
+			g.fx.dust(Vector2(x - dash_dir * 6.0, y + d), 2)
 	x = clampf(x + (vx + push) * dt, Data.WALL_X + 6.0, Data.WORLD_W - 40.0)
 	if not on_ground() or vy < 0.0:
 		y += vy * dt + 0.5 * Data.PLAYER.gravity * dt * dt
@@ -249,12 +269,11 @@ func tick(dt: float, g: Game) -> void:
 	_charge(dt, g)
 	if spin_t > 0.0:
 		spin_t -= dt
-		spin_beat -= dt
 		if not melee_out:
 			spin_t = 0.0
-		elif spin_beat <= 0.0:
-			spin_beat += Data.SPIN_BEAT
-			g.whirl(spin_best)
+		while melee_out and spin_done < int(spin_turns * 2.0) and spin_turn() >= spin_done * PI:  # 날이 지나가는 쪽이 맞는다
+			g.whirl(spin_best, spin_face * (1 if spin_done % 2 == 0 else -1))
+			spin_done += 1
 	var firing: bool = inp.fire and not running and not melee_out and reload_t <= 0.0
 	ramp = clampf(ramp + (dt / float(w.get("ramp_time", 1.0)) if firing and w.has("ramp") else -dt * 2.0), 0.0, 1.0)
 	_cool(dt, g)
@@ -373,12 +392,15 @@ func _release(g: Game, c: Dictionary) -> void:
 		"spin":
 			spin_best = best
 			spin_t = Data.SPIN_TIME * best
-			spin_beat = 0.0
+			spin_all = spin_t
+			spin_turns = maxf(2.0, roundf(spin_t / Data.SPIN_LAP))
+			spin_face = face
+			spin_done = 0
 			Sfx.play("roar", 0.3)
 		_:
 			var move := g.melee_id + ("_throw" if c.kind == "throw" else "")
 			_act(move, 9.0, float(Moves.LIST[move].charge))
-			strike = [c.kind, charge, best]
+			strike = [] if c.kind == "wave" and charge < 1.0 else [c.kind, charge, best]  # 흑도는 덜 모으면 보통 베기다
 			strike_t = Fight.wait(move, pace, act_from)
 			melee_cd = maxf(melee_cd, strike_t + 0.25)
 
@@ -405,12 +427,23 @@ func _strike(dt: float, g: Game) -> void:
 			g.melee_release(strike[0], strike[1], strike[2])
 
 
+## 휠윈드로 돈 각도. 느리게 시작해 빨라졌다가 느려지며 멈춘다
+func spin_turn() -> float:
+	var k := clampf(1.0 - spin_t / spin_all, 0.0, 1.0)
+	return spin_turns * TAU * (k - 0.42 / TAU * sin(k * TAU))
+
+
+## 도는 빠르기 (0~1)
+func spin_speed() -> float:
+	return (1.0 - 0.42 * cos(clampf(1.0 - spin_t / spin_all, 0.0, 1.0) * TAU)) / 1.42
+
+
 ## 지금 그릴 근접 동작 [동작, 때, 덧칸]. 덧칸이 0이면 숨 쉬는 칸, 1이면 뛰는 칸
 func stance(g: Game) -> Array:
 	var id := g.melee_id
 	var m: Dictionary = Moves.LIST[id]
 	if slam != Vector2.ZERO:
-		return [id + "_air", clampf(swung / 0.16, 0.0, 0.99), -1]
+		return [id + "_air", clampf(slam_t / Data.SLAM_HANG * 0.5, 0.0, 0.5) if slam_t < Data.SLAM_HANG else clampf(0.5 + 0.5 * (slam_t - Data.SLAM_HANG) / Data.SLAM_DROP, 0.5, 0.99), -1]
 	var busy := act.get_slice("_", 0) == id
 	if busy and act.ends_with("_cut"):
 		if swung < 0.15:
@@ -424,7 +457,7 @@ func stance(g: Game) -> Array:
 	if charge > 0.0:
 		var c: Dictionary = g.melee().charge
 		var move := id + ("_throw" if c.kind == "throw" else "")
-		return [move, float(Moves.LIST[move].charge) * minf(1.0, charge * 3.0), -1]
+		return [move, float(Moves.LIST[move].charge) * minf(1.0, charge * (1.6 if c.kind == "wave" else 3.0)), -1]
 	if id == "knife2" and not g.blade.is_empty():
 		return ["knife2_bare", 0.0, -1]
 	if id == "shield2" and g.ward_t > 0.0:
@@ -446,7 +479,7 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 		reload_t -= dt
 		if not dropped and reload_t < reload_total * 0.88:
 			_eject(g)
-		if not clicked and reload_t < reload_total * (1.0 - Holds.SEAT if w.base == "rpg" else 1.0 - Holds.GRAB if weapon == "pistol2" else 0.24):  # 탄이 들어가는 순간
+		if not clicked and reload_t < reload_total * (1.0 - Holds.SEAT if w.base == "rpg" else 1.0 - Holds.GRAB if weapon == "pistol2" else 0.1 if w.has("shell") else 0.24):  # 탄이 들어가는 순간
 			clicked = true
 			Sfx.play("reload")
 		if reload_t <= 0.0:
@@ -495,7 +528,7 @@ func _shoot(g: Game, w: Dictionary, power := 0.0) -> void:
 			_kickback(g, w)
 			g.storm(muzzle() - Vector2.from_angle(aim) * float(w.len), aim, w, dmg * Data.THUNDER)
 			return
-		w = w.merged({"arc": w.arc + int(power * 5.0)}, true)
+		w = w.merged({"arc": w.arc + int(power * 5.0), "bolt": w.bolt + 3.0 * power}, true)
 		dmg *= 1.0 + (Data.THUNDER * 0.6 - 1.0) * power
 	if w.has("volley"):  # 첫 발은 바닥을 얼리고, 더 강한 둘째 발은 적을 따라간다
 		w = w.merged({"ice": true} if volley == 1 else {"home": null}, true)
@@ -520,6 +553,8 @@ func _shoot(g: Game, w: Dictionary, power := 0.0) -> void:
 				g.bullets[-1].erase("fall")
 				g.bullets[-1].big = true
 				continue
+			if w.has("slug"):  # 산탄은 가운데 탄환을 비켜 퍼진다
+				a += deg_to_rad(2.2) * (1.0 if wrapf(a - aim, -PI, PI) > 0.0 else -1.0)
 			g.add_bullet(m - Vector2.from_angle(aim) * 14.0 * shot, a, w, dmg, opt)  # 덤은 바로 뒤를 따라간다
 			if w.has("sink"):
 				g.bullets[-1].floor = g.arrow_floor()
@@ -534,7 +569,12 @@ func _shoot(g: Game, w: Dictionary, power := 0.0) -> void:
 			Sfx.play("rpg", 0.6)
 	_kickback(g, w)
 	if not w.has("arrow"):
-		g.fx.muzzle(muzzle(), aim, w.recoil)
+		if w.has("flame"):  # 불을 뿜는 총은 불줄기가 총구에서 바로 이어진다
+			pass
+		elif w.has("bolt"):
+			g.fx.coil(muzzle(), aim, float(w.bolt))
+		else:
+			g.fx.muzzle(muzzle(), aim, w.recoil)
 	shot_t = 0.0
 	racked = not (w.has("shell") or Data.BOLTS.has(w.base))
 	if racked:
@@ -624,7 +664,7 @@ func _eject(g: Game) -> void:
 		return
 	var list: Array = Data.DROPS.get(weapon, [])
 	for i in list.size():
-		var at := (Holds.HIP.get(weapon, Vector2.ZERO) as Vector2) + Holds.port(weapon).rotated(a)
+		var at := Holds.hip(weapon, a) + Holds.port(weapon).rotated(a)
 		at = pivot() + Vector2((at.x + i * 4.0) * face, at.y)
 		g.fx.litter(list[i], at, d, Vector2(face * randf_range(-28.0, 34.0) + vx * 0.4, randf_range(-20.0, 25.0)), face)
 	if weapon == "rpg":  # 뒤로 빠지는 연기

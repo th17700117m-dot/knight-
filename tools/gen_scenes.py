@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from pixel import ART, blotch, noise, rgb
 
-FONTS = Path(__file__).resolve().parent.parent / "fonts"
+FONTS = Path(__file__).resolve().parent / "fonts"
 WORLD, DEPTH, WALL = 2000, 100, 34  # scripts/data.gd 와 같은 값
 UP = 28  # 저장할 때 위에서 잘라 내는 높이. 벽을 줄이고 바닥을 넓힌다
 GY = 210 + UP  # 210 이 data.gd 의 GROUND
