@@ -21,6 +21,7 @@ var w: float
 var h: float
 var face := 1
 var flash := 0.0
+var flash_wait := 0.0  ## 다음에 번쩍일 수 있을 때까지
 var opened := -1.0  ## 처음 다친 시각
 var burn := 0.0
 var burn_dps := 0.0
@@ -735,6 +736,7 @@ func light() -> void:
 func tick(dt: float, g: Game) -> void:
 	Status.tick(self, g, dt)
 	flash = maxf(0.0, flash - dt)
+	flash_wait = maxf(0.0, flash_wait - dt)
 	cooldown = maxf(0.0, cooldown - dt)
 	timer = maxf(0.0, timer - dt)
 	strike = maxf(0.0, strike - dt)

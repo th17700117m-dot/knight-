@@ -45,7 +45,7 @@ const SHEETS := {
 	"props": {"tex": preload("res://art/props.png"), "size": Vector2(40, 48), "foot": Vector2(20, 44)},
 }
 
-const WHITE := 200.0  ## 이만큼 곱하면 어떤 색이든 하얘진다. 맞았을 때의 번쩍임
+const WHITE := 2.9  ## 맞았을 때 곱하는 밝기. 하얗게 뜨되 그림의 결은 남는다
 const ICON := Vector2(64, 56)  ## 상점 그림 한 칸
 
 static var _info := {}

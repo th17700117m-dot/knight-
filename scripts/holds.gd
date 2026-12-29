@@ -7,24 +7,24 @@ const BONE := 9.5  ## 위팔과 아래팔의 길이
 const POUCH := Vector2(-3, 21)  ## 허리의 탄띠
 const RACK := 0.32  ## 샷건 펌프를 당기는 시간
 
-## 잔상: c 안쪽과 바깥 색, w 두께(무기 길이의 몫), a 진하기, slim 양 끝이 뾰족한 초승달, line 가장자리의 가는 선
+## 잔상: c 어두운 것부터 네 색, w 두께(무기 길이의 몫), a 결이 메워진 정도, slim 양 끝이 뾰족한 초승달
 const TRAILS := {
-	"knife": {"c": [Color("ffffff"), Color("e8ecf4")], "w": 0.1, "a": 0.4},
-	"knife2": {"c": [Color("c8d0de"), Color("ffffff")], "w": 0.16, "a": 0.55, "line": Color("ffffff"), "twice": true},
-	"bat": {"c": [Color("a8a49c"), Color("d8d4cc")], "w": 0.5, "a": 0.26},
-	"bat2": {"c": [Color("a8a49c"), Color("d8d4cc")], "w": 0.46, "a": 0.28, "line": Color("eef0f6"), "scratch": true},
-	"spear": {"c": [Color("d8dce6"), Color("ffffff")], "w": 0.1, "a": 0.4},
-	"spear2": {"c": [Color("c0c8d8"), Color("ffffff")], "w": 0.2, "a": 0.5, "line": Color("ffffff")},
-	"axe": {"c": [Color("c04c10"), Color("ff9838")], "w": 0.44, "a": 0.5},
-	"axe2": {"c": [Color("b02410"), Color("ff6428")], "w": 0.46, "a": 0.55, "line": Color("ffd0a0")},
-	"shield": {"c": [Color("b8c0d0"), Color("ffffff")], "w": 0.1, "a": 0.4},
-	"shield2": {"c": [Color("5ac8f0"), Color("c8f4ff")], "w": 0.14, "a": 0.5},
-	"katana": {"c": [Color("8fb8e8"), Color("f4faff")], "w": 0.13, "a": 0.8, "slim": true, "line": Color("ffffff")},
-	"katana2": {"c": [Color("08060c"), Color("16121e")], "w": 0.18, "a": 0.95, "slim": true, "line": Color("f4f0ff")},
-	"hammer": {"c": [Color("6a5c4c"), Color("b8a68c")], "w": 0.5, "a": 0.32, "dust": true},
-	"hammer2": {"c": [Color("6a5040"), Color("d8a870")], "w": 0.5, "a": 0.34, "dust": true, "line": Color("ffb060")},
-	"saw": {"c": [Color("8a0c14"), Color("d02028")], "w": 0.3, "a": 0.4},
-	"saw2": {"c": [Color("9a0810"), Color("ff2a24")], "w": 0.36, "a": 0.5},
+	"knife": {"c": [Color("3c4454"), Color("7486a0"), Color("c4d0e0"), Color("ffffff")], "w": 0.12, "a": 0.4},
+	"knife2": {"c": [Color("3c4454"), Color("7486a0"), Color("c4d0e0"), Color("ffffff")], "w": 0.24, "a": 0.75, "slim": true},
+	"bat": {"c": [Color("4a3a2c"), Color("7c6248"), Color("b49a78"), Color("ece0c8")], "w": 0.3, "a": 0.35},
+	"bat2": {"c": [Color("3a3438"), Color("74686a"), Color("aca4a4"), Color("f0eef2")], "w": 0.32, "a": 0.4},
+	"spear": {"c": [Color("3c4454"), Color("7486a0"), Color("c4d0e0"), Color("ffffff")], "w": 0.12, "a": 0.4},
+	"spear2": {"c": [Color("3c4454"), Color("7486a0"), Color("c4d0e0"), Color("ffffff")], "w": 0.24, "a": 0.7, "slim": true},
+	"axe": {"c": [Color("5a1c10"), Color("a43a18"), Color("e07834"), Color("ffd8a4")], "w": 0.3, "a": 0.6, "slim": true},
+	"axe2": {"c": [Color("5c140e"), Color("b02c16"), Color("f06a30"), Color("ffe0b0")], "w": 0.36, "a": 0.7, "slim": true},
+	"shield": {"c": [Color("3c4454"), Color("7486a0"), Color("c4d0e0"), Color("ffffff")], "w": 0.1, "a": 0.4},
+	"shield2": {"c": [Color("1c5a88"), Color("3c9cc8"), Color("8cdcf4"), Color("f0fdff")], "w": 0.14, "a": 0.5},
+	"katana": {"c": [Color("4c6484"), Color("88a8cc"), Color("c8dcf0"), Color("ffffff")], "w": 0.14, "a": 0.95, "slim": true},
+	"katana2": {"c": [Color("08060c"), Color("16121e"), Color("2c2438"), Color("f4f0ff")], "w": 0.2, "a": 1.0, "slim": true},
+	"hammer": {"c": [Color("3e342a"), Color("6e5e4c"), Color("a4927a"), Color("cbbfa6")], "w": 0.26, "a": 0.2},
+	"hammer2": {"c": [Color("4a3018"), Color("8c5a28"), Color("d09448"), Color("f4cc84")], "w": 0.28, "a": 0.25},
+	"saw": {"c": [Color("4a060c"), Color("8a0c14"), Color("c82428"), Color("ff8070")], "w": 0.3, "a": 0.4},
+	"saw2": {"c": [Color("4a060c"), Color("9a0810"), Color("e02a24"), Color("ff9078")], "w": 0.36, "a": 0.5},
 }
 ## 총마다 탄창이 들어가는 자리 (x는 총구 쪽, y는 아래쪽)
 const PORTS := {"shotgun": Vector2(14, 5), "pistol": Vector2(17, 7), "rpg": Vector2(40, 0), "lmg": Vector2(17, 9), "flame": Vector2(14, 9), "smg": Vector2(17, 8), "rifle": Vector2(17, 8), "sniper": Vector2(16, 7)}

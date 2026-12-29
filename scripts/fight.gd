@@ -149,23 +149,8 @@ static func trail(c: CanvasItem, who: String, move: String, line: int, t: float,
 		outer.append(far + shift)
 		inner.append(far.lerp(hand, float(look.w) * (sin(q * PI) if look.has("slim") else 0.15 + 0.85 * q)) + shift)
 		hidden.append(p[2])
-	c.draw_set_transform(feet, 0.0, Vector2(face, 1))
-	for i in 24:
-		if hidden[i] or outer[i].distance_squared_to(outer[i + 1]) < 0.2:
-			continue
-		var q := (i + 0.5) / 24.0
-		if look.has("slim"):
-			q = 0.35 + 0.65 * q
-		var near := Color(look.c[0], look.a * fade * q * (0.6 if not look.has("slim") else 1.0))
-		var far := Color(look.c[1], look.a * fade * q)
-		c.draw_primitive(PackedVector2Array([outer[i], outer[i + 1], inner[i + 1], inner[i]]), PackedColorArray([far, far, near, near]), PackedVector2Array())
-		if look.has("line"):
-			c.draw_line(outer[i], outer[i + 1], Color(look.line, 0.85 * fade * q), 1.0, true)
-		if look.has("scratch"):
-			for j in 3:
-				if (i + j * 2) % 6 > 1 and i > 7:
-					var k := 0.25 + j * 0.22
-					c.draw_line(outer[i].lerp(inner[i], k), outer[i + 1].lerp(inner[i + 1], k), Color(look.line, 0.5 * fade * q), 1.0)
+	c.draw_set_transform(feet.round(), 0.0, Vector2(face, 1))
+	Swath.draw(c, who + move, int(t * 40.0) + line * 1000, outer, inner, hidden, look.c, look.a, 1.0 - fade)
 	c.draw_set_transform(Vector2.ZERO)
 
 

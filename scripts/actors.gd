@@ -537,28 +537,25 @@ func _spin(p: Player, feet: Vector2) -> void:
 	_sweep(mid, turn, far, p.spin_face, p.spin_speed(), false)
 
 
-## 도끼날이 지나간 자리: 날에서 굵고 뒤로 갈수록 가늘어지는 강철색 줄기 하나
+## 도끼날이 지나간 자리: 날에서 굵고 뒤로 갈수록 찢어지는 강철빛 자국. back: 몸 너머 쪽
 func _sweep(mid: Vector2, turn: float, far: float, face: int, speed: float, back: bool) -> void:
-	var n := 30
-	var long := 2.7 * speed
-	for layer in 3:
-		var col: Color = [Color("3c4454"), Color("8f9bb0"), Color("e8edf4")][layer]
-		if back:
-			col = col.darkened(0.3)
-		for i in n:
-			var k0 := float(i) / n
-			var k1 := float(i + 1) / n
-			var a0 := turn - 0.12 - long * k0
-			var a1 := turn - 0.12 - long * k1
-			if (sin((a0 + a1) / 2.0) < 0.0) != back:
-				continue
-			var t0 := pow(1.0 - k0, 0.9) * (0.7 + 0.3 * speed) * float([24.0, 16.0, 6.0][layer])
-			var t1 := pow(1.0 - k1, 0.9) * (0.7 + 0.3 * speed) * float([24.0, 16.0, 6.0][layer])
-			var r0 := far - k0 * 5.0 - layer
-			var r1 := far - k1 * 5.0 - layer
-			var d0 := Vector2(cos(a0) * face, sin(a0) * 0.42)
-			var d1 := Vector2(cos(a1) * face, sin(a1) * 0.42)
-			draw_primitive(PackedVector2Array([mid + d0 * r0, mid + d1 * r1, mid + d1 * (r1 - t1), mid + d0 * (r0 - t0)]), PackedColorArray([col, col, col, col]), PackedVector2Array())
+	var outer := PackedVector2Array()
+	var inner := PackedVector2Array()
+	var hidden := []
+	for i in 37:
+		var q := i / 36.0
+		var a := turn - 0.12 - 2.9 * speed * (1.0 - q)
+		var way := Vector2(cos(a), sin(a) * 0.42)
+		outer.append(way * (far - (1.0 - q) * 5.0))
+		inner.append(way * (far - (1.0 - q) * 5.0 - 24.0 * (0.7 + 0.3 * speed) * pow(q, 0.8)))
+		hidden.append((sin(a) < 0.0) != back)
+	draw_set_transform(mid.round(), 0.0, Vector2(face, 1))
+	Swath.draw(self, "spin%d" % int(back), int(turn * 14.0), outer, inner, hidden, SWEEP_FAR if back else SWEEP, 0.75, 1.0 - speed)
+	draw_set_transform(Vector2.ZERO)
+
+
+const SWEEP := [Color("3c4454"), Color("74829a"), Color("bac6d6"), Color("ffffff")]
+const SWEEP_FAR := [Color("2a303c"), Color("515b6c"), Color("828b98"), Color("b4b8be")]
 
 
 ## 근접 무기를 든 주인공. 서 있으면 다리까지 동작대로, 움직이면 걷는 다리에 윗몸을 얹는다

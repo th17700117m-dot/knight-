@@ -2318,9 +2318,11 @@ func hurt_arms(z: Zombie, dmg: float, at: Vector2, v: Vector2, mine: bool) -> vo
 	var crit := mine and randf() < crit_chance()
 	dmg *= (crit_mult() if crit else 1.0) * (first_mult(z) * giant_mult(z) if mine else 1.0)
 	z.arm_dmg += dmg
-	z.flash = 0.05
+	if z.flash_wait <= 0.0:
+		z.flash_wait = 0.17
+		z.flash = 0.05
 	fx.blood(at, v.normalized(), 4, z.d)
-	fx.number(at, dmg, crit, false, false, false)
+	fx.number(at, dmg, crit, false, false, false, z.get_instance_id())
 	Sfx.play("hit", 0.7)
 	if mine:
 		hud.mark_hit(false, false)
@@ -2405,14 +2407,16 @@ func damage_zombie(z: Zombie, dmg: float, knock: float, at: Vector2, opt := {}) 
 		if not opt.has("dot"):
 			if not opt.get("block", false):
 				z.flinch(dmg, opt.get("head", false))
-			z.flash = 0.0 if opt.has("flame") else 0.02 if opt.get("soft", false) else 0.07  # 계속 지지는 무기는 덜 번쩍이고, 불은 불꽃이 대신한다
+			if z.flash_wait <= 0.0:  # 연사에 맞는 동안 내내 하얗게 떠 있지 않게 한다
+				z.flash_wait = 0.02 if opt.has("flame") else 0.17
+				z.flash = 0.0 if opt.has("flame") else 0.02 if opt.get("soft", false) else 0.07  # 계속 지지는 무기는 덜 번쩍이고, 불은 불꽃이 대신한다
 			if opt.get("block", false):
 				fx.spark(at)
 				Sfx.play("clank", 0.8)
 			else:
 				fx.bleed(z, at, opt.get("dir", Vector2.UP), opt.get("head", false), dmg)
 				Sfx.play("head" if opt.get("head", false) else "hit", 0.8)
-		fx.number(at, dmg, opt.get("crit", false), opt.get("head", false), opt.has("dot"), opt.get("block", false))
+		fx.number(at, dmg, opt.get("crit", false), opt.get("head", false), opt.has("dot"), opt.get("block", false), z.get_instance_id())
 	if z.hp <= 0.0:
 		kill_zombie(z, opt)
 	elif opt.get("head", false):

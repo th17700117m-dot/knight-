@@ -1374,7 +1374,7 @@ static func nail(c: CanvasItem, at: Vector2, angle: float, big: bool, tint := Co
 	c.draw_set_transform(Vector2.ZERO)
 
 
-func number(at: Vector2, dmg: float, crit: bool, head: bool, dot: bool, block := false) -> void:
+func number(at: Vector2, dmg: float, crit: bool, head: bool, dot: bool, block := false, who := 0) -> void:
 	if dot and nums.size() > 25 or nums.size() > 60:
 		return
 	var col := Color("fff4e0")
@@ -1386,7 +1386,18 @@ func number(at: Vector2, dmg: float, crit: bool, head: bool, dot: bool, block :=
 		col = Color("8088a0")
 	elif dot:
 		col = Color("ff9a40")
-	nums.append({"p": at + Vector2(randf_range(-6, 6), -10), "v": Vector2(randf_range(-14, 14), -55),
+	if who:  # 산탄이나 연사로 같은 몸에 잇달아 들어간 피해는 한 숫자로 합쳐 겹치지 않게 한다
+		for n in nums:
+			if n.get("who", 0) == who and n.c == col and n.age < 0.3:
+				n.sum += dmg
+				n.t = str(maxi(1, int(round(n.sum)))) + ("!" if crit else "")
+				n.life = maxf(n.life, 0.42)
+				return
+	var spot := at + Vector2(randf_range(-6, 6), -10)
+	for n in nums:  # 같은 몸의 다른 숫자와 포개지면 옆으로 비킨다
+		if who and n.get("who", 0) == who and n.p.distance_to(spot) < 13.0:
+			spot.x = n.p.x + 9.0 + 5.0 * String(n.t).length()
+	nums.append({"p": spot, "v": Vector2(randf_range(-14, 14), -55), "who": who, "sum": dmg, "age": 0.0,
 		"t": str(maxi(1, int(round(dmg)))) + ("!" if crit else ""), "c": col, "life": 0.55, "big": crit})
 
 
@@ -1465,6 +1476,7 @@ func tick(dt: float) -> void:
 	parts = parts.filter(func(p): return p.life > 0.0)
 	for n in nums:
 		n.life -= dt
+		n.age = n.get("age", 0.0) + dt
 		n.v.y += 90.0 * dt
 		n.p += n.v * dt
 	nums = nums.filter(func(n): return n.life > 0.0)
