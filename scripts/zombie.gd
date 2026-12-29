@@ -308,13 +308,16 @@ func under() -> bool:
 func _big_frame(s: Dictionary) -> int:
 	var k := 1.0 - timer / maxf(state_len, 0.01)
 	match state:
-		"slam": return s.slam + _along(s.raise, k * 1.15)
+		"slam":  # 마지막 순간에 내리치기 시작해, 표시가 다 차는 때에 주먹이 바닥에 닿는다
+			if timer < 0.12:
+				return s.slam + s.raise + _along(4, 1.0 - timer / 0.12)
+			return s.slam + _along(s.raise, k * 1.25)
 		"kneel": return s.kneel + _along(s.kneels, minf((state_len - timer) / 0.35, timer / 0.3))
 		"tremble": return s.swell_at + _along(s.swell, k)
 		"hurl": return s.attack + _along(s.wind, k)
 	if type == "fused":
 		return s.attack + s.wind + _along(s.hit, 1.0 - strike / strike_len)
-	return s.slam + s.raise + _along(s.smash, 1.0 - strike / strike_len)
+	return s.slam + s.raise + 4 + _along(s.smash - 4, 1.0 - strike / strike_len)
 
 
 func _monkey_frame(s: Dictionary, step: int) -> int:

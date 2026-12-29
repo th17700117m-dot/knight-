@@ -6,11 +6,13 @@ import math
 import numpy as np
 from PIL import Image
 
+from pixel import blotch
+
 KINDS = ["meat", "bone", "skin", "cloth", "metal", "fur", "feather"]
 W = 512
 rng = np.random.default_rng(77)
 sheet = np.zeros((48 + 16 * len(KINDS) + 36 + 64 * 9, W, 4), np.uint8)
-BLOOD = ["#3a0a12", "#6d1019", "#9c1c28", "#d8424a"]
+BLOOD = ["#2a060d", "#560c16", "#84141f", "#ae2830", "#d8615c"]
 
 
 def rgb(c):
@@ -69,7 +71,7 @@ for k, kind in enumerate(KINDS):
         if kind == "meat":
             m = blob(2.4 + 0.5 * (shape % 3), 1.7 + 0.4 * (shape % 2), 0.32)
             m, tone = shade(m, 0)
-            ramp = ["#22060c", "#6a1420", "#a82c38", "#dc6a64"]
+            ramp = ["#22060c", "#6a1420", "#942634", "#c4544f"]
             if shape % 2:  # 살 밖으로 튀어나온 뼈
                 for i in range(4):
                     y, x = 7 - i // 2, 9 + i
@@ -175,10 +177,15 @@ for kind in range(9):
             field = np.maximum(field, r - np.hypot(X - x0 - dx * q, Y - y0 - dy * q))
         if f < 2:  # 처음엔 한 덩이로 터진다
             field = np.maximum(field, (2.6 if small else 5.5 if kind > 4 else 4.0) - f * 2 - np.hypot(X - ox, Y - oy))
+        field += (field > 0) * (blotch(X - ox + kind * 40, Y + f * 2, 3.2, kind) - 0.55) * (1.5 if not small else 0.9)  # 줄기가 끊기고 뭉치며 울퉁불퉁하다
         m = field > 0
         lone = np.pad(m, 1)
         lone = lone[:-2, 1:-1].astype(int) + lone[2:, 1:-1] + lone[1:-1, :-2] + lone[1:-1, 2:]
-        tone = np.where(field > 1.5, 3, np.where(field > 0.55, 2, 1))
+        # 위쪽 가장자리는 빛을 받고 아래쪽은 검붉다. 방울 끝만 반짝인다
+        under = np.pad(field, ((0, 1), (0, 0)))[1:]
+        above = np.pad(field, ((1, 0), (0, 0)))[:-1]
+        lit = field * 0.55 + (under - above) * 0.75 + rng.normal(0, 0.16, field.shape)
+        tone = np.where(lit > 1.75, 4, np.where(lit > 0.95, 3, np.where(lit > 0.3, 2, np.where(lit > -0.25, 1, 0))))
         put(f * 80, top + kind * 64, m, tone, BLOOD)
 Image.fromarray(sheet).save("art/gore.png")
 Image.fromarray(sheet).resize((W * 3, sheet.shape[0] * 3), 0).save("/tmp/gore3.png")

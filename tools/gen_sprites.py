@@ -232,9 +232,21 @@ class Man:
         self.shoulder = polar(self.hip, math.pi - lean, p["torso"] * 0.88)
         self.skull = polar(self.neck, math.pi - lean - head_lean, p["neck"] + p["head"][1] * 0.8)
 
-    def leg(self, i, pants, boot, shoe=True):
+    def leg(self, i, pants, boot, shoe=True, pair=False):
+        """pair: 두 발이 겹칠 때 한 덩어리로 보이지 않게, 뒤쪽 발은 조금 위에 어둡게, 앞쪽 발은 윤곽을 둘러 그린다"""
         c, p = self.c, self.p
         knee, ankle, a = self.legs[i]
+        if pair:
+            near = max(0.0, 1.0 - abs(self.legs[0][1][0] - self.legs[1][1][0]) / (p["foot"] * 1.5)) * (abs(self.legs[0][1][1] - self.legs[1][1][1]) < 3)
+            if i == 1:
+                up = 2.0 * min(1.0, near * 1.6)
+                knee, ankle = (knee[0], knee[1] - up * 0.5), (ankle[0], ankle[1] - up)
+                if near > 0:
+                    boot = Mat("#24211f", spread=0.8)
+            elif near > 0:
+                rr = p["rshin"][1]
+                q = min(0.0, a) * 0.6
+                c.limb((ankle[0] - p["foot"] * 0.22, ankle[1] - 0.2), (ankle[0] + math.cos(q) * p["foot"] * 0.85, ankle[1] - math.sin(q) * p["foot"] * 0.5), rr * 1.02 + 0.8, rr * 0.8 + 0.8, Mat("#0d0c10", spread=0.1))
         hip = (self.hip[0] + (0.6 if i == 0 else -0.6), self.hip[1])
         c.limb(hip, knee, *p["rthigh"], pants)
         c.limb(knee, ankle, *p["rshin"], getattr(self, "shin", None) or pants)
@@ -587,8 +599,8 @@ def person(look, legs, lean, crouch=0.0, back=0.0, sway=0.0, head_lean=None, arm
         m.arm(*arms[1], look.sleeve, look.hand, off=1.5)
     if look.coat:
         coat_tail(m, back, sway, False)
-    m.leg(1, look.pants, BOOTS)
-    m.leg(0, look.pants, BOOTS)
+    m.leg(1, look.pants, BOOTS, pair=True)
+    m.leg(0, look.pants, BOOTS, pair=True)
     if look.coat:
         knee_pads(m)
     m.body(look.jacket, look.pants)
@@ -602,7 +614,7 @@ def person(look, legs, lean, crouch=0.0, back=0.0, sway=0.0, head_lean=None, arm
     return c.image()
 
 
-STAND = [(0.16, 0.12), (-0.14, 0.10)]
+STAND = [(0.21, 0.14), (-0.15, 0.13)]
 KNEEL = [(1.4, 1.45), (-0.05, 1.5)]
 
 
@@ -758,8 +770,8 @@ def roll_frame(look, k):
     fly = 0.5 * math.sin(k * math.pi)
     if look.coat:
         coat_tail(m, fly, 0.0, False)
-    m.leg(1, look.pants, BOOTS)
-    m.leg(0, look.pants, BOOTS)
+    m.leg(1, look.pants, BOOTS, pair=True)
+    m.leg(0, look.pants, BOOTS, pair=True)
     if look.coat:
         knee_pads(m)
     m.body(look.jacket, look.pants)

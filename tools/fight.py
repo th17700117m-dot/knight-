@@ -220,8 +220,8 @@ def trunk(b, look):
     """팔을 뺀 몸. 골반 줄에서 위아래로 나눠 쓴다"""
     if look.coat:
         coat_tail(b, b.pose["tail"], b.pose.get("sway", 0.0), False)
-    b.leg(1, look.pants, BOOTS)
-    b.leg(0, look.pants, BOOTS)
+    b.leg(1, look.pants, BOOTS, pair=True)
+    b.leg(0, look.pants, BOOTS, pair=True)
     if look.coat:
         knee_pads(b)
     b.body(look.jacket, look.pants)
