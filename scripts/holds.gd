@@ -5,6 +5,7 @@ extends RefCounted
 
 const BONE := 9.5  ## 위팔과 아래팔의 길이
 const POUCH := Vector2(-3, 21)  ## 허리의 탄띠
+const CUT := 0.12  ## 장전을 끊었을 때 손이 총으로 돌아가는 시간
 const RACK := 0.32  ## 샷건 펌프를 당기는 시간
 
 ## 잔상: c 어두운 것부터 네 색, w 두께(무기 길이의 몫), a 결이 메워진 정도, slim 양 끝이 뾰족한 초승달
@@ -26,6 +27,8 @@ const TRAILS := {
 	"saw": {"c": [Color("4a060c"), Color("8a0c14"), Color("c82428"), Color("ff8070")], "w": 0.3, "a": 0.4},
 	"saw2": {"c": [Color("4a060c"), Color("9a0810"), Color("e02a24"), Color("ff9078")], "w": 0.36, "a": 0.5},
 }
+## 맞는 거리가 그려진 무기 끝보다 먼 만큼. 자국을 이만큼 더 내보내 보이는 데까지 맞게 한다
+const GAP := {"bat": 9.0, "bat2": 8.0, "spear2": 20.0, "katana2": 4.0}
 ## 총마다 탄창이 들어가는 자리 (x는 총구 쪽, y는 아래쪽)
 const PORTS := {"shotgun": Vector2(14, 5), "pistol": Vector2(17, 7), "rpg": Vector2(40, 0), "lmg": Vector2(17, 9), "flame": Vector2(14, 9), "smg": Vector2(17, 8), "rifle": Vector2(17, 8), "sniper": Vector2(16, 7)}
 

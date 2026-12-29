@@ -451,7 +451,12 @@ func gun_now(p: Player, id: String) -> Array:
 	var q := clampf(1.0 - p.reload_t / p.reload_total, 0.0, 1.0) if p.reload_t > 0.0 else 0.0
 	if p.drawn < 1.0:  # 바꿔 든 총이 아래에서 올라온다
 		ang += (1.0 - Holds.ease_out(p.drawn)) * 1.1 * p.face
-	return Holds.gun_pose(id, Holds.local(ang, p.face), p.tilt, q, p.rack(), p.loads == 0, not Data.WEAPONS[p.weapon].has("shell") or int(p.ammo[p.weapon]) + 1 >= g.mag_size(p.weapon), p.recoil * Player.KICK)
+	var last: bool = not Data.WEAPONS[p.weapon].has("shell") or int(p.ammo[p.weapon]) + 1 >= g.mag_size(p.weapon)
+	var a := Holds.local(ang, p.face)
+	var pose := Holds.gun_pose(id, a, p.tilt, q, p.rack(), p.loads == 0, last, p.recoil * Player.KICK)
+	if p.cut_t > 0.0 and q <= 0.0:
+		pose[2] = (pose[2] as Vector2).lerp(Holds.gun_pose(id, a, 1.0, p.cut_q, 0.0, p.loads == 0, last)[2], smoothstep(0.0, 1.0, p.cut_t / Holds.CUT))
+	return pose
 
 
 ## 그려진 총의 총구가 있는 자리

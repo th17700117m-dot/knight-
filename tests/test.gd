@@ -50,8 +50,44 @@ func _ready() -> void:
 	get_tree().quit(1 if fails else 0)
 
 
+## 샷건을 장전하다 말고 쏴도 손이 한 칸에 멀리 튀지 않는다
+func _cut_reload(id: String, wait: int) -> float:
+	var g := new_game()
+	_quiet(g)
+	g.phase = "fight"
+	var p := g.player
+	g._gain("weapon", id)
+	g.set_slot(0, id)
+	p.weapon = id
+	p.melee_out = false
+	p.drawn = 1.0
+	g.input.aim = p.pivot() + Vector2(200, 0)
+	p.ammo[id] = 0
+	var view := Actors.new()
+	view.g = g
+	var most := 0.0
+	var last := Vector2.INF
+	var n := 0
+	for i in 160:
+		if int(p.ammo[id]) >= 2:
+			n += 1
+		g.input.fire = n >= wait and n < wait + 3
+		g.tick(1.0 / 60.0)
+		var hand: Vector2 = view.gun_now(p, id)[2]
+		if last != Vector2.INF and i > 20:
+			most = maxf(most, hand.distance_to(last))
+		last = hand
+	view.free()
+	g.free()
+	return most
+
+
 ## 체력 막대, 울부짖음, 모아 보여 주는 피해 숫자, 액티브 이펙트, 의사의 변신
 func _polish_rules() -> void:
+	for id: String in ["shotgun", "shotgun2"]:
+		for wait in [4, 8, 12, 16]:
+			var most := _cut_reload(id, wait)
+			check(most < 8.0, "%s 장전을 끊어도 손이 안 튄다 (%.1f)" % [id, most])
 	var dt := 1.0 / 60.0
 	var g := new_game()
 	g.player.x = 300.0
@@ -85,6 +121,23 @@ func _polish_rules() -> void:
 			loud = loud or g.howl.visible
 		check(loud, "보스가 울부짖으면 고리가 퍼진다 %d" % boss[1])
 	g.free()
+	# 반쪽이 주사를 놓는 동안 머리를 맞으면 끊긴다. 몸을 맞으면 안 끊긴다
+	for head in [false, true]:
+		g = new_game()
+		g.phase = "shop"
+		g.night = 29
+		g.start_night()
+		_quiet(g)
+		g.zombies.clear()
+		z = g.add_zombie("final", 700.0)
+		z.stage = 2
+		z.entered = true
+		z._fit()
+		z.set_state("inject", 1.5)
+		z.timer = 0.9
+		g.damage_zombie(z, 10.0, 0.0, z.center(), {"head": head})
+		check(z.sheet() == "final2" and z.state == ("reel" if head else "inject"), "주사는 머리를 맞아야 끊긴다 (%s, %s)" % [head, z.state])
+		g.free()
 	# 조명탄은 솟았다가 꺼지고, 응급 처치의 십자는 사라진다. 새 밤에는 남지 않는다
 	g = new_game()
 	_quiet(g)

@@ -31,6 +31,8 @@ var fire_cd := 0.0
 var next_shot := {}
 var reload_t := 0.0
 var reload_total := 1.0
+var cut_t := 0.0  ## 장전을 끊고 손이 총으로 돌아가는 남은 시간
+var cut_q := 0.0  ## 끊을 때 장전이 진행된 정도
 var recoil := 0.0
 var melee_out := false  ## 3번: 근접 무기를 들고 있다
 var running := false
@@ -164,6 +166,7 @@ func tick(dt: float, g: Game) -> void:
 	turn = fmod(turn + whirl * 34.0 * dt, 1.0)
 	hot = clampf(hot + (dt / 5.0 if busy else -dt / 3.0), 0.0, 1.0)
 	breath = fmod(breath + dt / Data.BREATH, 1.0)
+	cut_t = maxf(0.0, cut_t - dt)
 	tilt = move_toward(tilt, 1.0 if reload_t > 0.0 and not melee_out else 0.0, dt / 0.13)
 	rolled_t = maxf(0.0, rolled_t - dt)
 	recoil = move_toward(recoil, 0.0, 45.0 * dt)
@@ -474,6 +477,8 @@ func warding(g: Game) -> bool:
 
 func _gun(dt: float, g: Game, w: Dictionary) -> void:
 	if reload_t > 0.0 and w.has("shell") and g.input.fire and int(ammo[weapon]) > 0:
+		cut_q = 1.0 - reload_t / reload_total  # 손이 있던 자리에서 총으로 돌아간다
+		cut_t = Holds.CUT
 		reload_t = 0.0  # 한 발씩 넣는 총은 넣다 말고 쏠 수 있다
 	if reload_t > 0.0:
 		reload_t -= dt
@@ -494,7 +499,7 @@ func _gun(dt: float, g: Game, w: Dictionary) -> void:
 				opening = Data.OPENING_SHOTS
 				Sfx.play("ready")
 				if w.has("shell"):  # 다 넣고 펌프를 한 번 당긴다
-					shot_t = 0.1
+					shot_t = rack_wait(w) - 0.065  # 총을 눕히는 대로 바로
 					racked = true
 		return
 	if int(ammo[weapon]) <= 0 or (g.input.reload and int(ammo[weapon]) < g.mag_size(weapon)):

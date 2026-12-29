@@ -145,7 +145,7 @@ static func trail(c: CanvasItem, who: String, move: String, line: int, t: float,
 		var q := i / 24.0
 		var p := path(who, move, line, maxf(first, end - (0.19 if look.has("slim") else 0.15) * (1.0 - q)), turn)
 		var hand: Vector2 = p[0]
-		var far: Vector2 = hand + (p[1] - hand) * grow
+		var far: Vector2 = hand + (p[1] - hand) * grow + (p[1] - hand).normalized() * float(Holds.GAP.get(id, 0.0))
 		outer.append(far + shift)
 		inner.append(far.lerp(hand, float(look.w) * (sin(q * PI) if look.has("slim") else 0.15 + 0.85 * q)) + shift)
 		hidden.append(p[2])
@@ -166,12 +166,13 @@ static func stab(c: CanvasItem, who: String, move: String, line: int, cell: int,
 		return
 	var p := path(who, move, line, t, turn)
 	var dir := ((p[1] as Vector2) - (p[0] as Vector2)).normalized()
-	var tip: Vector2 = p[1] + shift + dir * more
+	var gap := float(Holds.GAP.get(id, 0.0))
+	var tip: Vector2 = p[1] + shift + dir * (more + gap)
 	c.draw_set_transform_matrix(Transform2D(Vector2(face, 0), Vector2(0, 1), feet) * Transform2D(dir.angle(), tip))
 	if id.begins_with("shield"):
 		_shove(c, clampf(past / 0.34, 0.0, 1.0), 1.0 + more / 60.0)
 	elif past >= -0.05:
-		_spike(c, clampf(past / 0.3, 0.0, 1.0), (13.0 if id == "knife" else 30.0) + more, 2 if id == "knife" else 3, id == "spear2")
+		_spike(c, clampf(past / 0.3, 0.0, 1.0), (13.0 if id == "knife" else 30.0) + more + gap, 2 if id == "knife" else 3, id == "spear2")
 	c.draw_set_transform(Vector2.ZERO)
 
 
