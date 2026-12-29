@@ -530,7 +530,7 @@ const TREMBLE := 0.95  ## 터지기 전에 꿈틀대며 갈라지는 시간
 const FUSE_NEAR := 92.0  ## 이만큼 붙으면 터져서 갈라진다
 const FUSE_THROWS := 2  ## 자기 몸에서 뜯어 던질 수 있는 사람 수
 ## 군체 좀비의 몸에 엉킨 사람들. 일반 좀비의 줄 번호이고 뒤에서부터 던진다 (tools/fuse.py 의 MEMBERS 와 같다)
-const MEMBERS := [[0, 1, 2, 6], [8, 7, 9, 3], [4, 5, 0, 1]]
+const MEMBERS := [[1, 0, 6, 2], [8, 7, 9, 3], [0, 4, 7, 1]]
 const LOOKS := 10  ## 일반 좀비의 가짓수
 const PERCH_HAND := 85.0  ## 가로등 아래쪽의 높이
 const PERCH := 0.35  ## 원숭이가 가로등에 매달려 기다릴 확률

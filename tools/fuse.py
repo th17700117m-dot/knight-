@@ -71,6 +71,15 @@ def blob(c, x, y, rx, ry, q=0.0, ink=None, n=9, seed=1.0):
     return c.part(ring(pts, 5), ink or FLESH, 0.3, 2, lump=1.0)
 
 
+def lash(c, a, b, w, sag=2.0, ink=None):
+    """한쪽이 끊어져 휘날리는 살 가닥. 끝으로 갈수록 뾰족하고 물결친다"""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    pts = [(a[0] + dx * t - dy * 0.13 * math.sin(t * 5.5) * t, a[1] + dy * t + dx * 0.13 * math.sin(t * 5.5) * t + sag * math.sin(t * math.pi)) for t in (0, 0.3, 0.6, 0.85, 1)]
+    q = curve(pts, 5)
+    n = len(q) - 1
+    c.part(tube(q, [max(0.5, w * (1 - k / n) ** 0.8) for k in range(n + 1)], 3), ink or RAW, 0.4, 0)
+
+
 def strand(c, a, b, w=1.6, sag=3.0, ink=None):
     """늘어난 살 가닥. 멀어질수록 가늘어진다"""
     n = math.hypot(b[0] - a[0], b[1] - a[1])
@@ -113,17 +122,21 @@ def ease(t):
 
 def state(i):
     """칸 번호 -> 동작 값들"""
-    d = dict(roll=0.0, q=0.0, grab=0.0, pull=0.0, wind=0.0, fling=0.0, swell=0.0, ache=0.0, shake=0.0, gone=False)
+    d = dict(roll=0.0, q=0.0, grab=0.0, pull=0.0, wind=0.0, fling=0.0, swell=0.0, ache=0.0, shake=0.0, gone=False, back=0.0, whip=0.0)
     if i < F["walk"]:
         d["q"] = i / F["walk"] * math.tau
         d["roll"] = d["q"] * 0.25
     elif i < F["hit"]:
         k = (i - F["tear"]) / (F["tears"] - 1)
-        d.update(grab=ease(k / 0.3), pull=ease((k - 0.25) / 0.4), wind=ease((k - 0.5) / 0.42))
+        # 붙들고, 살이 늘어나며 뜯고, 몸을 뒤로 젖혀 잠깐 버티다가, 마지막 세 칸에 휘두른다
+        d.update(grab=ease(k / 0.22), pull=ease((k - 0.18) / 0.32), wind=ease((k - 0.4) / 0.34))
+        w = i - (F["hit"] - 3)
+        if w >= 0:
+            d.update(wind=(0.82, 0.55, 0.32)[w], fling=(0.1, 0.32, 0.6)[w], whip=(0.2, 0.6, 1.0)[w])
     elif i < F["swell"]:
         k = (i - F["hit"]) / (F["hits"] - 1)
         # 앞의 두 칸에 손을 떠나고, 뒤에는 앞으로 쏠린 몸이 천천히 돌아온다
-        d.update(fling=(0.55, 1.0, 1.08, 1.0, 0.86, 0.68, 0.48, 0.3, 0.14, 0.04)[i - F["hit"]], gone=True)
+        d.update(fling=(0.9, 1.12, 1.16, 1.06, 0.9, 0.7, 0.48, 0.3, 0.14, 0.04)[i - F["hit"]], gone=True, back=k, whip=1.0)
     elif i < F["hurt"]:
         k = (i - F["swell"]) / (F["swells"] - 1)
         d.update(swell=1.9 * k ** 1.4, shake=math.sin((i - F["swell"]) * 2.3) * (0.5 + k))
@@ -179,9 +192,13 @@ def ball(P, men, left, d):
     """공: 서로 끌어안고 웅크린 채 뭉쳐 구르는 시체 덩어리. 등이 바깥 윤곽이고 팔다리가 비어져 나와 땅을 짚는다"""
     q, sw, sh = d["roll"], d["swell"], d["shake"]
     n = left - (1 if d["gone"] else 0)
-    R = (17.0, 15.5, 13.0)[4 - min(4, max(2, n))] * (1 + 0.2 * sw)
-    cx, cy = sh - 5 * d["wind"] + 9 * d["fling"] - 3 * d["ache"], -(R + 11.0) - 1.0 * abs(math.sin(q * 2))
-    q = q - 0.5 * d["wind"] + 0.9 * d["fling"]
+    size = lambda m: (17.0, 15.5, 13.0)[4 - min(4, max(2, m))]
+    R = (size(left) + (size(n) - size(left)) * ease(d["back"]) if d["gone"] else size(n)) * (1 + 0.2 * sw)
+    flat = 0.16 * d["wind"] - 0.1 * d["fling"]  # 버틸 때 눌리고 던지며 튀어 오른다
+    cx, cy = sh - 9 * d["wind"] + 13 * d["fling"] - 3 * d["ache"], -(R * (1 - flat) + 11.0) - 1.0 * abs(math.sin(q * 2)) - (5 * math.sin(d["back"] * math.pi) if d["gone"] else 0)
+    q = q - 0.75 * d["wind"] + 1.1 * d["fling"]
+    held = d["pull"] > 0 and left > 2  # 맨 위로 뜯겨 나오는 사람
+    slot = math.tau / left + (math.tau / n - math.tau / left) * ease(d["back"]) if d["gone"] else math.tau / n
     looks = G.fused_looks
 
     def dot(t, r):
@@ -196,15 +213,38 @@ def ball(P, men, left, d):
     # 가운데: 짓눌려 얽힌 몸
     for j, (r, t) in enumerate(((5, 0.3), (2, 2.4), (8, 4.5))):
         P.man({**looks[r], "hold": None}, dot(q + t, 5 + 3 * sw), q + t + 0.6, [(1.3, 1.5), (0.9, 1.9)], [(1.5, 2.3), (0.9, 1.9)], 0.6, 0.3, i=j)
+    if held:  # 두 발이 살에 박힌 채 뒤로 길게 뽑혀 나온다
+        u = -1.75 - 0.75 * d["pull"] - 0.35 * d["wind"] + 1.75 * d["whip"]
+        far = R - 2 + 15 * d["pull"] + 6 * d["wind"] + 3 * d["whip"]
+        hip = dot(u, far)
+        P.prey = hip
+
+        def pulled(c):
+            for v, w in ((-0.62, 3.2), (-0.2, 4.6), (0.22, 4.2), (0.6, 3.0)):
+                o = dot(u + v, R - 2)
+                e = (hip[0] + math.sin(u) * v * 7, hip[1] - math.cos(u) * v * 7)
+                strand(c, o, e, w * (1.15 - 0.45 * d["pull"]), 0, PALE if v in (-0.2, 0.6) else RAW)
+        P.flesh(pulled)
+        w = 0.35 * math.sin(d["grab"] * 5 + d["pull"] * 9 + d["wind"] * 7)
+        P.man({**men[left - 1], "hold": None}, hip, u + math.pi / 2, [(0.25 + w * 0.5, 0.5), (-0.2 - w * 0.5, 0.35)], [(2.3 + w, 1.9), (1.7 - w, 2.4)], 0.15 - 0.5 * d["wind"] + 0.6 * d["whip"], -0.6, i=4)
     # 앞: 안쪽을 끌어안은 사람들. 굽은 등이 공의 윤곽이 된다
-    spots = []
-    for k in range(n):
-        t = q + k * math.tau / n
+    spots = {}
+    for k in range(n - (1 if held else 0)):
+        t = q + k * slot
         w = 0.1 * math.sin(d["q"] * 4 + k * 2)
-        spots.append(P.man({**men[k], "hold": None}, dot(t, R), t + math.pi - 0.3, [(1.0 + w - 0.4 * sw, 1.2), (0.55 - w, 1.5)], [(0.9 + w, 1.3), (1.5 - w, 2.0)], 0.75 - 0.4 * sw, -0.1 + w, i=k))
+        spots[k] = P.man({**men[k], "hold": None}, dot(t, R), t + math.pi - 0.3, [(1.0 + w - 0.4 * sw, 1.2), (0.55 - w, 1.5)], [(0.9 + w, 1.3), (1.5 - w, 2.0)], 0.75 - 0.4 * sw, -0.1 + w, i=k)
 
     def ties(c):
-        for k in range(n):
+        if d["gone"]:  # 끊어진 살 가닥이 던진 쪽으로 채찍처럼 뻗었다가 처진다
+            z = 1 - ease(d["back"])
+            u = -0.95 + 1.3 * d["back"]
+            for j, v in enumerate((-0.4, -0.05, 0.3)):
+                o = dot(u + v, R + 1)
+                lash(c, o, (o[0] + math.cos(u) * (24 - 5 * j) * z, o[1] + math.sin(u) * (24 - 5 * j) * z + 7 * d["back"]), 3.0, 2, RAW if j % 2 else PALE)
+            c.wound(*dot(u, R - 1), 4.0, None, 1.2, 3, 3)
+        for k in spots:
+            if (k - 1) % n not in spots:
+                continue
             a, b = spots[k], spots[(k - 1) % n]
             p, r = a["shoulder"], b["hip"]
             m = lerp(p, r, 0.5)
@@ -229,24 +269,27 @@ def centipede(P, men, left, d):
     q, sw, sh = d["q"], d["swell"], d["shake"]
     n = left - (1 if d["gone"] else 0)
     gap = 23.0 + 5 * sw
-    x0 = 34 + sh - 5 * d["wind"] + 8 * d["fling"] - 4 * d["ache"]
+    x0 = 34 + sh - 12 * d["wind"] + 13 * d["fling"] - 4 * d["ache"]
     segs = []
     for k in range(n):
         s = {**men[k], "hold": None, "before_body": None}
         lg = stride(q, k * 1.25, 0.5) if q or not (d["pull"] or d["fling"] or sw) else [(0.45, 0.55), (-0.35, 0.45)]
-        lg = [(a + 0.05, b + 0.25) for a, b in lg]
+        lg = [(a + 0.05 + 0.25 * d["wind"] - 0.3 * d["fling"], b + 0.25 + 0.35 * d["wind"]) for a, b in lg]
         wave = 1.8 * math.sin(q * 2 - k * 1.25)
+        if d["gone"] and k == n - 1:  # 휘두른 힘에 꼬리가 딸려 올라갔다가 내려온다
+            wave -= 13 * max(0.0, d["fling"] - 0.1)
         segs.append([s, x0 - gap * k, drop(lg, s.get("plan", G.plan())) + 1.5 + wave, lg])
-    curl = d["pull"] * 0.6 + d["wind"] * 0.55 if n == left else 0.0
+    curl = d["pull"] * 0.62 - d["wind"] * 0.1 + d["whip"] * 0.55 if n == left else 0.0
     tail = n - 1 if curl else -1
     if tail > 0:
         s, hx, hy, lg = segs[tail]
         px, py = segs[tail - 1][1], segs[tail - 1][2]
         a = -math.pi / 2 - 0.2 - curl * 1.9
-        tx, ty = px + math.sin(a) * (gap + 7 * curl), py - 6 + math.cos(a) * (gap + 7 * curl)
+        out = gap + 5 * d["pull"] + 9 * d["wind"] + 8 * d["whip"]  # 살이 늘어난 만큼 멀어진다
+        tx, ty = px + math.sin(a) * out, py - 6 + math.cos(a) * out
         k = min(1.0, curl * 2)
         P.prey = (tx, ty)
-        segs[tail] = [s, hx + (tx - hx) * k, hy + (ty - hy) * k, [(0.9 + 0.3 * math.sin(curl * 16), 1.4), (0.2 - 0.3 * math.sin(curl * 16), 0.9)]]
+        segs[tail] = [s, hx + (tx - hx) * k, hy + (ty - hy) * k, [(0.5 + 0.4 * math.sin(curl * 16) - 0.5 * d["wind"], 0.9), (-0.1 - 0.4 * math.sin(curl * 16) - 0.3 * d["wind"], 0.7)]]
     got = {}
     for k in range(n - 1, 0, -1):
         s, hx, hy, lg = segs[k]
@@ -258,13 +301,20 @@ def centipede(P, men, left, d):
         arms = [(0.1 + 0.5 * math.sin(ph), 0.35 + 0.35 * math.sin(ph)), (0.1 - 0.5 * math.sin(ph), 0.35 - 0.35 * math.sin(ph))]
         got[k] = P.man(s, (hx, hy), turn, lg, arms, lean, -1.0 - 0.18 * math.sin(q * 2 + k) - 0.3 * sw, i=k)
     s, hx, hy, lg = segs[0]
-    lean = 0.5 + 0.07 * math.sin(q * 2) - 0.5 * d["wind"] + 0.35 * d["fling"] - 0.4 * d["ache"] - 0.3 * sw
+    lean = 0.5 + 0.07 * math.sin(q * 2) - 0.75 * d["wind"] + 0.6 * d["fling"] - 0.4 * d["ache"] - 0.3 * sw
     got[0] = P.man(s, (hx, hy), 0.0, lg, [(1.25 + 0.25 * math.sin(q), 1.6 + 0.2 * math.sin(q + 1)), (1.6 - 0.25 * math.sin(q), 2.0)], lean, -0.3, i=0)
 
     def join(c):
         for k in range(1, n):
             a, b = got[k]["shoulder"], got[k - 1]["hip"]
             b = (b[0] - 1.0, b[1] - 1.5)
+            if k == tail and d["pull"] > 0.3:  # 뜯기기 직전의 살: 가운데가 가늘어지고 힘줄만 남는다
+                far = math.hypot(a[0] - b[0], a[1] - b[1]) + 0.01
+                nx, ny = (b[1] - a[1]) / far, (a[0] - b[0]) / far
+                for v, w, ink in ((-3.6, 2.4, PALE), (0.0, 3.0, RAW), (3.6, 2.2, PALE), (1.8, 1.3, RAW)):
+                    strand(c, (a[0] + nx * v, a[1] + ny * v), (b[0] + nx * v, b[1] + ny * v), w, 0, ink)
+                c.wound(b[0], b[1] - 2, 3.0, None, 1.0, 5, 3)
+                continue
             graft(c, (a[0] - 4.5, a[1] + 0.5), b, 5.6 + sw, 5.0 + sw)
         pts = []
         bare = [lerp(got[k]["shoulder"], got[k - 1]["hip"], 0.4) for k in range(1, n)]
@@ -280,7 +330,13 @@ def centipede(P, men, left, d):
             tx, ty = got[n - 1]["hip"]
             c.wound(tx - 3, ty - 2, 3.2, None, 1.1, 5, 4)
             for j in range(3):
-                strand(c, (tx - 4, ty - 3 + j * 2), (tx - 11 - j * 2, ty + 4 + j * 5 + 2 * math.sin(q + j)), 1.6, -2)
+                e = (tx - 11 - j * 2, ty + 4 + j * 5 + 2 * math.sin(q + j))
+                if d["gone"]:  # 뜯긴 살이 머리 위로 앞을 향해 휘날렸다가 뒤로 떨어진다
+                    f = ease(d["back"] * 1.3)
+                    a = -math.pi * (0.28 + 0.8 * f) + j * 0.22
+                    z = 26 - 5 * j - 12 * f
+                    e = (tx + math.cos(a) * z, ty - 6 + math.sin(a) * z + 6 * f)
+                (lash if d["gone"] else strand)(c, (tx - 4, ty - 3 + j * 2), e, 3.2 if d["gone"] else 1.6, -2)
     P.flesh(join)
     return hx, hy
 
@@ -291,10 +347,11 @@ def giant(P, men, left, d):
     looks = G.fused_looks
     la, lb = stride(q, 0.0, 0.4), stride(q, math.pi, 0.4)
     if not q and (d["grab"] or d["fling"] or sw):
-        la, lb = [(0.5, 0.6), (0.2, 0.35)], [(-0.2, 0.3), (-0.55, 0.3)]
+        w, f = d["wind"], d["fling"]  # 앞발을 들어 뒤로 버텼다가 크게 내디딘다
+        la, lb = [(0.5 + 0.12 * w + 0.22 * f, 0.6 + 0.5 * w - 0.25 * f), (0.2 + 0.2 * w + 0.35 * f, 0.35 + 0.6 * w)], [(-0.2 - 0.3 * f, 0.3 + 0.2 * w), (-0.55 - 0.2 * f, 0.3 + 0.2 * w)]
     bob = 1.4 * math.sin(q * 2)
-    lean = 0.3 - 0.45 * d["wind"] + 0.35 * d["fling"] - 0.25 * d["ache"] + 0.03 * math.sin(q) - 0.15 * sw
-    x0 = -8 + sh - 3 * d["wind"] + 7 * d["fling"] - 3 * d["ache"]
+    lean = 0.3 - 0.62 * d["wind"] + 0.5 * d["fling"] - 0.25 * d["ache"] + 0.03 * math.sin(q) - 0.15 * sw
+    x0 = -8 + sh - 7 * d["wind"] + 13 * d["fling"] - 3 * d["ache"]
     base = (x0, -44 + bob)
     big = 1 + 0.25 * sw
 
@@ -308,13 +365,23 @@ def giant(P, men, left, d):
 
     def arm(s, o, a, near):
         """거꾸로 매달려 팔이 된 사람: 두 발이 어깨에 박히고, 뻗은 두 손이 큰 손이 된다"""
-        h = (o[0] + math.sin(a) * 23, o[1] + math.cos(a) * 23)
+        torn = d["pull"] if (near and left > 2) else 0.0  # 던질 팔은 살이 벗겨지며 속의 사람이 드러난다
+        h = (o[0] + math.sin(a) * (23 + 9 * torn), o[1] + math.cos(a) * (23 + 9 * torn))
 
         def along(r, f):
+            if torn:
+                r, f = r * (1 + 0.2 * torn) if r < 44 else 53 * torn + 44 * (1 - torn) + (r - 44) * (1 - 0.45 * torn), f * (1 - 0.45 * torn)
             return (o[0] + math.sin(a) * r + math.cos(a) * f, o[1] + math.cos(a) * r - math.sin(a) * f)
-        P.flesh(lambda c: c.part(tube([along(-6, 0), along(8, 0), along(24, 1), along(38, 0), along(48, 0)], [9, 10, 8, 7.5, 5], 5, True), PALE, 0.3, 2, lump=0.8))
+        if torn < 0.35:
+            P.flesh(lambda c: c.part(tube([along(-6, 0), along(8, 0), along(24, 1), along(38, 0), along(48, 0)], [9, 10, 8, 7.5, 5], 5, True), PALE, 0.3, 2, lump=0.8))
+        else:
+            def ripped(c):
+                for v, w, ink in ((-9, 2.6, PALE), (-3, 4.2, RAW), (4, 3.4, PALE), (9, 2.2, RAW)):
+                    strand(c, along(0, v), along(30, v * 0.6), w * 1.4, 0, ink)
+            P.flesh(ripped)
         # 팔을 끌어안고 감긴 사람: 이 몸이 팔뚝의 굵기가 된다
-        P.man(bare(8 if near else 2), along(19, -6), math.pi - a + 0.5, [(0.7, 1.5), (0.3, 1.3)], [(1.8, 2.6), (1.3, 2.2)], 0.4, 0.4, i=3)
+        if torn < 0.35:
+            P.man(bare(8 if near else 2), along(19, -6), math.pi - a + 0.5, [(0.7, 1.5), (0.3, 1.3)], [(1.8, 2.6), (1.3, 2.2)], 0.4, 0.4, i=3)
         P.man({**s, "hold": None}, h, math.pi - a, [(0.14, 0.2), (-0.14, 0.1)], [(2.75, 3.25), (3.35, 2.95)], -0.08, -0.5, i=2)
 
         def fist(c):
@@ -333,7 +400,8 @@ def giant(P, men, left, d):
                 if k in (0, 2):
                     c.wound(r0[0], r0[1], 1.3, None, 1.0, k, 0)
             mask_face(c, looks[(4 if near else 9)], *along(50, 0), -a * 0.6, 0.8, 1.0)
-        P.flesh(fist)
+        if torn < 0.6:
+            P.flesh(fist)
         if near:
             P.prey = h
             P.flesh(lambda c: [strand(c, polar(h, a + t, 6), polar(polar(h, a, 12), a + 1.57, u), 1.4, 1, PALE) for t, u in ((1.9, -4), (-1.9, 4))])
@@ -401,6 +469,12 @@ def giant(P, men, left, d):
         P.flesh(root)
     else:
         def stub(c):
+            if d["gone"]:  # 어깨에서 끊긴 살이 앞으로 뻗었다가 늘어진다
+                z = 1 - ease(d["back"])
+                a = 2.1 * z
+                for j, v in enumerate((-0.3, 0.0, 0.3)):
+                    e = polar(o, a + v, 18 + (22 - 5 * j) * z)
+                    lash(c, (o[0] + j * 2 - 2, o[1] + 2), e, 4.0 - 0.6 * j, 3 * (1 - z), RAW if j == 1 else PALE)
             blob(c, o[0], o[1], 8.5, 8, q, PALE, 8, 0.6)
             c.wound(o[0] + 1, o[1] + 3, 4.2, None, 1.0, 3, 3)
             spikes(c, [(o[0] + 1, o[1] + 4)], [0.1])
@@ -427,7 +501,7 @@ def boxes(kind, left, d):
     elif kind == 1:
         out[1][0] = 26 - 25 * (left - 1) - 5
         out[2][0] = 26 - 25 * (left - 1) - 14
-    x = -4 * d["wind"] + 7 * d["fling"] - 3 * d["ache"]
+    x = -7 * d["wind"] + 12 * d["fling"] - 3 * d["ache"]
     return [G.box(a + x * (j < 2), b, c + x * (j < 2), e) for j, (a, b, c, e) in enumerate(out)]
 
 

@@ -10,7 +10,7 @@ from giants import HOLE, Plate, dye, polar
 from pixel import ramp
 from sculpt import Skin, fibre
 
-SIZE, FOOT = (384, 262), (184, 256)
+SIZE, FOOT = (384, 282), (184, 276)
 HIDE = dye("#56505a", False, "skin", 3)
 HIDE2 = dye("#56505a", True, "skin", 5)
 MEAT = Skin(ramp("#7e2a30"), fibre(2.0, 0.24), 7)
@@ -22,11 +22,13 @@ CABLE = Skin([[8, 8, 11], [18, 19, 24], [32, 34, 42], [58, 62, 74], [104, 110, 1
 GUT = Skin(np.array([[44, 14, 24], [88, 34, 44], [130, 60, 70], [172, 98, 102], [210, 150, 144]], float), lambda u, v, s: [((u + 0.6) % 4.0 < 1.0, None, -1.2)], 7)
 HAIR = Ink("#08080c", "#121218", "#1f2028", "#3c3e4c")
 
+BIG = 1.1  # 머리 크기
+
 REST = dict(
     hip=(-22.0, -96.0), feet=[(6.0, 0.0), (-46.0, 0.0)], lift=(0.0, 0.0),
-    lean=0.55, bend=0.35,        # 등이 기운 각도, 등이 굽은 정도
-    neck=1.5, nod=0.12, jaw=0.8,  # 목이 뻗는 방향(0 위, 양수 앞), 머리 끄덕임, 벌린 입
-    arm=(0.42, 0.0), arm2=(0.95, 0.42),  # 위팔, 아래팔 각도 (0 아래, 양수 앞)
+    lean=0.3, bend=0.34,        # 등이 기운 각도, 등이 굽은 정도
+    neck=1.12, nod=0.06, jaw=0.8,  # 목이 뻗는 방향(0 위, 양수 앞), 머리 끄덕임, 벌린 입
+    arm=(-0.04, 1.02), arm2=(-1.3, 0.32),  # 위팔, 아래팔 각도 (0 아래, 양수 앞). 팔꿈치는 뒤로만 접힌다: 아래팔 각도가 늘 더 크다
     grip=0.45, grip2=0.35,       # 손가락 굽힘
     open=0.25, drill=0.0, turn=0.0, beat=0.0,
     shift=(0.0, 0.0))            # 몸 전체를 옮긴다. 땅 밑으로 내려간 만큼은 잘린다
@@ -63,16 +65,22 @@ def braid(c, pts, wide, turns, phase, near, strands=3, thick=1.9):
         c.part(tube(q, w, 3, True), (OSSA2 if deep else OSSA) if bone else (MEAT2 if deep else MEAT), rim=z > -1)
 
 
-def claw(c, w, b, curl, near, size=1.0):
-    """세 갈래로 갈라진 팔 끝: 손가락뼈가 길게 자라 칼처럼 휘었다"""
+def rest_on(p, floor, slide=0.6):
+    """바닥을 뚫지 않고 그 위에 눕는다"""
+    over = max(0.0, p[1] - floor)
+    return (p[0] + over * slide, p[1] - over)
+
+
+def claw(c, w, b, curl, near, size=1.0, floor=999.0):
+    """세 갈래로 갈라진 팔 끝: 손가락뼈가 길게 자라 칼처럼 휘었다. 바닥에 닿으면 마디가 꺾여 눕는다"""
     ink, bone = (HIDE, OSSA) if near else (HIDE2, OSSA2)
     for k in (2, 0, 3, 1):
         a = b + (k - 1.3) * 0.24
         long = (18, 24, 21, 12)[k] * size
         p = [polar(w, b + math.pi / 2, (k - 1.3) * 2.4)]
         for l, t in ((0.5, 0.2), (0.45, 0.75)):
-            p.append(polar(p[-1], a - curl * t, long * l))
-        tip = polar(p[-1], a - curl * 1.35, long * 0.95)
+            p.append(rest_on(polar(p[-1], a - curl * t, long * l), floor - 4.0 + k * 0.7))
+        tip = rest_on(polar(p[-1], a - curl * 1.35, long * 0.95), floor - 1.0)
         c.part(tube([lerp(p[-2], p[-1], 0.6), p[-1], tip], [1.5, 1.9, 0.3], 5), bone)
         c.part(tube(p, [2.0, 1.7, 1.7], 5, True), ink)
         c.part(ring([(p[1][0] - 1.6, p[1][1]), (p[1][0], p[1][1] - 1.6), (p[1][0] + 1.6, p[1][1]), (p[1][0], p[1][1] + 1.6)], 3), bone, rim=False)
@@ -84,9 +92,13 @@ def arm(c, s, a, b, curl, near, q):
     ink, bone = (HIDE, OSSA) if near else (HIDE2, OSSA2)
     e = polar(s, a, 54)
     w = polar(e, b, 60)
+    floor = 999.0 if q["shift"][1] > 2 else 0.0
+    if w[1] > floor - 9:  # 바닥에 손을 짚는다
+        w = rest_on(w, floor - 9, 0.4)
+        b = math.atan2(w[0] - e[0], w[1] - e[1])
     if near is not None:
         braid(c, [polar(e, b, 2), lerp(e, w, 0.5), polar(w, b, -2)], lambda t: 1.4 + 3.6 * math.sin(math.pi * min(1, t * 1.02)), 1.6, 0.6 + (0 if near else 1.7), near)
-    claw(c, w, b, curl, near)
+    claw(c, w, b, curl, near, 1.0, floor)
     # 팔꿈치: 살을 뚫고 나온 뼈
     spike(c, polar(e, a, -4), polar(polar(e, a, 7), a - 1.2, 8), 2.8, bone)
     t = c.part(tube([s, lerp(s, e, 0.25), lerp(s, e, 0.7), e, polar(e, b, 9)], [5.2, 4.6, 2.6, 3.9, 2.0], 7, True), ink, lump=0.7, forms=[(*lerp(s, e, 0.25), 6, 2.0), (*e, 5, 1.6)])
@@ -182,7 +194,7 @@ def draw(q):
         o = (k - max(0.0, min(1.0, k))) * 62
         return (x + ux * o - uy * f, y + uy * o + ux * f)
     g = q["open"] * 6 + math.sin(beat) * 0.8
-    sh, sh2 = on(0.93, 3), on(0.97, 6)
+    sh, sh2 = on(0.93, 3), on(0.95, 4)
     joined = q["drill"] > 0.5
     if joined:  # 두 팔이 한 점에서 만나 꼬인다
         a, b = q["arm"]
@@ -278,7 +290,7 @@ def frame(on, q):
     x, y = skull(on, q)
     t = q["nod"]
     ct, st = math.cos(t), math.sin(t)
-    return lambda u, v: (x + u * ct - v * st, y + u * st + v * ct)
+    return lambda u, v: (x + (u * ct - v * st) * BIG, y + (u * st + v * ct) * BIG)
 
 
 def eye_at(on, q):
@@ -364,13 +376,15 @@ def blend(a, b, t):
 SETS = {}
 
 
-def stride(n, long, lift, hang, base, bob, sway, swing=0.36):
+def stride(n, long, lift, hang, base, bob, sway, fore, aft, swing=0.36):
+    """fore, aft: 팔이 앞으로 왔을 때와 뒤로 젖혀졌을 때. 두 팔이 번갈아 오간다"""
     out = []
     for i in range(n):
         t = i / n
         a = t * math.tau
         feet, toes = [], []
-        for (x, _), off in zip(base["feet"], (0.0, hang)):
+        mid = sum(x for x, _ in base["feet"]) / 2 + 4
+        for x, off in ((mid + 3, 0.0), (mid - 3, hang)):  # 두 발이 같은 자리를 번갈아 지난다
             u = (t + off) % 1.0
             if u < swing:
                 k = u / swing
@@ -386,9 +400,10 @@ def stride(n, long, lift, hang, base, bob, sway, swing=0.36):
         q["nod"] = base["nod"] - sway * 0.8 * math.sin(a * 2 + 0.3)
         q["neck"] = base["neck"] + sway * 0.6 * math.sin(a + 0.8)
         q["jaw"] = base["jaw"] + 0.1 * math.sin(a * 2 + 1.5)
-        # 긴 팔은 어깨보다 한 박자 늦게 끌려온다
-        q["arm"] = (base["arm"][0] - sway * 2.6 * math.sin(a + 0.2), base["arm"][1] - sway * 3.4 * math.sin(a - 0.5))
-        q["arm2"] = (base["arm2"][0] + sway * 2.4 * math.sin(a + 0.2), base["arm2"][1] + sway * 3.2 * math.sin(a - 0.5))
+        # 긴 팔은 어깨가 먼저 가고 아래팔이 한 박자 늦게 끌려온다
+        for key, half in (("arm", 0.0), ("arm2", math.pi)):
+            u, v = (0.5 + 0.5 * math.cos(a + half - e) for e in (0.0, 0.55))
+            q[key] = (aft[0] + (fore[0] - aft[0]) * u, aft[1] + (fore[1] - aft[1]) * v)
         q["grip"] = base["grip"] + 0.2 * math.sin(a - 0.9)
         q["grip2"] = base["grip2"] - 0.2 * math.sin(a - 0.9)
         out.append(q)
@@ -401,15 +416,15 @@ def poses():
     def add(name, key, n, at):
         sets[name], sets[key] = len(out), n
         out.extend(at(i) if callable(at) else at[i] for i in range(n))
-    out += stride(24, 58, 13, 0.5, REST, 2.4, 0.09)
+    out += stride(24, 58, 13, 0.5, REST, 2.4, 0.07, REST["arm"], REST["arm2"])
     sets["walk"] = 24
-    low = P(hip=(-20.0, -76.0), lean=1.18, bend=0.35, neck=1.5, nod=-0.05, jaw=1.1, arm=(0.35, 0.75), arm2=(0.8, 1.05), grip=0.2, grip2=0.2, open=0.6)
-    add("run", "step", 16, stride(16, 104, 26, 0.45, low, 6.0, 0.17, 0.5))
-    coil = P(hip=(-30.0, -64.0), lean=0.95, bend=0.5, neck=1.35, nod=0.05, jaw=0.4, arm=(-0.5, 0.15), arm2=(-0.2, 0.5), grip=1.0, grip2=1.0)
+    low = P(hip=(-20.0, -82.0), lean=1.05, bend=0.35, neck=1.5, nod=-0.05, jaw=1.1, arm=(0.6, 1.4), arm2=(-1.35, 0.55), grip=0.2, grip2=0.2, open=0.6)
+    add("run", "step", 16, stride(16, 104, 26, 0.45, low, 6.0, 0.15, low["arm"], low["arm2"], 0.5))
+    coil = P(hip=(-30.0, -64.0), lean=0.95, bend=0.5, neck=1.35, nod=0.05, jaw=0.4, arm=(-1.35, 0.75), arm2=(-1.0, 1.0), grip=1.0, grip2=1.0)
     add("ready", "readies", 12, way((0, REST), (5, coil), (8, P(coil, hip=(-33.0, -61.0), jaw=1.1)), (11, P(coil, hip=(-36.0, -60.0), jaw=1.2, lean=1.05))))
     # 뛰어올라 두 팔을 모은다. 마지막엔 머리를 아래로 하고 드릴 끝이 발밑(원점)에 온다
-    clasp = dict(arm=(1.1, 0.75), arm2=(1.15, 0.7))
-    crouch = P(hip=(-24.0, -52.0), lean=0.85, bend=0.6, neck=1.4, nod=0.2, jaw=0.4, arm=(0.1, 0.9), arm2=(0.4, 1.1), grip=0.9, grip2=0.9)
+    clasp = dict(arm=(0.7, 1.15), arm2=(0.65, 1.2))
+    crouch = P(hip=(-24.0, -52.0), lean=0.85, bend=0.6, neck=1.4, nod=0.2, jaw=0.4, arm=(-1.0, 1.05), arm2=(-0.7, 1.15), grip=0.9, grip2=0.9)
     fly = P(hip=(-20.0, -112.0), lean=0.5, bend=0.4, neck=1.2, nod=0.2, jaw=1.1, feet=[(-14.0, -32.0), (-44.0, -20.0)], lift=(0.7, 0.9), **clasp)
     tuck = P(fly, hip=(-24.0, -150.0), lean=1.5, bend=0.5, neck=1.8, nod=0.6, drill=0.55, arm=(0.95, 0.75), feet=[(-34.0, -84.0), (-60.0, -92.0)], lift=(1.2, 1.4))
     plunge = P(tuck, hip=(-22.0, -214.0), lean=2.72, bend=0.15, neck=2.55, nod=1.05, jaw=1.1, open=0.7, drill=1.0, arm=(0.32, -0.16), feet=[(-56.0, -196.0), (-78.0, -210.0)], lift=(1.8, 2.0))
@@ -437,9 +452,9 @@ def poses():
     add("bore", "bores", 20, bore)
     # 솟구치기: 드릴부터 튀어나와 허리까지 솟고, 팔을 갈라 바닥을 짚고 빠져나온다
     reach = P(hip=(-6.0, -96.0), lean=0.05, bend=0.1, neck=0.5, nod=-0.6, jaw=1.3, open=1.0, drill=1.0, arm=(2.55, 3.05), feet=[(-2.0, 4.0), (-16.0, 6.0)], lift=(0.9, 0.9))
-    split = P(reach, drill=0.0, arm=(1.75, 1.0), arm2=(-1.6, -0.9), grip=0.1, grip2=0.1, neck=0.9, nod=-0.2, shift=(0.0, 58.0))
-    brace = P(split, hip=(-10.0, -96.0), lean=0.5, arm=(1.1, -0.1), arm2=(-0.9, 0.2), neck=1.4, nod=0.0, jaw=0.9, shift=(0.0, 44.0))
-    step_ = P(REST, hip=(-20.0, -72.0), lean=0.85, arm=(0.7, -0.1), arm2=(1.0, 0.2), feet=[(14.0, 0.0), (-40.0, 22.0)], jaw=0.9)
+    split = P(reach, drill=0.0, arm=(1.2, 1.8), arm2=(-1.7, -1.0), grip=0.1, grip2=0.1, neck=0.9, nod=-0.2, shift=(0.0, 58.0))
+    brace = P(split, hip=(-10.0, -96.0), lean=0.5, arm=(0.2, 0.75), arm2=(-0.9, 0.0), neck=1.4, nod=0.0, jaw=0.9, shift=(0.0, 44.0))
+    step_ = P(REST, hip=(-20.0, -72.0), lean=0.85, arm=(0.05, 0.8), arm2=(-0.9, 0.5), feet=[(14.0, 0.0), (-40.0, 22.0)], jaw=0.9)
 
     def erupt(i):
         q = way((0, P(reach, shift=(0.0, 214.0))), (4, P(reach, shift=(0.0, 58.0))), (7, P(reach, shift=(0.0, 52.0))), (10, split), (13, brace), (17, step_), (21, REST))(i)
@@ -447,7 +462,7 @@ def poses():
     add("erupt", "erupts", 22, erupt)
     # 비명: 몸을 말았다가 긴 두 팔을 활짝 벌리고 고개를 젖힌다
     curl = P(hip=(-22.0, -84.0), lean=1.0, bend=0.6, neck=1.9, nod=0.7, jaw=0.1, arm=(0.75, 1.9), arm2=(0.9, 2.1), grip=1.0, grip2=1.0, open=0.0)
-    wide = P(hip=(-8.0, -100.0), lean=0.02, bend=0.1, neck=0.5, nod=-0.4, jaw=1.3, arm=(1.72, 2.05), arm2=(-1.72, -2.15), grip=-0.2, grip2=-0.2, open=1.3, feet=[(14.0, 0.0), (-36.0, 0.0)])
+    wide = P(hip=(-8.0, -100.0), lean=0.02, bend=0.1, neck=0.5, nod=-0.4, jaw=1.3, arm=(1.72, 2.05), arm2=(-2.1, -1.65), grip=-0.2, grip2=-0.2, open=1.3, feet=[(14.0, 0.0), (-36.0, 0.0)])
 
     def cry(i):
         q = way((0, REST), (6, curl), (8, P(curl, hip=(-23.0, -82.0))), (12, wide), (23, wide))(i)
@@ -458,14 +473,14 @@ def poses():
         return q
     add("roar", "roars", 24, cry)
     # 가까이 붙으면 긴 팔을 채찍처럼 휘두른다
-    cock = P(hip=(-30.0, -92.0), lean=0.3, bend=0.3, neck=1.3, jaw=0.9, arm=(-1.1, -1.9), arm2=(0.6, 0.6), grip=0.0)
-    lash = P(hip=(-10.0, -88.0), lean=0.85, bend=0.4, neck=1.5, nod=0.0, jaw=1.2, arm=(1.0, 1.35), arm2=(0.1, 0.2), grip=0.1)
-    past = P(lash, hip=(-8.0, -86.0), lean=0.95, arm=(0.5, 0.15), grip=0.5)
+    cock = P(hip=(-30.0, -92.0), lean=0.3, bend=0.3, neck=1.3, jaw=0.9, arm=(2.05, 3.7), arm2=(-0.3, 0.7), grip=0.0)
+    lash = P(hip=(-10.0, -88.0), lean=0.85, bend=0.4, neck=1.5, nod=0.0, jaw=1.2, arm=(0.95, 1.3), arm2=(-1.1, 0.1), grip=0.1)
+    past = P(lash, hip=(-8.0, -86.0), lean=0.95, arm=(0.1, 0.45), grip=0.5)
     add("slash", "slashes", 14, way((0, REST), (4, cock), (5, cock), (7, lash), (9, past), (13, REST)))
     # 죽음: 비명을 지르며 젖혀지고, 드러난 허리뼈가 부러져 윗몸이 앞으로 꺾이고, 다리가 뒤늦게 무너진다
-    shock = P(hip=(-18.0, -98.0), lean=-0.15, bend=0.0, neck=0.4, nod=-0.7, jaw=1.4, arm=(0.9, 1.9), arm2=(-0.7, -1.7), grip=0.0, grip2=0.0, open=1.3)
-    snap = P(hip=(-24.0, -96.0), lean=1.75, bend=0.9, neck=2.2, nod=0.8, jaw=1.1, arm=(0.3, 0.1), arm2=(0.5, 0.2), open=1.0)
-    dangle = P(snap, lean=2.1, neck=2.5, nod=1.1, arm=(-0.05, 0.05), arm2=(0.2, -0.1))
+    shock = P(hip=(-18.0, -98.0), lean=-0.15, bend=0.0, neck=0.4, nod=-0.7, jaw=1.4, arm=(0.9, 1.9), arm2=(-1.7, -0.9), grip=0.0, grip2=0.0, open=1.3)
+    snap = P(hip=(-24.0, -96.0), lean=1.75, bend=0.9, neck=2.2, nod=0.8, jaw=1.1, arm=(-0.35, 1.1), arm2=(-0.1, 1.2), open=1.0)
+    dangle = P(snap, lean=2.1, neck=2.5, nod=1.1, arm=(-0.6, 1.2), arm2=(-0.4, 1.3))
     kneel = P(dangle, hip=(-26.0, -52.0), lean=1.85, bend=0.4, neck=1.9, nod=0.6, arm=(0.9, 1.3), arm2=(1.1, 1.4), feet=[(-34.0, 0.0), (-70.0, 0.0)])
     down = P(hip=(-34.0, -13.0), lean=1.62, bend=0.12, neck=1.62, nod=0.16, jaw=0.55, arm=(1.35, 1.52), arm2=(1.45, 1.56), grip=0.2, grip2=0.2, open=0.4, feet=[(-112.0, 0.0), (-126.0, 0.0)])
     add("die", "dies", 28, way((0, REST), (3, shock), (7, P(shock, nod=-0.8, lean=-0.2)), (10, snap), (13, dangle), (15, P(dangle, hip=(-25.0, -90.0))), (20, kneel), (23, down), (25, P(down, hip=(-34.0, -16.0), nod=0.0)), (27, down)))

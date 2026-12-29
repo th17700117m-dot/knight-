@@ -538,11 +538,11 @@ func split_fused(z: Zombie) -> void:
 		one.wear(all[i])
 		one.arm = ""
 		one.d = clampf(z.d + [0.0, 11.0, -11.0, 5.0][i], 0.0, Data.DEPTH)
-		one.y = Data.GROUND - 16.0
+		one.y = Data.GROUND - (14.0 if z.row() < 6 else [14.0, 20.0, 58.0, 70.0][i])  # 사람 거인은 몸통과 어깨에서도 떨어진다
 		one.entered = true
 		one.bonus = float(z.info.cash) / all.size()
 		one.vy = randf_range(-150.0, -90.0)
-		one.fling_v = (i - mid) * 95.0
+		one.fling_v = (i - mid) * 120.0
 		one.topple(1 if i >= mid else -1)
 		one.down = 1.05 + 0.16 * i
 		to_spawn = maxi(0, to_spawn - 1)

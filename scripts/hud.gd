@@ -219,7 +219,7 @@ func _paint() -> void:
 	if g.wave > 0:
 		_text(Vector2(630, 36), "%d / %d 웨이브" % [g.wave, g.wave_n], Ui.TEXT, Ui.FONT, Ui.SIZE, true)
 		_text(Vector2(630, 50), "남은 좀비 %d" % (g.to_spawn + g.zombies.size()), Ui.DIM, Ui.FONT, Ui.SIZE, true)
-	if g.resting():
+	if g.resting() and g.boss == null:  # 보스 체력 막대와 같은 자리다
 		Ui.outlined(view, Vector2(320, 48), "다음 웨이브까지 %d" % ceili(g.rest_t) if g.wave > 0 else "첫 웨이브까지 %d" % ceili(g.rest_t), Ui.TEXT, Ui.FONT, Ui.SIZE)
 	if g.boss:
 		_boss_bar(g.boss)
