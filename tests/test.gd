@@ -2679,8 +2679,9 @@ func _evo_rules() -> void:
 	# 싸움: 진화한 무기를 전부 실제로 쏴 본다
 	for kind in ["weapon", "melee"]:
 		for id in Data.WEAPON_ORDER if kind == "weapon" else Data.MELEE_ORDER:
-			var dealt := {}
-			for step in 2:
+			var dealt := [0.0, 0.0]
+			for n in 6 if id in ["lmg", "sniper", "laser"] else 2:  # 운을 많이 타는 총은 세 번을 더해 견준다
+				var step := n % 2
 				Save.run = {}
 				g = new_game()
 				g.night = 1
@@ -2704,7 +2705,7 @@ func _evo_rules() -> void:
 					p.draw_melee(g)
 				else:
 					p.equip(g.current(kind, id), g)
-				seed(hash(id))  # 두 무기를 같은 운으로 견준다
+				seed(hash(id) + n / 2)  # 두 무기를 같은 운으로 견준다
 				g.input.fire = true
 				for i in 420:
 					p.iframe = 1.0
@@ -2718,7 +2719,7 @@ func _evo_rules() -> void:
 						z.state = "walk"
 						z.cooldown = 9.0
 					g.tick(1.0 / 60.0)
-				dealt[step] = list.reduce(func(sum, z): return sum + 90000.0 - z.hp, 0.0)
+				dealt[step] += list.reduce(func(sum, z): return sum + 90000.0 - z.hp, 0.0)
 				g.free()
 			check(dealt[1] > dealt[0] * 1.5 if id != "shield" else dealt[1] == 0.0, "%s 진화: 7초 피해 %d -> %d" % [id, dealt[0], dealt[1]])
 			print("  %s 7초 피해 %d -> %d" % [id, dealt[0], dealt[1]])

@@ -265,8 +265,8 @@ func casing(at: Vector2, face: int, weapon: String, floor_y: float) -> void:
 		return
 	if brass.size() >= MAX_BRASS:
 		brass.pop_front()
-	# 거의 곧게 위로 튀어 얼굴을 가리지 않고, 인물보다 먼저 그려 몸 뒤로 지나간다
-	brass.append({"p": at, "v": Vector2(-face * randf_range(-8, 42), randf_range(-150, -95)), "turn": randf() * 16.0, "spin": randf_range(18.0, 40.0) * -face,
+	# 총 앞쪽 위로 흩어져 튀어 얼굴 옆에 뭉치지 않고, 인물보다 먼저 그려 몸 뒤로 지나간다
+	brass.append({"p": at, "v": Vector2(face * randf_range(22, 95), randf_range(-165, -75)), "turn": randf() * 16.0, "spin": randf_range(18.0, 40.0) * -face,
 		"floor": floor_y + randf_range(-4, 5), "kind": CASINGS[weapon], "t": 0.0, "hits": 0})
 
 
