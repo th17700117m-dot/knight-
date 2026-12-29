@@ -7,7 +7,7 @@ const BONE := 9.5  ## 위팔과 아래팔의 길이
 const POUCH := Vector2(-3, 21)  ## 허리의 탄띠
 const RACK := 0.32  ## 샷건 펌프를 당기는 시간
 
-## 잔상: c 안쪽과 바깥 색, w 두께(무기 길이의 몫), a 진하기, line 가장자리의 가는 선
+## 잔상: c 안쪽과 바깥 색, w 두께(무기 길이의 몫), a 진하기, slim 양 끝이 뾰족한 초승달, line 가장자리의 가는 선
 const TRAILS := {
 	"knife": {"c": [Color("ffffff"), Color("e8ecf4")], "w": 0.1, "a": 0.4},
 	"knife2": {"c": [Color("c8d0de"), Color("ffffff")], "w": 0.16, "a": 0.55, "line": Color("ffffff"), "twice": true},
@@ -19,8 +19,8 @@ const TRAILS := {
 	"axe2": {"c": [Color("b02410"), Color("ff6428")], "w": 0.46, "a": 0.55, "line": Color("ffd0a0")},
 	"shield": {"c": [Color("b8c0d0"), Color("ffffff")], "w": 0.1, "a": 0.4},
 	"shield2": {"c": [Color("5ac8f0"), Color("c8f4ff")], "w": 0.14, "a": 0.5},
-	"katana": {"c": [Color("8fb8e8"), Color("f4faff")], "w": 0.3, "a": 0.5, "line": Color("ffffff")},
-	"katana2": {"c": [Color("08060c"), Color("16121e")], "w": 0.42, "a": 0.85, "line": Color("f4f0ff")},
+	"katana": {"c": [Color("8fb8e8"), Color("f4faff")], "w": 0.13, "a": 0.8, "slim": true, "line": Color("ffffff")},
+	"katana2": {"c": [Color("08060c"), Color("16121e")], "w": 0.18, "a": 0.95, "slim": true, "line": Color("f4f0ff")},
 	"hammer": {"c": [Color("6a5c4c"), Color("b8a68c")], "w": 0.5, "a": 0.32, "dust": true},
 	"hammer2": {"c": [Color("6a5040"), Color("d8a870")], "w": 0.5, "a": 0.34, "dust": true, "line": Color("ffb060")},
 	"saw": {"c": [Color("8a0c14"), Color("d02028")], "w": 0.3, "a": 0.4},

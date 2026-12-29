@@ -312,7 +312,7 @@ func _player(p: Player) -> void:
 	if g.phase == "dying":
 		var k := clampf((2.6 - g.phase_t) / 0.5, 0.0, 1.0)
 		var s: Dictionary = Hitbox.SETS.hero
-		Art.draw(self, "hero", 0, s.kneel + clampi(int(k * 1.6 * s.kneels), 0, s.kneels - 1), feet - Vector2(0, 5.0 * k), p.face, -k * k * PI / 2.0 * p.face)
+		_hero(s.kneel + clampi(int(k * 1.6 * s.kneels), 0, s.kneels - 1), feet - Vector2(0, 5.0 * k), p.face, -k * k * PI / 2.0 * p.face)
 		return
 	if p.iframe > 0.0 and p.dash_t <= 0.0 and fmod(p.iframe, 0.1) > 0.05:
 		return
@@ -323,7 +323,7 @@ func _player(p: Player) -> void:
 	if p.weapon == "lmg2" and not p.melee_out and p.dash_t <= 0.0:
 		_ammo_pack(p, feet)
 	if not p.melee_out or p.dash_t > 0.0:
-		Art.draw(self, "hero", 0, p.frame(), feet, p.face, 0.0, Color.WHITE, white)
+		_hero(p.frame(), feet, p.face, 0.0, white)
 	if p.dash_t > 0.0:
 		return
 	_guard(feet - Vector2(0, 31))
@@ -350,15 +350,28 @@ func _player(p: Player) -> void:
 		_belt(p, pose, at)
 		id = "lmg2_t%d" % int(p.turn * 4.0)
 	Holds.draw(self, id, pose, at, p.face, white)
+	var tipped: Vector2 = pose[0] - Holds.HIP.get(p.weapon, Vector2.ZERO) + Holds.muzzle(p.weapon, pose[1], p.hand)
+	g.fx.marks.tip = at + Vector2(tipped.x * p.face, tipped.y)
 	if p.hot > 0.02:  # 오래 쏘면 총열이 달아오른다
 		var tip := Vector2(57, 0)
 		for i in 5:
 			var a: Vector2 = pose[0] + Vector2(34 + i * 4.8, 0).rotated(pose[1])
 			var b: Vector2 = pose[0] + tip.rotated(pose[1])
 			draw_line(at + Vector2(a.x * p.face, a.y), at + Vector2(b.x * p.face, b.y), Color(1.0, 0.22 + 0.08 * i, 0.05, 0.13 * p.hot), 9.0)
-		if p.whirl < 0.5 and randf() < p.hot * 0.12:
-			var m := p.muzzle()
-			g.fx.part(m, Vector2(randf_range(-6, 6), randf_range(-28, -14)), Color(0.7, 0.7, 0.74, 0.4), randf_range(2, 4), 0.9, {"grav": -10.0, "drag": 1.0})
+
+
+## 주인공의 몸. 방탄조끼를 샀으면 그 위에 덧그린다
+func _hero(cell: int, feet: Vector2, face: int, rot := 0.0, white := false) -> void:
+	Art.draw(self, "hero", 0, cell, feet, face, rot, Color.WHITE, white)
+	if g.gear.has("vest"):
+		draw_set_transform(feet, rot, Vector2(face, 1))
+		Marks.wear(self, "vest", cell, Vector2.ZERO, Color(Art.WHITE, Art.WHITE, Art.WHITE) if white else Color.WHITE)
+		draw_set_transform(Vector2.ZERO)
+
+
+## 근접 무기를 든 몸에 덧그릴 것: 방탄조끼와 날에 묻은 피
+func _worn(white := false) -> Array:
+	return ([["vest", Color.WHITE]] if g.gear.has("vest") else []) + g.fx.marks.smears(white)
 
 
 ## 미니건의 탄약통. 등에 메고 있어 몸보다 먼저 그린다
@@ -404,7 +417,7 @@ func _spin(p: Player, feet: Vector2) -> void:
 	for i in 3:
 		draw_arc(Vector2.ZERO, far - i * 9.0, turn + i * 0.25, turn + 4.4 + i * 0.25, 40, Color([Color("ffb070"), Color("ff7a3c"), Color("a02818")][i], 0.55 - i * 0.12), 7.0 - i * 2.0)
 	draw_set_transform(Vector2.ZERO)
-	Fight.draw(self, "hero", "axe2_spin", 0, Fight.frame("axe2_spin", 0.99 * fposmod(-turn, PI) / PI), feet, side, p.frame() if p.moving and p.on_ground() else -1)
+	Fight.draw(self, "hero", "axe2_spin", 0, Fight.frame("axe2_spin", 0.99 * fposmod(-turn, PI) / PI), feet, side, p.frame() if p.moving and p.on_ground() else -1, false, _worn())
 
 
 ## 근접 무기를 든 주인공. 서 있으면 다리까지 동작대로, 움직이면 걷는 다리에 윗몸을 얹는다
@@ -442,7 +455,7 @@ func _ally_melee(p: Pet, feet: Vector2, white: bool) -> void:
 func _melee_body(who: String, s: Array, line: int, cell: int, feet: Vector2, face: int, legs: int, a: float, reach: float, white: bool) -> void:
 	var move: String = s[0]
 	var id := move.get_slice("_", 0)
-	var shift := Fight.draw(self, who, move, line, cell, feet, face, legs, white)
+	var shift := Fight.draw(self, who, move, line, cell, feet, face, legs, white, _worn(white) if who == "hero" else [])
 	var t: float = s[1]
 	var hit: float = Moves.LIST[move].hit
 	if s[2] >= 0 or id == "shield2" or move.ends_with("_throw"):

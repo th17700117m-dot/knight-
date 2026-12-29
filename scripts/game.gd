@@ -135,12 +135,15 @@ func _ready() -> void:
 	fx.setup(self)
 	var actors := Actors.new()
 	actors.g = self
-	for n in [fx.ground, actors, fx]:
+	for n in [fx.marks, fx.ground, fx.marks.wave, actors, fx, fx.marks.air]:
 		Art.sharpen(n)
+	add_child(fx.marks)
 	add_child(fx.ground)
+	add_child(fx.marks.wave)
 	add_child(actors)
 	add_child(fx)
 	add_child(fx.glow)
+	add_child(fx.marks.air)
 	add_child(backdrop.rain)
 	camera = Camera2D.new()
 	camera.position = Vector2(cam_x, EYE_Y)
@@ -325,6 +328,7 @@ func start_night() -> void:
 		for line in said if said is Array else [said]:
 			hud.radio(line)
 	backdrop.set_stage(Data.stage(night))
+	fx.marks.reset()
 	if night == 1:
 		hud.chapter(Data.CHAPTER[0], Data.CHAPTER[1])
 	if event != "":
@@ -339,6 +343,7 @@ func _final_intro() -> void:
 	final_t = 0.0
 	hud.quiet()
 	backdrop.set_stage(Backdrop.LAB)
+	fx.marks.reset()
 
 
 func _final_begins() -> void:
@@ -1874,6 +1879,7 @@ func melee_sweep(m: Dictionary, who: RefCounted, power: float) -> bool:
 		damage_zombie(z, dmg, out * m.knock, stabs[z][1] if stabs.has(z) else z.center(), {"dir": Vector2(who.face, -0.4).normalized(), "soft": saw, "head": head})
 		if mine:
 			swept.append(z)
+			fx.marks.cut(melee_id, z.dead)
 			hud.mark_hit(head, z.dead)
 			_melee_kill(z)
 		if m.has("around") and not m.has("spin") and not z.dead and not z.is_boss() and z.type != "bird" and z.down <= 0.0:
@@ -2088,12 +2094,17 @@ func _bullets(dt: float) -> void:
 				fx.stick(e, b.v.angle(), false)
 			else:
 				fx.spark(e)
+				fx.marks.hit_floor(e, b.v)
 			continue
 		if b.has("sink") and e.x < Data.WALL_X:
 			if b.has("burst"):
 				_burst(b, Vector2(Data.WALL_X, clampf(e.y - Data.GROUND, 0.0, Data.DEPTH)))
 			fx.stick(Vector2(Data.WALL_X, e.y), b.v.angle(), true)
 			continue
+		if b.hit.is_empty() and not b.turret:
+			fx.marks.pass_by(b, a, e)
+		if e.x <= Data.WALL_X - 6.0 and not b.flame and b.blast <= 0.0:
+			fx.marks.hit_wall(e)
 		b.o = a
 		b.p = e
 		b.life -= dt

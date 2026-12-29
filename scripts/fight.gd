@@ -62,8 +62,8 @@ static func extra(move: String, k: float) -> int:
 	return m.t.size() + int(k * m.extra) if m.extra > 0 else 0
 
 
-## legs가 0 이상이면 걷는 다리의 칸 번호. 윗몸이 옮겨진 거리를 돌려준다
-static func draw(c: CanvasItem, who: String, move: String, line: int, cell: int, feet: Vector2, face: int, legs := -1, white := false) -> Vector2:
+## legs가 0 이상이면 걷는 다리의 칸 번호. over: 주인공에 덧그리는 조각 [이름, 색] (marks.gd 의 wear). 윗몸이 옮겨진 거리를 돌려준다
+static func draw(c: CanvasItem, who: String, move: String, line: int, cell: int, feet: Vector2, face: int, legs := -1, white := false, over := []) -> Vector2:
 	var data: Array = Moves.CELLS[who]
 	var k := (int(Moves.START[who][move][line]) + cell) * CELL
 	var id := "fight_" + who
@@ -81,6 +81,11 @@ static func draw(c: CanvasItem, who: String, move: String, line: int, cell: int,
 			_put(c, tex, l, 0, Vector2.ZERO, tint)
 		elif data[j + 2] > 0:
 			_put(c, tex, data, j, shift if part != 1 else Vector2.ZERO, tint)
+		for o: Array in over:
+			if part == 2 and o[0] == "vest":
+				Marks.wear(c, "vest_fight", k / CELL, shift, tint)
+			elif part != 1 and o[0] != "vest":
+				Marks.wear(c, o[0] + ("_back" if part == 0 else "_front"), k / CELL, shift, o[1])
 	c.draw_set_transform(Vector2.ZERO)
 	return shift
 
@@ -120,18 +125,20 @@ static func trail(c: CanvasItem, who: String, move: String, line: int, t: float,
 	var end := minf(t, last)
 	for i in 25:
 		var q := i / 24.0
-		var p := path(who, move, line, maxf(first, end - 0.15 * (1.0 - q)))
+		var p := path(who, move, line, maxf(first, end - (0.19 if look.has("slim") else 0.15) * (1.0 - q)))
 		var hand: Vector2 = p[0]
 		var far: Vector2 = hand + (p[1] - hand) * grow
 		outer.append(far + shift)
-		inner.append(far.lerp(hand, float(look.w) * (0.15 + 0.85 * q)) + shift)
+		inner.append(far.lerp(hand, float(look.w) * (sin(q * PI) if look.has("slim") else 0.15 + 0.85 * q)) + shift)
 		hidden.append(p[2])
 	c.draw_set_transform(feet, 0.0, Vector2(face, 1))
 	for i in 24:
 		if hidden[i] or outer[i].distance_squared_to(outer[i + 1]) < 0.2:
 			continue
 		var q := (i + 0.5) / 24.0
-		var near := Color(look.c[0], look.a * fade * q * 0.6)
+		if look.has("slim"):
+			q = 0.35 + 0.65 * q
+		var near := Color(look.c[0], look.a * fade * q * (0.6 if not look.has("slim") else 1.0))
 		var far := Color(look.c[1], look.a * fade * q)
 		c.draw_primitive(PackedVector2Array([outer[i], outer[i + 1], inner[i + 1], inner[i]]), PackedColorArray([far, far, near, near]), PackedVector2Array())
 		if look.has("line"):

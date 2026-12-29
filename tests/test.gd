@@ -41,7 +41,7 @@ func _ready() -> void:
 	Save.load_game()
 	# ONLY=_evo_rules,_wave_rules 처럼 고르면 그것만 돌린다. 여러 개를 나눠 한꺼번에 돌릴 때 쓴다
 	var only := OS.get_environment("ONLY")
-	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_sound_rules", "_full_runs", "_bestiary_rules", "_intro_rules"]:
+	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_sound_rules", "_full_runs", "_bestiary_rules", "_intro_rules", "_detail_rules"]:
 		if only == "" or only.split(",").has(rule):
 			call(rule)
 	for spare in ["", ".bak", ".tmp", ".broken"]:
@@ -90,6 +90,77 @@ func _intro_rules() -> void:
 	check(m.intro == null and m.root.get_child_count() > 0, "다 보면 메뉴로 넘어간다")
 	remove_child(m)
 	m.free()
+
+
+## 자국: 개수 제한, 사라짐, 밤이 바뀌면 지워짐. 싸움의 규칙에는 손대지 않는다
+func _detail_rules() -> void:
+	var g := new_game()
+	g.night = 2
+	g.phase = "fight"
+	_quiet(g)
+	var m := g.fx.marks
+	var p := g.player
+	p.x = 300.0
+	g.cam_x = 320.0
+	for i in 200:
+		m._hole(Vector2(200 + i, 280), i % 2 == 0)
+		m._print(Vector2(200 + i, 280), 1, i % 5 == 0, i % 3 != 0, 1.0)
+		m._puff(Vector2(300, 200), Vector2.ZERO, Color.WHITE, 2.0, 1.0)
+		m._splash(Vector2(300, 260), 1.0)
+	check(m.holes.size() == Marks.MAX_HOLES and m.prints.size() == Marks.MAX_PRINTS, "탄흔과 발자국은 정한 수를 넘지 않는다")
+	check(m.smoke.size() <= Marks.MAX_SMOKE and m.ripples.size() <= Marks.MAX_RIPPLES, "연기와 물결도 정한 수를 넘지 않는다")
+	check(m.prints[0].end <= m.prints[-1].end, "먼저 지워질 발자국이 앞에 있다")
+	for i in 60:
+		m.tick(0.1)
+	check(m.smoke.is_empty() and m.ripples.is_empty(), "연기와 물결은 곧 사라진다")
+	check(not m.holes.is_empty() and m.prints.all(func(q): return q.blood), "젖은 발자국이 핏자국보다 먼저 마른다")
+	for i in 220:
+		m.tick(0.1)
+	check(m.holes.is_empty() and m.prints.is_empty(), "탄흔과 발자국은 시간이 지나면 사라진다")
+	# 유리: 금이 가다가 깨지고, 깨진 뒤에는 더 맞지 않는다
+	for i in Marks.PANE_HITS:
+		check(m.panes.get(0, {"n": 0}).n == i, "유리는 한 발에 한 번씩 상한다")
+		m.hit_glass(0, Marks.PANES[0].get_center())
+	m.hit_glass(0, Marks.PANES[0].get_center())
+	check(m.panes[0].n == Marks.PANE_HITS and m.panes[0].dots.is_empty(), "깨진 유리는 그대로다")
+	# 피를 밟으면 몇 걸음만 핏자국이 남는다. 좀비는 큰 놈만 남긴다
+	for i in 12:
+		g.fx._stain(Vector2(400.0, Data.GROUND + 6.0), Color("7a1620"), Vector2(20, 3))
+	p.d = 5.0
+	m.look_at = 0.0
+	var small := g.add_zombie("walker", 330.0)
+	var big := g.add_zombie("brute", 330.0)
+	var blood := 0
+	for i in 30:
+		for who in [p, small, big]:
+			who.d = 5.0
+			who.x = 340.0 + i * 15.0
+			who.anim = PI * (i + 1) + 0.1
+		m._steps()
+	blood = m.prints.filter(func(q): return q.blood and not q.big).size()
+	check(blood > 0 and blood <= 9, "주인공은 피를 밟은 뒤 몇 걸음만 핏자국을 남긴다 (%d)" % blood)
+	check(m.prints.any(func(q): return q.blood and q.big), "큰 좀비도 핏자국을 남긴다")
+	check(m.feet.size() == 2, "작은 좀비는 발자국을 남기지 않는다")
+	# 날에 묻은 피
+	g.melee_id = "axe"
+	check(m.smears().is_empty(), "깨끗한 날에는 피가 없다")
+	for i in 6:
+		m.cut("axe", false)
+	check(m.smears().size() == 2 and m.smears(true).is_empty(), "여러 번 베면 날에 피가 묻는다")
+	for i in 400:
+		m._weapon(0.1)
+	check(m.smears().is_empty(), "날의 피는 천천히 마른다")
+	# 덧그리는 조각이 그림의 칸 수와 맞는다
+	check(Marshalls.base64_to_raw(Wear.DATA.vest).size() / 12 == int(Cells.DATA.hero[0]), "조끼 조각이 몸의 칸마다 있다")
+	for k in ["vest_fight", "blood1_back", "blood1_front", "blood2_back", "blood2_front"]:
+		check(Marshalls.base64_to_raw(Wear.DATA[k]).size() / 12 == Moves.CELLS.hero.size() / Fight.CELL, "덧그리는 조각이 근접 동작의 칸마다 있다: " + k)
+	# 밤이 바뀌면 지워진다
+	m._hole(Vector2(300, 280), false)
+	m.cut("axe", true)
+	m.hit_glass(1, Marks.PANES[1].get_center())
+	g.start_night()
+	check(m.holes.is_empty() and m.prints.is_empty() and m.panes.is_empty() and m.blades.is_empty() and m.smoke.is_empty(), "밤이 바뀌면 자국이 지워진다")
+	g.free()
 
 
 func _save_rules() -> void:
