@@ -3,7 +3,7 @@ config_version=5
 [application]
 
 config/name="30days"
-config/version="0.5.1"
+config/version="0.5.2-test"
 run/main_scene="res://main.tscn"
 config/project_settings_override="user://settings.cfg"
 config/features=PackedStringArray("4.8", "GL Compatibility")
