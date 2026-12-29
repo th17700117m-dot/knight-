@@ -257,9 +257,10 @@ def cell(b, pose):
     # 허벅지의 물린 자국: 뜯겨 나간 생살과 흘러내린 피
     knee, _ = joint((hip[0] - 0.6, hip[1] + 0.6), pose["fn"], *b["leg"], -1)
     x, y = [math.floor(v) + 0.5 for v in lerp(hip, knee, 0.4)]
-    c.dots([(x - 2, y - 1), (x, y - 1), (x - 1, y), (x + 1, y)], "#641219", 2)
-    c.dots([(x - 1, y), (x, y), (x + 1, y), (x + 1, y + 1)], "#d0584e")
-    c.dots([(x - 1, y + 2), (x - 1, y + 3), (x + 1, y + 2)], "#a02a2c")
+    c.fill([(x - 2, y - 2), (x + 1, y - 2), (x + 2, y - 1), (x + 2, y + 1), (x + 1, y + 2), (x - 1, y + 2), (x - 2, y + 1)], "#641219")
+    c.fill([(x - 1, y - 1), (x + 1, y - 1), (x + 1, y + 1), (x - 1, y + 1)], "#a02a2c")
+    c.dots([(x, y - 1), (x + 1, y)], "#d0584e")
+    c.dots([(x - 1, y + 3), (x - 1, y + 4), (x + 1, y + 3)], "#8c1a20")
 
     # 머리
     hx, hy = sh[0] + pose["head"][0], sh[1] + pose["head"][1]
