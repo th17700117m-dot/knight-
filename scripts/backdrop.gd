@@ -17,7 +17,7 @@ const TOP := 100.0  ## 실내 그림이 y=0 위로 더 그려진 높이
 ## 켜졌다 꺼지는 등. 켜진 모습을 따로 그린 그림과 [가로 자리, 너비]
 const LITS := [null, preload("res://art/subway_lit.png"), preload("res://art/hospital_lit.png"), preload("res://art/lab_lit.png")]
 const LIT_AT := [[], [[480, 320], [1480, 320]], [[480, 320], [1480, 320]], [[556, 220], [1485, 310]]]
-const DEAD := [[], [1140, 1390], [1390, 1890], LAMPS]  ## 꺼지거나 부서진 등
+const DEAD := [[], [1140, 1390], [390, 1140, 1390, 1890], LAMPS]  ## 꺼지거나 부서진 등
 const BITS := preload("res://art/scene_bits.png")  ## 흔들리는 조각들 (tools/scene_kit.py 의 hanging)
 const VEILS := [Rect2(0, 0, 72, 164), Rect2(76, 0, 72, 164)]
 const DRIP := Rect2(156, 0, 16, 62)
@@ -29,7 +29,7 @@ const LEAKS := [[], [Vector3(180, 40, 232), Vector3(470, 86, 250), Vector3(905, 
 const BOARD := Rect2(452, 59, 102, 18)  ## 승강장 전광판
 const SPARKS := [Vector2(1165, 58), Vector2(1292, 66)]
 const SIGNAL := Vector2(1654, 98)
-const PANES := [Rect2(446, 60, 106, 62), Rect2(1440, 58, 72, 66), Rect2(1610, 58, 72, 66)]  ## 깨진 창
+const PANES := [Rect2(1440, 58, 72, 66), Rect2(1610, 58, 72, 66)]  ## 깨진 창
 const PULSES := [Rect2(1297, 135, 26, 17), Rect2(1537, 131, 26, 17)]  ## 심전도 화면
 const BEACON := Vector2(1864, 54)
 ## 실험실 (tools/lab_hall.py, tools/lab_beings.py 와 같은 자리)
@@ -48,6 +48,8 @@ const GHOST := [
 	[Vector2(-8, -52), Vector2(-13, -34), Vector2(-14, -6), Vector2(-11, -6), Vector2(-8, -32)],
 	[Vector2(8, -52), Vector2(13, -36), Vector2(15, -8), Vector2(12, -7), Vector2(8, -34)],
 ]
+const WARD := preload("res://art/hospital_ward.png")  ## 격리 병실의 세 모습 (tools/scene_hospital.py 의 ward)
+const WARD_AT := Rect2(1170, 76, 122, 46)
 const WATCH := Rect2(1178, 60, 124, 70)
 const FIRE := Vector2(742, 188)  ## 불타는 차 (tools/scene_city.py 의 FIRE_X)
 const SIGNS := [Rect2(159, 130, 166, 19), Rect2(783, 130, 143, 19), Rect2(932, 130, 121, 19), Rect2(1075, 130, 144, 19), Rect2(1345, 130, 156, 19), Rect2(1784, 130, 144, 19)]  ## 불이 들어온 간판
@@ -113,7 +115,7 @@ func _ready() -> void:
 
 
 func set_stage(n: int) -> void:
-	vat.visible = n == LAB
+	vat.visible = n >= 2
 	stage = n
 	rain.visible = n == 0
 	flame.visible = n == 0
@@ -311,6 +313,12 @@ func _spark(i: int) -> float:
 
 
 func _paint_hospital() -> void:
+	_stalker(508.0, 111.0, 138.0, 5.0)
+	if _seen(1840.0, 40.0):  # 벌어진 승강기 문틈
+		var t := fmod(time, 10.7)
+		if t > 5.0 and not (t > 7.0 and t < 7.12):
+			live.draw_rect(Rect2(1859, 136, 2, 1), Color("ffd890"))
+			live.draw_rect(Rect2(1865, 136, 2, 1), Color("ffd890"))
 	for i in 2:
 		_hang(DRIP, Vector2([1524.0, 1694.0][i], 128), 2.5, 1.3, i * 2.0)
 	_hang(DRIP, Vector2(1282, 128), 2.0, 1.1, 1.0)
@@ -363,6 +371,15 @@ func _watch() -> int:
 
 ## 유리 안쪽: 액체, 떠 있는 실험체, 거품, 관찰실
 func _paint_vat() -> void:
+	if stage == 2 and _seen(WARD_AT.position.x, WARD_AT.size.x):
+		var t := fmod(time, 15.0)
+		var n := 0 if t < 5.0 else 1 if t < 10.0 else 2 if t < 13.4 else 0
+		if (t > 4.7 and t < 5.0) or (t > 9.6 and t < 10.0) or t > 13.3 and t < 13.6:  # 등이 나간 사이에 바뀐다
+			vat.draw_rect(WARD_AT, Color("0a0705"))
+			vat.draw_rect(Rect2(1170 + 81, 91, 2, 1), Color(1.0, 0.94, 0.75, 0.7))
+			vat.draw_rect(Rect2(1170 + 87, 91, 2, 1), Color(1.0, 0.94, 0.75, 0.7))
+		else:
+			vat.draw_texture_rect_region(WARD, WARD_AT, Rect2(Vector2(n * WARD_AT.size.x, 0), WARD_AT.size))
 	if stage != LAB:
 		return
 	for i in TANKS.size():
@@ -405,6 +422,29 @@ func _throb() -> float:
 	return fmod(time / 1.9, 1.0)
 
 
+## 복도 끝에 선 것. 안쪽 등이 깜빡이는 사이에 다가온다. top 은 안쪽 등, low 는 가장 멀리 섰을 때의 발밑
+func _stalker(x: float, top: float, low: float, start: float) -> void:
+	if not _seen(x - 40.0, 80.0):
+		return
+	var t := fmod(time + start, 13.0)
+	if t > 9.4 or not (t < 3.0 or (t > 3.4 and t < 6.4) or (t > 6.9 and t < 8.6) or int(t * 17.0) % 5 == 0):
+		return
+	var step := 0 if t < 3.0 else 1 if t < 6.4 else 2
+	live.draw_rect(Rect2(x - 10.0, top, 20, 1), Color("d8f4ec"))
+	for k in 6:
+		live.draw_rect(Rect2(x - 11.0 - k, top + 2.0 + k * 4, 22 + k * 2, 4), Color(0.55, 0.7, 0.67, 0.34 - k * 0.045))
+	var h: float = [16.0, 24.0, 38.0][step]
+	var feet := Vector2(x, low + [0.0, 6.0, 18.0][step])
+	for body in GHOST:
+		var pts := PackedVector2Array()
+		for q in body:
+			pts.append(feet + q * h / 69.0)
+		live.draw_colored_polygon(pts, Color("05070a"))
+	if step > 0:
+		live.draw_rect(Rect2((feet + Vector2(-0.05, -0.92) * h).round(), Vector2.ONE), Color("f0e4a0"))
+		live.draw_rect(Rect2((feet + Vector2(0.05, -0.92) * h).round(), Vector2.ONE), Color("f0e4a0"))
+
+
 ## 실험실 양 끝에서 움직이는 것: 촛불, 복도 끝의 그림자, 격리실의 눈, 서버 등
 func _lab_ends() -> void:
 	if _seen(216.0, 30.0):
@@ -416,27 +456,7 @@ func _lab_ends() -> void:
 			live.draw_rect(Rect2(at + Vector2(0, -tall + 1), Vector2(2, tall)), Color("ffb84c"))
 			live.draw_rect(Rect2(at + Vector2(0, -2), Vector2(2, 2)), Color("fff0b8"))
 			live.draw_rect(Rect2(at + Vector2(lean, -tall), Vector2(1, 1)), Color("ffb84c"))
-	if _seen(330.0, 90.0):  # 복도 끝. 등이 깜빡이는 사이에 다가온다
-		var t := fmod(time, 13.0)
-		var lit_ := t < 3.0 or (t > 3.4 and t < 6.4) or (t > 6.9 and t < 8.6) or int(t * 17.0) % 5 == 0
-		if lit_ and t < 9.4:
-			var step := 0 if t < 3.0 else 1 if t < 6.4 else 2
-			var c := Color("8cb4ac")
-			live.draw_rect(Rect2(364, 113, 20, 1), Color("d8f4ec"))
-			for k in 6:
-				live.draw_rect(Rect2(363 - k, 115 + k * 4, 22 + k * 2, 4), Color(c, 0.34 - k * 0.045))
-			var h: float = [16.0, 24.0, 38.0][step]
-			var feet := Vector2(374, [139.0, 145.0, 157.0][step])
-			var w := h / 8.0
-			var k := h / 69.0
-			for body in GHOST:
-				var pts := PackedVector2Array()
-				for q in body:
-					pts.append(feet + q * k)
-				live.draw_colored_polygon(pts, Color("05070a"))
-			if step > 0:
-				live.draw_rect(Rect2((feet + Vector2(-0.4 * w, -0.92 * h)).round(), Vector2.ONE), Color("f0e4a0"))
-				live.draw_rect(Rect2((feet + Vector2(0.4 * w, -0.92 * h)).round(), Vector2.ONE), Color("f0e4a0"))
+	_stalker(374.0, 113.0, 139.0, 0.0)
 	if _seen(460.0, 40.0):  # 격리실 구멍으로 내다보는 눈
 		var t := fmod(time + 3.0, 8.3)
 		if t > 3.0 and not (t > 5.2 and t < 5.34):

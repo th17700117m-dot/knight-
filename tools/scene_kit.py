@@ -365,6 +365,32 @@ def screen(s, x, y, w, h, c="#0c1216"):
     s.rect(x, y, w, h, c)
 
 
+def passage(s, x, y, w, cx, cy, ceil="#3c444c", floor="#56605e", left="#66706e", right="#525c5c", fall=(0.62, 0.5, 0.4, 0.44, 0.62), ks=(1, 0.72, 0.52, 0.38, 0.28, 0.21), line="#1c2226", rows=(0.34, 0.62), low=None, doors="#0a0d11", edge="#4c5658"):
+    """안으로 뻗은 복도. low: 허리 아래 벽의 색 (왼쪽, 오른쪽, 시작 높이). 돌려주는 P(k, a, b) 는 깊이 k 에서 입구의 (a, b) 자리"""
+    h = G - y
+    P = lambda k, a, b: (cx + (x + a - cx) * k, cy + (y + b - cy) * k)
+    for i, (k, n) in enumerate(zip(ks, ks[1:])):
+        v = fall[i]
+        for a, b, c in (((0, 0), (w, 0), ceil), ((0, h), (w, h), floor), ((0, 0), (0, h), left), ((w, 0), (w, h), right)):
+            s.poly([P(k, *a), P(k, *b), P(n, *b), P(n, *a)], shade(c, v))
+        if low:
+            for q, c in ((0, low[0]), (w, low[1])):
+                s.poly([P(k, q, h * low[2]), P(n, q, h * low[2]), P(n, q, h), P(k, q, h)], shade(c, v))
+        for a, b in (((0, 0), (w, 0)), ((w, 0), (w, h)), ((w, h), (0, h)), ((0, h), (0, 0))):
+            s.line(*P(n, *a), *P(n, *b), shade(line, v + 0.3), 2 if i < 2 else 1)
+        for t in rows:
+            for q in (0, w):
+                s.line(*P(k, q, h * t), *P(n, q, h * t), shade("#3a4442", v))
+        for q in (0, w):  # 양옆의 문
+            if i % 2 == 0:
+                m, o = k * 0.7 + n * 0.3, k * 0.3 + n * 0.7
+                s.poly([P(m, q, h), P(m, q, h * 0.3), P(o, q, h * 0.3), P(o, q, h)], doors)
+                s.line(*P(m, q, h * 0.3), *P(o, q, h * 0.3), edge)
+    a, b = P(ks[-1], 0, 0), P(ks[-1], w, h)
+    s.rect(a[0], a[1], b[0] - a[0], b[1] - a[1], "#05070a")
+    return P
+
+
 def hanging():
     """흔들리거나 움직이는 작은 조각들. 자리는 scripts/backdrop.gd 의 BITS 와 같다"""
     s = Room(354, 176, 0, 0, 9)

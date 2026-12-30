@@ -13,7 +13,7 @@ import lab_beings
 from gen_scenes import OFF, WORLD, shade
 from pixel import ART, blotch, noise, rgb
 from scene_city import blob, grid
-from scene_kit import (G, TINY, TOP, W, Room, Stage, bag, drag, floor_tiles, left_wall, save_alpha, sheet_body, shoe, surface)
+from scene_kit import (G, TINY, TOP, W, Room, Stage, bag, drag, floor_tiles, left_wall, passage, save_alpha, sheet_body, shoe, surface)
 from scene_lab import dead, fridge, radio_desk, zone
 
 TANKS = [776, 862, 992]  # 가운데 것은 안에서 깨졌다
@@ -746,28 +746,11 @@ def tunnel(st, x):
     s, r = st.s, st.s.r
     y, w = 58, 118
     cx, cy = x + 62, 124
-    P = lambda k, a, b: (cx + (x + a - cx) * k, cy + (y + b - cy) * k)  # k: 1 이면 입구, 0 이면 소실점
     h = G - y
-    ks = [1, 0.72, 0.52, 0.38, 0.28, 0.21]
-    for i, (k, n) in enumerate(zip(ks, ks[1:])):
-        v = [0.62, 0.5, 0.4, 0.44, 0.62][i]
-        for a, b, c in (((0, 0), (w, 0), "#3c444c"), ((0, h), (w, h), "#56605e"), ((0, 0), (0, h), "#66706e"), ((w, 0), (w, h), "#525c5c")):
-            s.poly([P(k, *a), P(k, *b), P(n, *b), P(n, *a)], shade(c, v))
-        for a, b in (((0, 0), (w, 0)), ((w, 0), (w, h)), ((w, h), (0, h)), ((0, h), (0, 0))):
-            s.line(*P(n, *a), *P(n, *b), shade("#1c2226", v + 0.3), 2 if i < 2 else 1)
-        for t in (0.34, 0.62):  # 벽 타일 줄과 배관
-            s.line(*P(k, 0, h * t), *P(n, 0, h * t), shade("#3a4442", v))
-            s.line(*P(k, w, h * t), *P(n, w, h * t), shade("#3a4442", v))
-        s.line(*P(k, 22, 0), *P(n, 22, 0), "#6e4a34", max(1, int(5 * k)))
+    P = passage(s, x, y, w, cx, cy)
+    for k, n in ((1, 0.72), (0.72, 0.52), (0.52, 0.38), (0.38, 0.28)):  # 천장의 배관
+        s.line(*P(k, 22, 0), *P(n, 22, 0), shade("#6e4a34", 0.4 + k * 0.5), max(1, int(5 * k)))
         s.line(*P(k, 30, 0), *P(n, 30, 0), "#20262b", max(1, int(3 * k)))
-        for q, col in ((0, 1), (w, -1)):  # 양옆의 문
-            if i % 2 == 0:
-                m = k * 0.7 + n * 0.3
-                o = k * 0.3 + n * 0.7
-                s.poly([P(m, q, h), P(m, q, h * 0.3), P(o, q, h * 0.3), P(o, q, h)], "#0a0d11")
-                s.line(*P(m, q, h * 0.3), *P(o, q, h * 0.3), "#4c5658")
-    a, b = P(ks[-1], 0, 0), P(ks[-1], w, h)
-    s.rect(a[0], a[1], b[0] - a[0], b[1] - a[1], "#05070a")
     for k in range(9):  # 바닥을 끌고 들어간 핏자국
         u, v = 1 - k * 0.08, 1 - (k + 1) * 0.08
         for q in (44, 54):
