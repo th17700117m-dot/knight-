@@ -2782,6 +2782,8 @@ func _sixty_rules() -> void:
 		check(Data.HOMES[id].size() == (Data.BIRD_LOOKS if id == "bird" else Bestiary.KINDS[id].size()), id + " 모습 수")
 		var met := {}
 		for day in range(1, 30):
+			if not Data.HOMES[id].any(func(h): return Data.stage(h) == Data.stage(day)):
+				continue  # 이 맵에 제 모습이 없는 종류는 아무거나 빌려 온다
 			for look in Data.looks(id, day):
 				met[look] = met.get(look, []) + [Data.stage(day)]
 		for look in Data.HOMES[id].size():
@@ -2870,12 +2872,22 @@ func _melee_evo_rules() -> void:
 		run.call(g, int(Data.ACID_TIME * 60.0) + 5)
 		check((g.player.hp == g.max_hp()) == up, "산성 침은 하늘로 든 방패에만 막힌다")
 	g.input.fire = true
+	g.ward_pool = 0.0
 	var z := _dummy(g, "walker", 525.0)
 	z.speed = 0.0
 	z.cooldown = 99.0
 	var hp := z.hp
 	run.call(g, 90)
-	check(z.hp == hp, "플라즈마 방패로는 공격할 수 없다")
+	check(z.hp == hp, "모은 것이 없으면 플라즈마 방패로는 공격할 수 없다")
+	# 막은 피해가 모이고, 클릭하면 한꺼번에 터져 나간다
+	g.input.fire = false
+	run.call(g, 5)
+	g.ward_pool = 1.0
+	check(g.ward_grade() == 2, "막은 피해가 다 모이면 3단계")
+	g.input.fire = true
+	run.call(g, 40)
+	check(z.dead or z.hp < hp and z.x > 535.0, "충격파가 다치게 하고 밀어낸다 (%.0f, %.0f)" % [z.hp, z.x])
+	check(g.ward_pool == 0.0, "충격파를 쓰면 모은 것이 사라진다")
 	g.free()
 	# 앞에 쌓이면 뒤로 돌아온다. 벽에 등을 붙여도 옆구리를 맞는다
 	for at in [500.0, Data.WALL_X + 10.0]:
