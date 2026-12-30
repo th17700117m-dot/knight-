@@ -74,7 +74,7 @@ func part(p: Vector2, v: Vector2, col: Color, size: float, life: float, opt := {
 
 ## 새 밤: 전날의 흔적을 모두 지운다
 func reset() -> void:
-	for list: Array in [parts, bursts, splats, strikes, goos, drips, quakes, heaves, puffs, stomps, gouges, stones, brands, frosts, flakes, stains, scorches, gashes, coils, balls, hits, lights, rings, nums, ghosts, corpses, arrows, pieces, cracks, junk, flashes, brass]:
+	for list: Array in [parts, cuts, bursts, splats, strikes, goos, drips, quakes, heaves, puffs, stomps, gouges, stones, brands, frosts, flakes, stains, scorches, gashes, coils, balls, hits, lights, rings, nums, ghosts, corpses, arrows, pieces, cracks, junk, flashes, brass]:
 		list.clear()
 	aids.clear()
 	shocks.clear()
@@ -777,10 +777,33 @@ func fire(at: Vector2) -> void:
 		light(at, 26.0, Color(1.0, 0.45, 0.1, 0.35), 0.2)
 
 
+const CUT_TIME := 0.16
+const CUT := [Color("3c4454"), Color("7486a0"), Color("c4d0e0"), Color("ffffff")]
+var cuts: Array[Dictionary] = []  ## 날아간 칼날이 살을 가른 초승달 {at, face, r, tilt, t, n}
+
+
 func slash(at: Vector2, face: int, r: float) -> void:
-	for i in 14:
-		var a := lerpf(-1.3, 0.9, i / 13.0)
-		part(at + Vector2(cos(a) * r * face, sin(a) * r * 0.8), Vector2(face * 40.0, 20.0), Color("f0e0e0"), 3.0, 0.14, {"grav": 0.0})
+	cuts.append({"at": at, "face": face, "r": r, "tilt": randf_range(-0.45, 0.45), "t": 0.0, "n": randi() % 6})
+
+
+func _draw_cuts() -> void:
+	for s in cuts:
+		var k: float = s.t / CUT_TIME
+		var outer := PackedVector2Array()
+		var inner := PackedVector2Array()
+		var hidden := []
+		var first := lerpf(-1.5, 0.3, clampf(k * 2.2 - 1.0, 0.0, 1.0))
+		var last := lerpf(-0.7, 1.3, clampf(k * 2.6, 0.0, 1.0))
+		for i in 25:
+			var q := i / 24.0
+			var a := lerpf(first, last, q)
+			var way := Vector2(cos(a), sin(a) * 0.82)
+			outer.append(way * s.r)
+			inner.append(way * s.r * (1.0 - 0.36 * sin(minf(1.0, q * 1.1) * PI * 0.7)))
+			hidden.append(false)
+		draw_set_transform(s.at.round() - Vector2(s.face * s.r * 0.55, 0).rotated(s.tilt), s.tilt, Vector2(s.face, 1))
+		Swath.draw(self, "cut%d" % s.n, int(k * 9.0) + s.n * 100, outer, inner, hidden, CUT, 0.8, clampf(k * 1.6 - 0.6, 0.0, 1.0))
+	draw_set_transform(Vector2.ZERO)
 
 
 const BLUE := [Color("f0fcff"), Color("6ac8ff"), Color("2c62e8")]
@@ -1647,6 +1670,9 @@ func _stain(p: Vector2, col: Color, size: Vector2) -> void:
 
 
 func tick(dt: float) -> void:
+	for c in cuts:
+		c.t += dt
+	cuts = cuts.filter(func(c): return c.t < CUT_TIME)
 	for b in bursts:
 		b.t += dt
 	bursts = bursts.filter(func(b): return b.t < BURST_PACE * 12.0)
@@ -2005,6 +2031,7 @@ func _draw() -> void:
 	_draw_fumes()
 	_draw_flames()
 	_draw_strikes()
+	_draw_cuts()
 	var element_ := Status.main(g)
 	for b in g.bullets:
 		if b.has("slash"):  # 흑도가 날린 베기
