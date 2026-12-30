@@ -1721,6 +1721,23 @@ func slash_wave(m: Dictionary) -> void:
 	add_bullet(player.pivot() + Vector2(0, 6.0) + Vector2.from_angle(a) * 20.0, a, {"speed": 430.0, "knock": 90.0, "life": 0.9, "pierce": 99},
 		m.dmg * damage_mult() * melee_mult() * m.wave * 4.0, {"turret": true, "bounced": true})
 	bullets[-1].slash = 2.2
+	bullets[-1].lane = player.d
+	bullets[-1].low = absf(sin(a)) < 0.16 and absf(Fx.slash_foot(bullets[-1]).y - Data.GROUND - player.d - 3.0) < 24.0  # 거의 곧게 겨누면 바닥을 긁으며 나간다
+
+
+## 검기의 칼끝을 바닥에 붙인다. 내려 겨눠 바닥에 닿은 검기도 그때부터 바닥을 따라 긁는다
+func _scrape(b: Dictionary, dt: float) -> void:
+	var gap: float = Data.GROUND + float(b.lane) + 3.0 - Fx.slash_foot(b).y
+	if gap <= 0.0 and absf(b.v.normalized().x) > 0.6:
+		b.low = true
+	b.cut = false
+	if not b.low:
+		return
+	var flat := 0.0 if b.v.x > 0.0 else PI
+	b.v = b.v.rotated(clampf(wrapf(flat - b.v.angle(), -PI, PI), -7.0 * dt, 7.0 * dt))
+	gap = Data.GROUND + float(b.lane) + 3.0 - Fx.slash_foot(b).y
+	b.p.y += clampf(gap, -260.0 * dt, 260.0 * dt)
+	b.cut = absf(gap) < 5.0
 
 
 ## 꾹 눌렀다 놓은 근접 공격. best는 게이지 색에 따른 위력
@@ -2120,11 +2137,12 @@ func _bullets(dt: float) -> void:
 		if b.has("bolt"):  # 번개는 날아가지 않고 그 자리에서 끝까지 닿는다
 			b.v = b.v.normalized() * float(b.span) * 1300.0 / dt
 			b.life = 0.0
+		if b.has("slash"):
+			_scrape(b, dt)
 		var a: Vector2 = b.p
 		var e: Vector2 = a + b.v * dt
 		if b.has("slash"):
-			fx.slash_trail(b, b.get("was", b.p), player.d)
-			b.was = b.p
+			fx.slash_trail(b)
 		var alive := true
 		var bottom: float = b.get("floor", floor_end)
 		if e.y >= bottom:

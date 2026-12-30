@@ -1238,29 +1238,37 @@ const SLASH := preload("res://art/slash.png")  ## tools/gen_slash.py
 
 
 ## 검기가 지나간 길: 흩어지는 먹 조각과 바닥이 갈라진 칼자국
-func slash_trail(b: Dictionary, from: Vector2, d: float) -> void:
+func slash_trail(b: Dictionary) -> void:
 	var dir: Vector2 = b.v.normalized()
 	for i in 2:
 		var v := randf_range(-36.0, 36.0)
 		part(b.p + dir.orthogonal() * v - dir * randf_range(10, 30), dir * randf_range(20, 120) + dir.orthogonal() * v * 0.6, [Color("120a14"), Color("5c0c1e"), Color("ce1e2c")].pick_random(), randf_range(1, 2), randf_range(0.15, 0.35), {"grav": 0.0, "drag": 3.0})
-	var floor_y := Data.GROUND + d
-	if absf(b.p.y - floor_y) < 60.0 and absf(dir.x) > 0.3:
-		var way := 1.0 if dir.x > 0.0 else -1.0
-		if not b.has("gash"):
-			b.gash = {"x": from.x, "y": floor_y + 3.0, "way": way, "long": 0.0, "t": 0.0, "look": randi() % 2}
-			if gashes.size() >= 6:
-				gashes.pop_front()
-			gashes.append(b.gash)
-		b.gash.long = minf(GASH.x, absf(b.p.x - float(b.gash.x)))
-		b.gash.t = 0.0
-		for i in 2:  # 갈라지며 튀는 바닥 조각
-			part(Vector2(b.p.x - way * randf_range(0.0, 12.0), floor_y + 3.0), Vector2(way * randf_range(-30, 70), randf_range(-120, -40)), [Color("120a14"), Color("3a343c"), Color("6a6266")].pick_random(), [1.0, 2.0][i], randf_range(0.3, 0.6), {"floor": floor_y + randf_range(1.0, 9.0), "bounce": true})
+	if not b.get("cut", false):  # 칼끝이 바닥에 닿아 있을 때만 갈라진다
+		return
+	var foot := slash_foot(b)
+	var way := 1.0 if dir.x > 0.0 else -1.0
+	if not b.has("gash"):
+		b.gash = {"x": foot.x, "y": Data.GROUND + float(b.lane) + 3.0, "way": way, "long": 0.0, "t": 0.0, "look": randi() % 2}
+		if gashes.size() >= 6:
+			gashes.pop_front()
+		gashes.append(b.gash)
+	b.gash.long = clampf((foot.x - float(b.gash.x)) * way + 9.0, 0.0, GASH.x)  # 이번 틱에 나아갈 만큼 앞서 연다
+	b.gash.t = 0.0
+	for i in 2:  # 칼끝에서 갈라지며 뒤로 튀는 바닥 조각
+		part(Vector2(foot.x - way * randf_range(0.0, 5.0), float(b.gash.y)), Vector2(-way * randf_range(-15, 60), randf_range(-110, -35)), [Color("120a14"), Color("3a343c"), Color("6a6266")].pick_random(), [1.0, 2.0][i], randf_range(0.3, 0.6), {"floor": float(b.gash.y) + randf_range(-2.0, 6.0), "bounce": true})
 
 
+## 검기의 아래쪽 칼끝이 있는 자리 (tools/gen_slash.py 의 그림에서 잰 값)
+static func slash_foot(b: Dictionary) -> Vector2:
+	var left: bool = b.v.x < 0.0
+	return b.p + Vector2(SLASH_FOOT.x, -SLASH_FOOT.y if left else SLASH_FOOT.y).rotated(b.v.angle())
+
+
+const SLASH_FOOT := Vector2(-28, 42)
 const GASH_ART := preload("res://art/gash.png")  ## tools/gen_gash.py
 const GASH := Vector2(440, 28)
 const GASH_STEPS := [0.09, 0.28, 0.7, 2.3, 2.6, 2.9]  ## 단계마다 끝나는 때: 달아오름, 식음, 검은 자국, 끊기며 아묾
-const GASH_TIP := 90.0  ## 길이가 얼마든 끝은 늘 가늘어지게 따로 붙이는 만큼
+const GASH_TIP := 26.0  ## 갈라지고 있는 앞쪽 끝이 뾰족해지는 길이
 var gashes: Array[Dictionary] = []  ## 검기가 바닥에 낸 칼자국 {x, y, way, long, t, look}
 
 
@@ -1270,11 +1278,15 @@ func _draw_gashes() -> void:
 		while step < 5 and q.t > GASH_STEPS[step]:
 			step += 1
 		var long: float = roundf(q.long)
-		var tip := minf(GASH_TIP, roundf(long / 2.0))
 		var row: float = (int(q.look) * 6 + step) * GASH.y
+		# 그림은 바닥에 박혀 있고 앞쪽 끝만 열린다. 끝은 위아래를 잘라 뾰족하게 만든다
+		var tip := minf(GASH_TIP, roundf(long / 2.0))
 		ground.draw_set_transform(Vector2(roundf(q.x), roundf(q.y) - 13.0), 0.0, Vector2(q.way, 1.0))
 		ground.draw_texture_rect_region(GASH_ART, Rect2(0, 0, long - tip, GASH.y), Rect2(0, row, long - tip, GASH.y))
-		ground.draw_texture_rect_region(GASH_ART, Rect2(long - tip, 0, tip, GASH.y), Rect2(GASH.x - tip, row, tip, GASH.y))
+		for i in int(tip / 2.0):
+			var half := ceilf(8.0 * pow(1.0 - i * 2.0 / tip, 0.8))
+			var x := long - tip + i * 2.0
+			ground.draw_texture_rect_region(GASH_ART, Rect2(x, 14.0 - half, 2, half * 2.0), Rect2(x, row + 14.0 - half, 2, half * 2.0))
 	ground.draw_set_transform(Vector2.ZERO)
 
 
