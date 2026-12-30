@@ -241,7 +241,127 @@ class Forge:
         return Image.fromarray(np.dstack([np.clip(self.px, 0, 255).astype(np.uint8), self.a.astype(np.uint8) * 255]), "RGBA")
 
 
-def palette(im, n=44):
+def _step(m, dx, dy):
+    """자리를 (dx, dy)만큼 옮긴 것"""
+    out = np.zeros_like(m)
+    h, w = m.shape
+    out[max(0, dy):h + min(0, dy), max(0, dx):w + min(0, dx)] = m[max(0, -dy):h + min(0, -dy), max(0, -dx):w + min(0, -dx)]
+    return out
+
+
+class Fine(Forge):
+    """상점 그림용. 같은 물건을 아홉 단계 색으로 더 꼼꼼히 칠한다. dot은 다 줄였을 때 도트 하나가 되는 크기"""
+    TONES = 9
+
+    def __init__(self, box=(-24, -30, 64, 30), seed=1, dot=5.0):
+        super().__init__(box, seed)
+        self.dot = dot
+
+    def tones(self, r):
+        """여섯 색 사이를 이어 아홉 색으로. 어두운 쪽은 푸르게, 밝은 쪽은 누렇게 기운다"""
+        at = np.linspace(0, len(r) - 1, self.TONES)
+        out = np.stack([np.interp(at, range(len(r)), r[:, i]) for i in range(3)], 1)
+        k = np.linspace(-1, 1, self.TONES)[:, None]
+        return np.clip(out + np.maximum(0, -k) * np.array([-5, -1, 9]) + np.maximum(0, k) * np.array([12, 7, -5]), 0, 255)
+
+    def paint(self, m, mat, shade="cyl", t=None, along=None, wear=1.0, shadow=0.6, lift=0.0):
+        if not m.any():
+            return
+        e = max(1, round(self.dot))
+        ys, xs = np.nonzero(m)
+        y0, y1, x0, x1 = max(0, ys.min() - e * 3), ys.max() + e * 3, max(0, xs.min() - e * 3), xs.max() + e * 3
+        win = np.s_[y0:y1, x0:x1]
+        m = m[win]
+        uu, vv = self.uu[win], self.vv[win]
+        q = self.dot / S  # 도트 하나의 u 크기
+        n = self.seed
+        self.seed += 1
+        size = np.sqrt(m.sum()) / e
+        px, al = self.px[win], self.a[win]
+        if shadow and size > 2.5:  # 먼저 그린 부품에 지는 그림자
+            under = (_step(m, e, e) | _step(m, 0, e)) & ~m & al
+            px[under] *= 0.56
+        if t is None:
+            k = np.arange(m.shape[0])[:, None]
+            top = np.where(m.any(0), m.argmax(0), 0)
+            bot = np.where(m.any(0), m.shape[0] - 1 - m[::-1].argmax(0), 1)
+            t = np.clip((k - top) / np.maximum(1, bot - top), 0, 1)
+        else:
+            t = t[win]
+        big = size > 4.5
+        if shade in ("cyl", "given"):  # 둥근 것: 위쪽에 밝은 띠, 아래로 갈수록 어둡고 맨 밑에 바닥에서 되비친 빛
+            level = np.select([t < 0.1, t < 0.3, t < 0.5, t < 0.7, t < 0.9], [5.0, 6.0, 5.0, 4.0, 3.0], 2.0)
+            level = np.where((t >= 0.9) & big, 3.0, level)
+        else:  # 납작한 것: 왼쪽 위가 밝고 오른쪽 아래가 어둡다
+            a = ((uu - uu[m].min()) / max(1.0, np.ptp(uu[m])) * 0.45 + t * 0.55)
+            a = a + (blotch(uu, vv, 5 * q, n + 11) - 0.5) * 0.22
+            level = np.select([a < 0.3, a < 0.68], [5.0, 4.0], 3.0)
+        lit = m & ~_step(m, 0, e)
+        left = m & ~_step(m, e, 0)
+        dim = m & ~_step(m, 0, -e)
+        right = m & ~_step(m, -e, 0)
+        b = blotch(uu, vv, 3 * q, n + 3)
+        kind = mat.kind
+        if kind == "metal":
+            if big:  # 비스듬히 스치는 빛
+                sweep = np.mod(uu + vv * 0.7 + n * 3.1, 24 * q)
+                level = level + (sweep < 2 * q) * 1.0 * (mat.gloss > 0.9)
+            level = level - (blotch(uu, vv * 2.4, 4 * q, n + 5) > 0.72) * (wear > 0)
+        elif kind == "wood":
+            g = (vv if along is None else (t[...] * 3.0)) / q + blotch(uu, vv, 12 * q, n) * 7
+            level = level - (np.mod(g, 4.0) < 1.1) + (np.mod(g + 2.0, 8.0) < 0.9)
+        elif kind == "grip":
+            c = np.floor(uu / q).astype(int) + np.floor(vv / q).astype(int)
+            level = level + np.where(c % 2 == 0, 0.0, -1.0) * (b > 0.35)
+        elif kind == "poly":
+            level = level + (b > 0.68) * 1.0 - (blotch(uu, vv, 4 * q, n + 7) > 0.7)
+        elif kind == "paint":
+            level = level - (blotch(uu, vv * 1.6, 3 * q, n + 5) > 0.76) * (wear > 0)
+        elif kind == "cloth":
+            fold = blotch(uu * 1.0 + vv * 0.5, vv * 0.6, 7 * q, n)
+            level = level + (fold > 0.62) * 1.0 - (fold < 0.36)
+            level = level - (np.mod(np.floor(uu / q) + np.floor(vv / q) * 2, 5) == 0) * (b > 0.5)
+        elif kind == "glass":
+            level = level + 1 + (np.mod(uu * 0.8 + vv, 9 * q) < 3 * q) + (np.mod(uu * 0.8 + vv, 9 * q) < 1.3 * q)
+        level = np.where(left & (size > 3), np.maximum(level, 5), level)
+        level = np.where(right & (size > 3), np.minimum(level, 3), level)
+        level = np.where(lit, 6.0 + (mat.gloss > 0.9), level)
+        level = np.where(dim & ~lit, 2.0, level)
+        if wear > 0 and kind in ("metal", "paint", "poly") and size > 3:  # 모서리가 닳아 밝다
+            level = np.where((lit | left | right) & (b > 0.68), 7.0, level)
+        level = level + np.round(lift)
+        col = self._ramp(self.tones(mat.ramp), level)
+        if kind == "camo":
+            two = blotch(uu, vv, 6 * q, n) > 0.54
+            col = np.where(two[..., None], self._ramp(self.tones(mat.second), level), col)
+        if wear > 0 and big and kind in ("paint", "metal") and mat is not NIGHT:  # 칠이 벗겨진 자리와 녹
+            chip = m & (blotch(uu, vv, 2.2 * q, n + 21) > 0.86) & ~lit
+            col[chip] = (np.array(rgb("#7a4a30")) if kind == "paint" else np.array(rgb("#6a4c40")))
+            edge = _step(chip, 0, e) & m & ~chip
+            col[edge] = np.minimum(255, col[edge] * 1.25 + 8)
+        px[m] = col[m]
+        al |= m
+
+    def flat(self, m, col, k=1.0, add=False):
+        super().flat(m, col, k, add)
+
+    def stroke(self, a, b, w, col, k=1.0, free=False):
+        """가는 줄은 도트 하나보다 얇으면 줄이면서 사라지므로 그만큼 굵힌다"""
+        super().stroke(a, b, max(w, self.dot / S * 0.95) if k >= 0.45 else w, col, k, free)
+
+    def stitch(self, *pts, col="#c8b48a"):
+        """실밥: 한 땀씩 끊어진 줄"""
+        q = self.dot / S
+        for a, b in zip(pts, pts[1:]):
+            d = math.hypot(b[0] - a[0], b[1] - a[1])
+            c = max(1, int(d / (q * 3)))
+            for i in range(c):
+                x, y = (a[j] + (b[j] - a[j]) * (i + 0.2) / c for j in (0, 1))
+                x1, y1 = (a[j] + (b[j] - a[j]) * (i + 0.75) / c for j in (0, 1))
+                self.stroke((x, y), (x1, y1), 0.1, col)
+
+
+def palette(im, n=44, near=260):
     """큰 그림에 칠한 색 가운데 많이 쓴 것들"""
     a = np.asarray(im)
     px = a[a[..., 3] > 128][:, :3].astype(np.uint32)
@@ -249,7 +369,7 @@ def palette(im, n=44):
     cols = cols[np.argsort(-count)][:600]
     out = []
     for c in np.stack([cols >> 16 & 255, cols >> 8 & 255, cols & 255], 1).astype(np.int32):
-        if all(((c - o) ** 2).sum() > 260 for o in out):  # 거의 같은 색은 하나로 친다
+        if all(((c - o) ** 2).sum() > near for o in out):  # 거의 같은 색은 하나로 친다
             out.append(c)
             if len(out) == n:
                 break
@@ -298,6 +418,16 @@ def spun(f, mid, steps=72, cell=80):
     return [shrink(pre.rotate(-i * 360.0 / steps, Image.BICUBIC), (cell, cell), outline=0, pal=pal) for i in range(steps)]
 
 
+def spread(f, tilt=0.0, size=(64, 56), k=K, fit=0.96):
+    """상점 칸에 맞춰 줄일 몫. 작은 물건도 칸의 넉넉한 자리를 채운다"""
+    im = f.rgba()
+    im = im.crop(im.getbbox())
+    if tilt:
+        im = im.rotate(tilt, Image.NEAREST, expand=True)
+        im = im.crop(im.getbbox())
+    return min((size[0] * k * fit - 2) / im.width, (size[1] * k * fit - 2) / im.height, k * 4.2 / S)
+
+
 def framed(f, tilt=0.0, size=(64, 56), k=K, fit=0.96):
     """상점 그림. 칸에 꽉 차게 맞추고 k배 해상도로 뽑는다"""
     im = f.rgba()
@@ -306,10 +436,10 @@ def framed(f, tilt=0.0, size=(64, 56), k=K, fit=0.96):
         im = im.rotate(tilt, Image.BICUBIC, expand=True)
         im = im.crop(im.getbbox())
     w, h = size[0] * k, size[1] * k
-    z = min((w * fit - 2) / im.width, (h * fit - 2) / im.height, k * 2.1 / S)
+    z = min((w * fit - 2) / im.width, (h * fit - 2) / im.height, k * 4.2 / S)
     dw, dh = max(1, round(im.width * z)), max(1, round(im.height * z))
     out = Image.new("RGBA", (w, h))
-    small = shrink(ImageOps_pad(im), (dw + 2, dh + 2), 44)
+    small = shrink(ImageOps_pad(im), (dw + 2, dh + 2), pal=palette(im, 96, 60))
     out.paste(small, ((w - dw - 2) // 2, (h - dh - 2) // 2))
     return out
 

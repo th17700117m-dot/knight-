@@ -1056,52 +1056,114 @@ def shield2_front(f):
             f.screw(x, 22.6 * s, 0.9)
 
 
+def _boot(f, x, y, hide, dark, far):
+    """군화 한 짝: 발목을 덮는 목, 혀, 엇갈린 끈, 덧댄 앞코, 깊게 파인 밑창"""
+    f.poly([(x + 9, y - 21), (x + 14.4, y - 21.6), (x + 15.4, y - 10), (x + 11, y - 8)], dark)  # 혀
+    f.poly([(x, y - 20), (x + 11.4, y - 20), (x + 12.4, y - 7), (x + 15.4, y + 0.6), (x + 22, y + 3), (x + 27, y + 6.6), (x + 28, y + 12), (x - 0.6, y + 12), (x - 1.4, y + 3), (x + 0.6, y - 6)], hide)
+    f.poly([(x + 1, y - 9), (x + 6.4, y - 9), (x + 7.4, y - 1), (x + 4, y + 3), (x - 1, y + 2)], dark, shadow=0)  # 발목을 감싼 덧댐
+    f.poly([(x - 1.2, y + 3.4), (x + 6.6, y + 4), (x + 8, y + 12), (x - 0.6, y + 12)], dark, shadow=0)  # 뒤꿈치
+    f.poly([(x + 18, y + 2.8), (x + 22.4, y + 3.2), (x + 27, y + 6.6), (x + 28, y + 12), (x + 17, y + 12), (x + 16.4, y + 7)], dark)  # 앞코
+    f.poly([(x + 8.6, y - 19), (x + 11.4, y - 19), (x + 12.6, y - 7), (x + 16, y + 0.8), (x + 13, y + 2.4), (x + 9.4, y - 5)], dark, shadow=0)  # 끈 구멍이 뚫린 자리
+    f.box(x - 1.4, y - 22, x + 12.4, y - 17, RUBBER, 2.0)  # 푹신한 목
+    f.stitch((x + 0.6, y - 16), (x + 7.6, y - 16))
+    f.stitch((x + 16.4, y + 3.4), (x + 15.4, y + 10.6))
+    f.stitch((x + 7.4, y + 4.4), (x + 9.2, y + 10.8))
+    f.box(x - 2, y + 11, x + 29, y + 13.6, Stuff("#6e6252", "poly", spread=0.6), 0.6, "flat")  # 중창
+    f.box(x - 2.2, y + 13, x + 29.4, y + 17.6, RUBBER, 0.8, "flat")
+    for u in np.arange(x - 0.4, x + 28, 4.2):
+        f.flat(f.mask(box=(u, y + 15.4, u + 1.5, y + 18), r=0), "#08090d")
+    f.flat(f.mask(box=(x + 8.4, y + 15.0, x + 12.4, y + 18), r=0), "#08090d")
+    for k in range(6):  # 엇갈려 묶은 끈
+        v = y - 15 + k * 3.1
+        u = x + 9.2 + max(0, k - 2) * 1.0
+        f.stroke((u, v), (u + 5.4, v + 2.6), 1.2, "#d6c49c")
+        f.stroke((u + 5.4, v - 0.4), (u + 1, v + 2.4), 1.1, "#8e7c5a")
+        f.disc(u - 0.4, v, 0.9, BRASS, shadow=0, wear=0)
+    f.disc(x + 11.6, y - 17.4, 1.5, Stuff("#d6c49c", "poly"), wear=0)  # 매듭
+    f.stroke((x + 11.6, y - 17), (x + 16.6, y - 13.6), 1.2, "#d6c49c", free=True)
+    f.stroke((x + 11.6, y - 17), (x + 15, y - 19.4), 1.2, "#b8a47c", free=True)
+    if not far:
+        f.box(x + 0.4, y - 14, x + 6.6, y - 10.6, Stuff("#4a5236", "cloth"), 0.4, "flat")
+        f.stroke((x + 1.4, y - 12.2), (x + 5.4, y - 12.2), 1.0, "#c8b878")
+        for u, v, r in ((x + 21, y + 9.6, 2.0), (x + 4, y + 10, 1.8), (x + 13, y + 10.4, 1.5)):  # 마른 흙
+            f.flat(np.hypot(f.uu - u, (f.vv - v) * 1.4) < r * (0.4 + blotch(f.uu, f.vv, 1.6, 9)), "#8a7656")
+
+
 def boots(f):
-    for x, y in ((-19, -5), (-3, 1)):
-        f.poly([(x, y - 16), (x + 11, y - 16), (x + 11.6, y - 4), (x + 13, y + 2), (x + 20, y + 4.6), (x + 24, y + 8.4), (x + 24, y + 12), (x - 0.4, y + 12), (x - 0.6, y - 2)], LEATHER, "flat")
-        f.poly([(x + 7.4, y - 15), (x + 11, y - 15), (x + 11.8, y - 3.4), (x + 14, y + 2.4), (x + 10, y + 3)], Stuff("#3a2a20", "poly"), "flat")
-        f.box(x - 0.6, y - 17.6, x + 11.6, y - 14.2, RUBBER, 1.2)
-        f.box(x - 1.4, y + 10.6, x + 24.8, y + 15, RUBBER, 1.0, "flat")
-        f.ticks(x, x + 24, 2.2, y + 12.6, y + 15, 0.6)
-        f.seam((x + 0.6, y + 5.6), (x + 8, y + 4.4), (x + 9, y + 10), k=0.5)
-        f.poly([(x + 16.6, y + 3.6), (x + 20, y + 4.8), (x + 24, y + 8.6), (x + 24, y + 10.6), (x + 17, y + 10.6)], Stuff("#4a3426", "poly"), "flat", shadow=0.3)
-        for k in range(5):
-            v = y - 12.4 + k * 3.2
-            f.stroke((x + 6.6 + k * 0.4, v), (x + 11.6 + k * 0.5, v + 1.4), 0.7, "#d8c8a8")
-            f.disc(x + 6.4 + k * 0.4, v, 0.65, BRASS, shadow=0)
-        f.box(x + 0.6, y - 9, x + 6, y - 6.6, OLIVE, 0.4, "flat")
+    _boot(f, -24, -6, Stuff("#5a3e2a", "poly", spread=0.7, gloss=0.6), Stuff("#3e2a1e", "poly", spread=0.7, gloss=0.6), True)
+    _boot(f, -6, 4, Stuff("#7a5638", "poly", spread=0.7, gloss=0.8), Stuff("#523722", "poly", spread=0.7, gloss=0.7), False)
 
 
 def vest(f):
-    f.poly([(-19, -24), (-9, -24), (-5.6, -13.6), (5.6, -13.6), (9, -24), (19, -24), (17, -12), (21, -4), (21, 22), (17, 24), (-17, 24), (-21, 22), (-21, -4), (-17, -12)], CLOTH)
-    f.poly([(-16.4, -9.4), (16.4, -9.4), (17.6, 4), (-17.6, 4)], Stuff("#4a5236", "cloth", spread=0.6, gloss=0.3))
-    for y in (-7, -3.4, 0.2):
-        f.box(-16, y, 16, y + 1.6, Stuff("#363c28", "cloth"), 0.2, "flat")
-        for x in np.arange(-14, 15, 4):
-            f.stroke((x, y), (x, y + 1.6), 0.5, "#1c2016", 0.7)
-    for x in (-17, -5.4, 6.2):
-        f.box(x, 6, x + 10.6, 19.6, CLOTH, 0.8, "flat")
-        f.box(x, 6, x + 10.6, 10.4, Stuff("#6a7350", "cloth", spread=0.55, gloss=0.3), 0.8, "flat")
-        f.box(x + 4, 9.2, x + 6.6, 12, DARK, 0.4, "flat")
-    for x in (-15, 9.6):
-        f.box(x, -22, x + 5.4, -14.4, Stuff("#4a5236", "cloth"), 0.6, "flat")
-        f.box(x + 0.6, -16.6, x + 4.8, -14, DARK, 0.4, "flat")
-    f.box(-4.6, -12.6, 4.6, -9.6, DARK, 0.5, "flat")
-    f.stroke((-3.4, -11), (3.4, -11), 0.5, "#c8ccd8")
+    """방탄판을 넣은 조끼: 어깨끈, 무전기, 줄줄이 꿰맨 끈, 탄창 주머니 셋"""
+    web = Stuff("#3c4430", "cloth", spread=0.6, gloss=0.3)
+    deep = Stuff("#4a5238", "cloth", spread=0.6, gloss=0.3)
+    pale = Stuff("#727c56", "cloth", spread=0.6, gloss=0.4)
+    f.poly([(-13, -20), (13, -20), (10, -8), (-10, -8)], Stuff("#23271c", "cloth"), "flat")  # 안쪽 등판
+    f.poly([(-24, -3), (24, -3), (25, 17), (-25, 17)], web)  # 옆구리를 감는 띠
+    for y in (2, 7, 12):
+        for s in (-1, 1):
+            f.box(min(20 * s, 25 * s), y, max(20 * s, 25 * s), y + 1.4, DARK, 0.1, "flat", shadow=0)
+    f.poly([(-19, -26), (-9, -26), (-8, -15), (-5, -11.6), (5, -11.6), (8, -15), (9, -26), (19, -26), (18, -12), (21, -6), (21, 22), (17, 25), (-17, 25), (-21, 22), (-21, -6), (-18, -12)], CLOTH)
+    f.stitch((-18, -5), (-14.6, -13), (-16, -23))
+    f.stitch((18, -5), (14.6, -13), (16, -23))
+    for s in (-1, 1):  # 어깨 받침과 조임쇠
+        f.box(14 * s - 5.4, -27, 14 * s + 5.4, -19, pale, 1.4, "flat")
+        f.box(13 * s - 3.4, -19.4, 13 * s + 3.4, -14.6, DARK, 0.6, "flat")
+        f.box(13 * s - 1.8, -18, 13 * s + 1.8, -16, SILVER, 0.2, "flat", shadow=0)
+    f.box(-7, -13, 7, -9.4, web, 0.8, "flat")  # 끌어내는 손잡이
+    f.stitch((-6, -11.2), (6, -11.2))
+    for y in (-6.4, -2.2, 2.0):  # 줄줄이 꿰맨 끈
+        f.box(-17.4, y, 17.4, y + 2.4, deep, 0.2, "flat")
+        for x in np.arange(-13.4, 17, 5.4):
+            f.stroke((x, y), (x, y + 2.2), 1.0, "#22271a")
+    f.box(-15, -7.6, -4.4, -1.4, Stuff("#8a7c56", "cloth", spread=0.5), 0.6, "flat")  # 이름표 자리
+    f.stroke((-13, -4.8), (-6.6, -4.8), 1.1, "#4c4230")
+    for i, x in enumerate((-19, -6, 7)):  # 탄창 주머니
+        f.box(x + 2, 3.4, x + 10, 10, (GUNMETAL, SAND, GUNMETAL)[i], 0.8, "flat")
+        f.ticks(x + 3.4, x + 9, 2.4, 4.4, 8, 0.6)
+        f.box(x, 8, x + 12, 23, CLOTH, 1.0, "flat")
+        f.box(x, 8, x + 12, 12.6, pale, 1.0, "flat")
+        f.box(x + 4.4, 8, x + 7.6, 16, web, 0.4, "flat")
+        f.box(x + 4, 13.4, x + 8, 16.4, DARK, 0.5, "flat")
+        f.stitch((x + 1.6, 21.2), (x + 10.8, 21.2))
+    f.box(9.4, -14, 15.6, -2, DARK, 0.8, "flat")  # 무전기
+    f.box(13, -22, 14.6, -13, RUBBER, 0.4)
+    f.box(10.6, -11.6, 14.4, -9.4, Stuff("#5a8a6a", "poly"), 0.2, "flat", wear=0, shadow=0)
+    for v in (-7.4, -5.2):
+        f.stroke((10.8, v), (14.2, v), 1.0, "#6a7080")
+    f.stroke((9.6, -4), (4, 1), 1.1, "#16181e", free=True)
 
 
 def mag(f):
-    f.poly([(-11, -18), (8, -18), (10, -6), (15, 21), (-3.4, 23.4), (-8.6, -4)], GUNMETAL)
-    for k in range(6):
-        u, v = -7.4 + k * 1.1, -11 + k * 5.4
-        f.slot(u, v, u + 13.6, v + 1.7, 0.7)
-        f.box(u + 0.8, v + 0.2, u + 12.8, v + 1.5, BRASS, 0.6, shadow=0)
-    f.poly([(-4.4, 20.6), (15.6, 18.2), (16.6, 23.4), (-3.6, 25.6)], DARK)
-    f.poly([(-11.6, -19.6), (8.6, -19.6), (8.6, -15.6), (-11.6, -15.6)], DARK)
-    for i, y in enumerate((-20.6, -23.4)):
-        f.tube(-8 + i * 1.4, y, 2.4 + i * 1.4, y, 1.6, BRASS)
-        f.tube(2.6 + i * 1.4, y, 7.4 + i * 1.4, y, 1.45, COPPER, 0.5, shadow=0)
-    f.light(11, 14, 1.0, "#ff6a40")
+    """휜 소총 탄창 둘을 엇갈려 묶은 것: 옆에 난 창으로 남은 탄이 보인다"""
+    def one(x, y, mat, far=False):
+        def side(t, w):  # 아래로 갈수록 앞으로 휜다
+            return x + w + 9.0 * t * t, y - 17 + 38 * t
+        n = 10
+        left = [side(i / n, 0) for i in range(n + 1)]
+        right = [side(i / n, 15) for i in range(n + 1)]
+        for i, dy in enumerate((-2.6, 0.2)):  # 맨 위에 보이는 탄
+            f.tube(x + 1.4 + i * 0.8, y - 18.4 + dy, x + 10, y - 18.4 + dy, 1.6, BRASS)
+            f.tube(x + 10, y - 18.4 + dy, x + 16.6, y - 19 + dy, 1.4, COPPER, 0.5, shadow=0)
+        f.poly(left + right[::-1], mat)
+        f.poly([(a + 0.0, b) for a, b in left] + [(a + 3.0, b) for a, b in left[::-1]], DARK, shadow=0)
+        for i in range(5):  # 세로로 눌러 넣은 골
+            a, b = side(0.18 + i * 0.15, 5.2)
+            f.slot(a, b, a + 7, b + 2.6, 0.6)
+            f.box(a + 0.6, b + 0.2, a + 5.6, b + 1.9, BRASS, 0.5, shadow=0, wear=0)
+            f.box(a + 5.2, b + 0.4, a + 6.8, b + 1.8, COPPER, 0.4, shadow=0, wear=0)
+        a, b = side(1.0, 0)
+        f.poly([(a - 1.6, b - 1), (a + 16.4, b - 2.6), (a + 17.2, b + 2.6), (a - 1, b + 4.4)], RUBBER)
+        f.box(x - 1, y - 18.2, x + 15.4, y - 14, DARK, 0.4, "flat")
+    one(-24, -3, Stuff("#3e4450", gloss=1.0), True)
+    one(-4, 1, Stuff("#565e70", gloss=1.1))
+    f.poly([(-21.6, -2.4), (14.6, 0.6), (15.6, 7.4), (-20.4, 4.4)], Stuff("#4a5236", "cloth"), "flat")  # 둘을 묶은 띠
+    f.stitch((-20, -0.6), (14, 2.2))
+    f.stitch((-19.4, 2.8), (14.6, 5.6))
+    f.box(-6, -1.6, 0.6, 7.2, DARK, 0.6, "flat")
+    f.box(-4.4, 0.6, -1, 5, SILVER, 0.3, "flat")
+    f.light(8.6, 16, 1.1, "#ff6a40")
 
 
 def medkit(f):
@@ -1187,27 +1249,45 @@ def wire(f):
 # --- 전투 드론 --------------------------------------------------------
 
 def drone(f):
-    """군용 쿼드콥터: 검은 몸, 두 겹 팔, 아래에 달린 기관총과 조준 렌즈"""
+    """따라다니는 전투 드론(gen_drone.py)과 같은 물건: 올리브색 몸, 붉은 렌즈, 밑에 매단 기관총과 탄통"""
     for s in (-1, 1):
-        f.tube(6 * s, -3, 19 * s, -5.4, 1.1, DARK)
-        f.box(19 * s - 1.7, -8.6, 19 * s + 1.7, -3.4, GUNMETAL, 0.6)
-        f.stroke((19 * s - 10.6, -9.4), (19 * s + 10.6, -9.4), 0.55, "#aab4c8", free=True)
-        f.disc(19 * s, -9.4, 0.9, SILVER)
-        f.tube(6 * s, 4, 9.4 * s, 11, 0.6, DARK)
-        f.tube(7 * s, 11, 12.6 * s, 11, 0.6, RUBBER)
-    f.poly([(-11, -4.6), (-7, -8), (7, -8), (12.4, -3.6), (12.4, 0.6), (8, 5), (-8, 5), (-11.6, 1)], GUNMETAL, "cyl")
-    f.poly([(-6, -8.6), (4.4, -8.6), (7.4, -5.4), (-8, -5.4)], DARK, "flat")
-    f.box(-9.6, -2.6, 1.6, 1.4, OLIVE, 0.6, "flat")
-    f.stroke((-8.6, -0.6), (-3, -0.6), 0.6, "#d8a030")
-    f.disc(8, -0.8, 3.1, DARK)
-    f.lens(8.6, -0.8, 2.1, "#ff5038")
-    f.light(-10, -5, 0.7, "#60ff90")
-    f.box(-3.4, 4.4, 3.4, 7.2, DARK, 0.6, "flat")
-    f.box(-2, 6.2, 6.4, 9.4, GUNMETAL, 0.6)
-    f.box(5.4, 6.8, 18, 8.4, SILVER, 0.3)
-    f.box(15.4, 6.2, 19, 9, DARK, 0.4)
-    f.box(-4.4, 7.6, 0.8, 12, OLIVE, 0.6, "flat")
-
+        x = 23 * s
+        f.poly([(x - 10, -23.4), (x - 1, -24.6), (x - 1, -22), (x - 10, -21.6)], CHROME, "flat", shadow=0, wear=0)
+        f.poly([(x + 10, -23.4), (x + 1, -24.6), (x + 1, -22), (x + 10, -21.6)], SILVER, "flat", shadow=0, wear=0)
+        f.box(x - 1.6, -26, x + 1.6, -19, DARK, 0.6)
+        f.tube(8 * s, -8, 22 * s, -13, 2.2, DARK)
+        f.box(x - 4.4, -19.6, x + 4.4, -10, GUNMETAL, 1.4)
+        f.box(x - 4.4, -14.4, x + 4.4, -12.6, Stuff("#d8a030", "paint"), 0.1, "flat", shadow=0)
+        f.tube(9 * s, 4, 15 * s, 15, 1.4, DARK)
+        f.tube(10 * s, 16.4, 20.4 * s, 16.4, 1.6, RUBBER)
+    f.poly([(-16, -9), (-10, -15), (9, -15), (18, -8), (18, 0), (12, 6), (-12, 6), (-17, 0)], OLIVE, "cyl")
+    f.poly([(-10, -17.4), (5, -17.4), (10, -11.4), (-13.4, -11.4)], GUNMETAL)
+    f.ticks(-8, 3, 3.2, -16.2, -12.8, 1.0)
+    f.box(-15.4, 0.6, 14, 2.8, DARK, 0.2, "flat")
+    f.seam((-4.4, -11), (-4.4, 0.4), w=1.0)
+    for v in (-8.2, -4.8):  # 노란 줄무늬
+        f.stroke((-13.6, v), (-7.4, v), 1.3, "#e0a832")
+    for x, y in ((-2, -8.8), (2, -1.4)):
+        f.screw(x, y, 0.9)
+    f.disc(11, -4.4, 6.0, DARK)
+    f.ring(11, -4.4, 5.4, 1.2, SILVER)
+    f.lens(11.6, -4.4, 3.8, "#ff4030")
+    f.light(-14.4, -9.6, 1.4, "#60ff90")
+    f.box(-4, 5, 4, 9, DARK, 0.6, "flat")  # 총을 매단 고리
+    f.box(-5.4, 14, 7, 25, OLIVE, 0.8, "flat")  # 탄통
+    f.stroke((-3, 18), (4.6, 18), 1.2, "#b9b06a")
+    for i in range(4):  # 탄띠
+        f.box(-4 + i * 2.6, 13.2 + (i % 2) * 0.7, -2.4 + i * 2.6, 17.4 + (i % 2) * 0.7, BRASS, 0.4, wear=0)
+    f.box(-13, 7.6, 10, 14.4, GUNMETAL, 0.8)
+    f.poly([(-5, 6), (4, 6), (6, 8.8), (-7, 8.8)], SILVER)
+    f.slot(-1.6, 10, 6, 12.6)
+    f.box(-16, 8.6, -12.4, 13.4, RUBBER, 0.6)
+    f.box(10, 8.4, 24.4, 13, SILVER, 0.6)
+    for x in (12, 15.6, 19.2):
+        f.slot(x, 9.8, x + 1.8, 11.6)
+    f.box(24, 9.4, 27, 12, DARK, 0.2)
+    f.box(26.6, 8.2, 31, 13.2, GUNMETAL, 0.6)
+    f.flat(f.mask(box=(29.6, 9.8, 31.2, 11.6), r=0), "#07080c")
 
 
 WEAPONS = {}
@@ -1398,9 +1478,9 @@ def drawn(name):
     return f
 
 
-def full(name):
-    """무기 하나를 크게 그린 것. 이름 뒤의 _empty는 탄이 빠진 모습"""
-    f = Forge(seed=sum(map(ord, name)))
+def full(name, dot=0.0):
+    """무기 하나를 크게 그린 것. 이름 뒤의 _empty는 탄이 빠진 모습. dot을 주면 상점 그림처럼 꼼꼼히 칠한다"""
+    f = Fine(seed=sum(map(ord, name)), dot=dot) if dot else Forge(seed=sum(map(ord, name)))
     base = name.replace("_empty", "")
     if name[-3:-1] == "_t":  # 총열이 조금씩 돈 모습
         lmg2(f, int(name[-1]) / 4, False)
@@ -1413,12 +1493,18 @@ def full(name):
 
 
 def shop_icon(name):
-    if name.startswith("shield"):
-        f = Forge((-32, -30, 32, 30), 4)
-        (shield2_front if name == "shield2" else shield_front)(f)
-        return framed(f)
-    if name in GEAR:
-        f = Forge((-34, -30, 34, 30), 4)
-        GEAR[name](f)
-        return framed(f)
-    return framed(full(name), 38 if name.split("2")[0] in LONG else 12 if not name.startswith("bow") else 0)
+    """상점 그림. 먼저 한 번 그려 줄일 몫을 재고, 도트 크기에 맞춰 다시 꼼꼼히 그린다"""
+    tilt = 0
+    if name.startswith("shield") or name in GEAR:
+        make = GEAR.get(name) or (shield2_front if name == "shield2" else shield_front)
+
+        def draw(dot):
+            f = Fine((-34, -30, 34, 30), 4, dot)
+            make(f)
+            return f
+    else:
+        tilt = 38 if name.split("2")[0] in LONG else 0 if name.startswith("bow") else 12 if name.startswith(("pistol", "knife", "smg")) else 20
+
+        def draw(dot):
+            return full(name, dot)
+    return framed(draw(1 / spread(draw(5.0), tilt)), tilt)

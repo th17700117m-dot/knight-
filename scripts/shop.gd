@@ -396,12 +396,12 @@ func _row(y: int, kind: String, id: String, stats := false) -> void:
 		Ui.label(root, Rect2(88, y + 26 - int(up * 1.5) - (4 if it.has("gain") else 0), 172, 30), it.desc, Ui.TEXT if have else Ui.DIM, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_LEFT, true)
 		if it.has("gain"):
 			_gain(Vector2(88, y + 36), it.gain)
-	var shelf := Slab.lay(root, Rect2(14, y + 4, 68, 58), 0.4)
+	var shelf := Slab.lay(root, Rect2(14, y + 4, 68, 58), 0.88)
 	if star:
 		shelf.corner = Ui.GOLD
-		shelf.tone = Color(0.2, 0.14, 0.04, 0.55)
+		shelf.tone = Color(0.13, 0.09, 0.035, 0.92)
 	elif locked:  # 실루엣이 보이게 뒤를 조금 밝힌다
-		shelf.tone = Color(0.3, 0.33, 0.38, 0.5)
+		shelf.tone = Color(0.2, 0.22, 0.26, 0.92)
 	var art := ShopIcon.new()
 	art.id = id
 	art.locked = locked
@@ -510,7 +510,7 @@ func _stats(at: Vector2, rows: Array) -> void:
 				if it[0] != 0.0:
 					line.append([(" + " if it[0] > 0.0 else " - ") + _num(absf(it[0]) / fine), it[1]])
 		if s.size() > 6:
-			line.append(["   " + s[6], Ui.DIM])
+			line.append(["   " + s[6].strip_edges() + " ", Ui.DIM])
 			line.append([s[7], Ui.TEXT if s[7] == "x%s" % Data.CRIT_MULT else Color("73ccff")])
 		_line(root, at, line)
 		at.y += 12

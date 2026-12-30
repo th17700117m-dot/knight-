@@ -2339,14 +2339,29 @@ def pieces():
     sheet([row], "pieces.png")
 
 
-def pet_icon(im):
-    """동료 그림을 칸 가운데에 놓는다"""
+def double(im):
+    """두 배로 키우되 계단진 곳을 메워 도트 크기는 그대로 둔다 (Scale2x)"""
+    a = np.pad(np.asarray(im.convert("RGBA")), ((1, 1), (1, 1), (0, 0))).view(np.uint32)[..., 0]
+    c, n, s, w, e = a[1:-1, 1:-1], a[:-2, 1:-1], a[2:, 1:-1], a[1:-1, :-2], a[1:-1, 2:]
+    out = np.repeat(np.repeat(c, 2, 0), 2, 1)
+    ok = (n != s) & (w != e)
+    for y, x, v, h in ((0, 0, n, w), (0, 1, n, e), (1, 0, s, w), (1, 1, s, e)):
+        out[y::2, x::2] = np.where(ok & (v == h), h, c)
+    return Image.fromarray(out[..., None].copy().view(np.uint8), "RGBA")
+
+
+def pet_icon(im, tall=0):
+    """동료 그림을 칸 가운데에 놓는다. 작은 새는 두 배로 키운다. tall: 윗몸만 보일 높이"""
     im = im.crop(im.getbbox())
-    out = Image.new("RGBA", (ICON[0] * K, ICON[1] * K))
-    z = min(2, int(min(out.width / im.width, out.height / im.height)))
-    if z > 1:
-        im = im.resize((im.width * z, im.height * z), 0)
-    out.paste(im, ((out.width - im.width) // 2, (out.height - im.height) // 2))
+    w, h = ICON[0] * K, ICON[1] * K
+    if tall:
+        im = im.crop((0, 0, im.width, tall))
+    if im.width * 2 <= w + 6 and im.height * 2 <= h + 2:
+        im = double(im)
+        if im.width > w:
+            im = im.crop((im.width - w, 0, im.width, im.height))
+    out = Image.new("RGBA", (w, h))
+    out.paste(im, ((w - im.width) // 2, h - im.height if tall else (h - im.height) // 2))
     return out
 
 
@@ -2354,11 +2369,11 @@ def icons():
     """상점에 보이는 물건 그림"""
     names = [n for n in GUNS if "_" not in n] + list(weapons.GEAR)
     out = many([(weapons.shop_icon, (n,)) for n in names])
-    pets = {"crow": (STEP + 2, 0), "boar": (STEP, 0), "owl": (STEP + 2, 0), "survivor": (STEP, 34)}
+    pets = {"crow": (STEP + 2, 0), "boar": (STEP, 0), "owl": (STEP + 2, 28), "survivor": (STEP, 28)}
     for n, (i, tall) in pets.items():
         cols, _, _, nums = TABLE[n]
         x, y, w, h, _, _ = nums[i * 6:i * 6 + 6]
-        out.append(pet_icon(Image.open(ART / (n + ".png")).convert("RGBA").crop((x, y, x + w, y + (tall * K if tall else h)))))
+        out.append(pet_icon(Image.open(ART / (n + ".png")).convert("RGBA").crop((x, y, x + w, y + h)), tall))
     sheet([out], "icons.png")
     return names + list(pets)
 
