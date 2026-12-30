@@ -1,10 +1,10 @@
-"""따라다니는 전투 드론(art/drone.png): 몸 48x36, 총 32x12(축이 (6, 6)), 도는 날개 26x6 네 장면."""
+"""따라다니는 전투 드론(art/drone.png): 몸 48x36, 총 몸통 24x15와 총열 22x6, 도는 날개 26x6 네 장면."""
 from pathlib import Path
 
 from PIL import Image
 
 import armory
-from weapons import BRASS, DARK, GUNMETAL, OLIVE, RUBBER, SILVER
+from weapons import DARK, GUNMETAL, OLIVE, RUBBER
 
 
 def body():
@@ -27,14 +27,45 @@ def body():
     return armory.shrink(f.rgba(), (48, 36), 28)
 
 
-def gun():
-    f = armory.Forge((-6, -6, 26, 6), 7)
-    f.box(-4.4, -2.6, 7, 2.4, GUNMETAL, 0.6)
-    f.box(-3.4, 1.6, 1.6, 5, DARK, 0.6, "flat")
-    f.box(6.4, -1.4, 16.4, 1.0, SILVER, 0.4)
-    f.box(14, -2.2, 18, 1.8, DARK, 0.4)
-    f.box(-0.6, -3.6, 3.4, -2.2, BRASS, 0.3, "flat")
-    return armory.shrink(f.rgba(), (32, 12), 24)
+INK = {"k": "#14161c", "x": "#0a0b0f", "d": "#2c303a", "m": "#474d5a", "l": "#69717f", "h": "#9aa4b4", "w": "#d2dae4",
+       "o": "#5a6036", "O": "#7e8650", "q": "#3a3e22", "Y": "#f2cc62", "y": "#c48a2c", "b": "#7a4e1a", "r": "#c03a28"}
+# 몸통: 덮개, 노리쇠 홈, 탄띠가 넘어 들어가는 입, 밑에 매단 탄통. 축은 (9, 6)
+FRAME = """
+.........kkkk...........
+.......kkhwhlkk.........
+.kkkkkkhhlllllmkkkkkkk..
+khhhhhhhhhlllllllhhhhlk.
+klmmmmmkkkkkkmmmmmllldk.
+klmrmmmkyYkYykmmddmmmdk.
+kmmmmmmkkkkkkkmdxxdmmdk.
+kdddddkbkyYyYyYkddddddk.
+.kkkkkkykkYyYyYykkkkkk..
+......kYyqkkkkkkqk......
+......kqOOOOOOOOoqk.....
+......kqOooYYooooqk.....
+......kqooooooooqqk.....
+......kqqqqqqqqqqqk.....
+.......kkkkkkkkkkk......
+"""
+# 총열: 구멍 뚫린 방열 덮개와 총구 제퇴기. 쏠 때 이것만 뒤로 밀린다
+BARREL = """
+.kkkkkkkkkkkkk........
+khhhhhhhhhhhhhk..kkkk.
+klxxlxxlxxlxxlkkkhhkhk
+kmxxmxxmxxmxxmlllmmxmk
+kdmmdmmdmmdmmdkkkddkdk
+.kkkkkkkkkkkkk...kkkk.
+"""
+
+
+def dots(text):
+    rows = text.strip("\n").split("\n")
+    im = Image.new("RGBA", (max(map(len, rows)), len(rows)))
+    for y, row in enumerate(rows):
+        for x, c in enumerate(row):
+            if c in INK:
+                im.putpixel((x, y), tuple(int(INK[c][i:i + 2], 16) for i in (1, 3, 5)) + (255,))
+    return im
 
 
 def rotor(i):
@@ -54,9 +85,10 @@ def rotor(i):
     return im
 
 
-page = Image.new("RGBA", (48 + 32 + 26 * 4, 36))
+page = Image.new("RGBA", (80 + 26 * 4, 36))
 page.paste(body(), (0, 0))
-page.paste(gun(), (48, 0))
+page.paste(dots(FRAME), (48, 0))
+page.paste(dots(BARREL), (48, 16))
 for i in range(4):
     page.paste(rotor(i), (80 + i * 26, 0))
 page.save(Path(__file__).parent.parent / "art/drone.png")

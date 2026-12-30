@@ -410,17 +410,25 @@ MOVES["spear2_sweep"] = swing(HALB,
     (0.84, dict(hip=(3, -24.4), lean=0.04, twist=-0.2, fb=(-10, 0), ff=(11, 1), hand=(1, 7), ang=-420.0, slide=11, swap=False)),
     grip=((-4, 0), (13, 0)), hit=0.4, time=(0.12, 0.38), wrap=-360.0, frames=[0.08, 0.17, 0.27, 0.33, 0.365, 0.4, 0.45, 0.52, 0.64, 0.78, 0.92])
 
-# 대형 도끼: 어깨에 메고 있다가 무게에 끌려가듯 크게 돌린다
+# 참수 도끼: 어깨에 메고 있다가 무릎을 굽혀 힘을 모으고, 발이 뜰 만큼 온몸을 젖혀 머리 위로 치켜든 다음 몸무게를 실어 바닥까지 내리찍는다.
+# 깊이 박힌 날은 자루를 비틀어 뽑아 다시 어깨에 멘다
 AXE2 = P(hip=(-1, -26.0), lean=0.02, twist=0.4, fb=(-8, 0), ff=(7, 0), hand=(7, 7), ang=-146.0, slide=17)
 MOVES["axe2"] = swing(AXE2,
+    (0.1, dict(hip=(-3, -22.4), lean=0.2, twist=0.5, nod=0.05, fb=(-9, 0), ff=(7, 0), hand=(7, 5), ang=-150.0, slide=18, tail=0.0)),  # 무릎을 굽힌다
+    (0.24, dict(hip=(-4, -27.4), lean=-0.14, twist=0.7, nod=0.02, fb=(-9, 0), ff=(9, 4), hand=(5, -11), ang=-134.0, slide=17, tail=0.2)),  # 들어 올린다
+    (0.36, dict(hip=(-4, -30.6), lean=-0.38, twist=0.7, nod=0.1, fb=(-10, 3.2), ff=(12, 6), hand=(0, -16), ang=-172.0, slide=15.5, tail=0.5)),  # 발이 뜨고 날이 등 뒤로 넘어간다
+    (0.42, dict(hip=(1, -28.6), lean=-0.06, twist=0.3, nod=0.1, fb=(-10, 4), ff=(16, 2), hand=(6, -17), ang=-112.0, slide=15.5, tail=1.2)),
+    (0.46, dict(hip=(6, -22.8), lean=0.42, twist=-0.3, nod=0.05, fb=(-13, 2.6), ff=(18, 0), hand=(17, -5), ang=-24.0, slide=15.5, tail=1.7)),
+    (0.5, dict(hip=(9, -16.6), lean=0.86, twist=-0.6, nod=-0.08, fb=(-15, 2.4), ff=(18, 0), hand=(15, 7), ang=30.0, slide=15.5, tail=1.9)),  # 온몸이 따라 떨어진다
+    (0.57, dict(hip=(9, -15.8), lean=0.92, twist=-0.6, nod=-0.1, fb=(-15, 2.8), ff=(18, 0), hand=(13, 9), ang=35.0, slide=15.5, tail=0.8)),
+    (0.72, dict(hip=(8.5, -16.4), lean=0.88, twist=-0.5, nod=-0.06, fb=(-15, 2.0), ff=(18, 0), hand=(13, 9), ang=34.0, slide=16, tail=0.1)),  # 박힌 채 버틴다
+    (0.79, dict(hip=(5, -19.6), lean=0.6, twist=0.1, fb=(-13, 0), ff=(16, 0), hand=(10, 8), ang=20.0, slide=19, tail=0.0)),  # 비틀어 뽑는다
+    (0.88, dict(hip=(1, -23.6), lean=0.16, twist=0.6, fb=(-10, 0), ff=(11, 1.4), hand=(9, 1), ang=-58.0, slide=18.5, tail=0.0)),
+    grip=((8, 0), (17, 0)), hit=0.5, time=(0.24, 0.56), smooth=True, frames=[0.05, 0.1, 0.17, 0.24, 0.3, 0.36, 0.4, 0.42, 0.44, 0.46, 0.48, 0.5, 0.57, 0.66, 0.75, 0.81, 0.86, 0.91, 0.96])
+# 돌기 전에 모으는 자세: 몸을 감아 날을 뒤로 뺀다
+MOVES["axe2_coil"] = swing(AXE2,
     (0.16, dict(hip=(-6, -23.0), lean=0.08, twist=1.2, fb=(-10, 0), ff=(5, 2), hand=(-4, 9), ang=-190.0, slide=19, tail=0.0)),
-    (0.3, dict(hip=(-3, -21.0), lean=0.18, twist=1.0, fb=(-10, 0), ff=(14, 0), hand=(-3, 12), ang=-214.0, len=0.95, slide=17, tail=0.3)),
-    (0.4, dict(hip=(5, -20.4), lean=0.26, twist=0.0, fb=(-12, 1.6), ff=(16, 0), hand=(7, 11), ang=-290.0, len=0.75, slide=15.5, tail=0.9)),
-    (0.47, dict(hip=(8, -21.0), lean=0.16, twist=-0.8, fb=(-11, 2.6), ff=(16, 0), hand=(16, 5), ang=-360.0, slide=15.5, tail=1.3)),
-    (0.57, dict(hip=(11, -22.6), lean=0.04, twist=-1.3, fb=(-6, 4), ff=(16, 0), hand=(13, -6), ang=-425.0, slide=15.5, tail=1.0)),
-    (0.72, dict(hip=(11, -24.0), lean=-0.1, twist=-1.2, fb=(2, 5), ff=(16, 0), hand=(6, -8), ang=-490.0, slide=15.5, tail=0.3)),
-    (0.86, dict(hip=(6, -25.0), lean=-0.02, twist=-0.2, fb=(-4, 0), ff=(12, 0), hand=(7, 2), ang=-502.0, slide=16, tail=0.0)),
-    grip=((8, 0), (17, 0)), hit=0.47, time=(0.2, 0.55), charge=0.16, wrap=-360.0, frames=[0.08, 0.16, 0.27, 0.36, 0.41, 0.44, 0.47, 0.52, 0.6, 0.72, 0.85, 0.94])
+    grip=((8, 0), (17, 0)), hit=0.0, time=(0.1, 0.1), charge=0.16, frames=[0.05, 0.1, 0.16])
 MOVES["axe2_spin"] = dict(grip=((8, 0), (17, 0)), hit=0.0, time=(0.1, 0.1), only=2, keys=[
     (0.0, P(AXE2, hip=(0, -22.6), lean=0.16, twist=0.9, fb=(-9, 0), ff=(9, 0), hand=(8, 7), ang=16.0, len=0.45, slide=15.5, back=True, tail=1.2)),
     (0.4, P(AXE2, hip=(0, -22.6), lean=0.12, twist=0.2, fb=(-9, 0), ff=(9, 0), hand=(15, 6), ang=2.0, len=0.95, slide=15.5, back=True, tail=1.2)),
@@ -471,7 +479,10 @@ MOVES["katana2"] = swing(KATANA2,
     (0.94, dict(hip=(0, -24.8), lean=0.12, twist=0.1, fb=(-10, 0), ff=(9.4, 0.4), hand=(7, 8), ang=-54.0, tail=0.1, follow=0.65)),
     grip=((10.0, 0), (16.8, 0)), hit=0.4, time=(0.13, 0.4), charge=0.16, smooth=True, frames=[0.04, 0.08, 0.12, 0.16, 0.23, 0.28, 0.31, 0.335, 0.36, 0.38, 0.4, 0.425, 0.455, 0.49, 0.54, 0.6, 0.68, 0.76, 0.83, 0.89, 0.945])
 
-# 대형 망치: 자루를 목 뒤로 어깨에 걸치고 두 손으로 잡는다. 어깨에서 들어 머리 뒤로 넘기고, 한 발 내디디며 땅까지 내려친 뒤 다시 걸친다
+# 흑도의 보통 베기는 온몸이 한 바퀴 돈다. 그림은 tools/gen_turn.py 에 있고, 여기서는 때만 쓴다
+MOVES["katana2_turn"] = dict(MOVES["katana2"], hit=0.36, time=(0.14, 0.39), charge=0.0, frames=[])
+
+# 오함마: 자루를 목 뒤로 어깨에 걸치고 두 손으로 잡는다. 어깨에서 들어 머리 뒤로 넘기고, 한 발 내디디며 땅까지 내려친 뒤 다시 걸친다
 HAMMER = P(hip=(-1, -26.0), lean=0.1, twist=0.1, nod=0.04, fb=(-8, 0), ff=(7, 0), hand=(11, -3), ang=-172.0, slide=23, back=True)
 MOVES["hammer"] = swing(HAMMER,
     (0.12, dict(hip=(-2, -24.0), lean=0.16, twist=0.3, hand=(10, -5), ang=-166.0, slide=22)),
@@ -529,7 +540,7 @@ MOVES["saw2_cut"] = dict(grip=((6.4, 2), (15.6, -9.0)), hit=0.0, time=(0.02, 0.2
     keys=buzz(P(SAW2, hip=(3, -21.4), lean=0.26, twist=-0.2, nod=-0.05, fb=(-15, 0), ff=(15, 0), hand=(4, 11), ang=-2.0, tail=0.7), 1.0), frames=[0.25, 0.5, 0.75])
 
 # 준비 자세에서는 무기가 조준을 조금만 따라간다. 위를 겨눴다고 얼굴을 가리거나 뒤집히지 않는다
-for _n in ("bat", "bat2", "axe", "axe2", "hammer", "hammer2"):
+for _n in ("bat", "bat2", "axe", "axe2", "axe2_coil", "hammer", "hammer2"):
     for _k in (0, -1):
         MOVES[_n]["keys"][_k][1]["follow"] = 0.3
 

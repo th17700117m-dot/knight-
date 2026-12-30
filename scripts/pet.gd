@@ -33,6 +33,7 @@ var reload_len := 1.0
 var recoil := 0.0
 var think := 0.0
 var close := false  ## 적이 붙어 근접 무기를 꺼내 들었다
+var sidling := false
 var walking := false
 var vel := Vector2.ZERO  ## 지금 움직이는 속도. 천천히 붙고 천천히 멈춘다
 var act := ""  ## 가만히 있을 때 하는 짓
@@ -73,6 +74,12 @@ func center() -> Vector2:
 
 func pivot() -> Vector2:
 	return Vector2(x, y + d - 43.0)
+
+
+## 그려진 총의 총구. 주인공과 같은 셈을 쓴다
+func muzzle(gun: String) -> Vector2:
+	var m := Holds.muzzle(gun, Holds.local(aim, face))
+	return pivot() + Vector2(m.x * face, m.y)
 
 
 func stab() -> float:
@@ -441,7 +448,13 @@ func _limp(dt: float, g: Game) -> void:
 		act_t += dt
 		face = p.face if fmod(act_t, 5.2) < 3.8 else -p.face
 	var td := clampf(p.d + (14.0 if p.d < Data.DEPTH * 0.5 else -14.0), 0.0, Data.DEPTH)
-	d = move_toward(d, td, 26.0 * dt)
+	sidling = absf(td - d) > (0.5 if sidling else 9.0) or walking
+	if sidling:  # 위아래로 옮길 때도 발을 딛는다
+		var was := d
+		d = move_toward(d, td, 26.0 * dt)
+		if not walking and d != was:
+			moving = true
+			anim += absf(d - was) * Data.DEPTH_STRIDE / 5.0
 
 
 func _survivor(dt: float, g: Game) -> void:
@@ -491,7 +504,12 @@ func _survivor(dt: float, g: Game) -> void:
 	if dist > minf(Data.ALLY_RANGE, 9999.0 if w.has("heat") else float(w.speed) * float(w.life) * 0.9):  # 불꽃이나 산탄이 닿는 데까지
 		return
 	var part := near.part_rect("legs" if near.type == "armor" else "body").get_center()
-	aim = Game.lob_angle(pivot(), part, w)
+	if w.has("sink"):
+		aim = Game.lob_angle(pivot(), part, w)
+	else:  # 총구에서 나간 줄이 노린 곳을 지나게 겨눈다
+		var to := part - pivot()
+		var turn := Holds.aim(g.ally_gun, Vector2(to.x * face, to.y))
+		aim = turn if face > 0 else PI - turn
 	if fire_cd > 0.0:
 		return
 	fire_cd = minf(0.0, fire_cd) + 1.6 / float(w.rate)
@@ -499,9 +517,10 @@ func _survivor(dt: float, g: Game) -> void:
 	recoil = w.recoil
 	var a := aim + deg_to_rad(randf_range(-1.0, 1.0))
 	var dmg: float = w.dmg * g.damage_mult() * Data.ALLY_POWER * g.ally_mult()
-	var from := pivot() + Vector2.from_angle(aim) * minf(float(w.len), dist * 0.5)
+	var tip := muzzle(g.ally_gun)
+	var from := tip if not g.zombies.any(func(z): return not z.dead and not z.hit(pivot(), tip, 1.5).is_empty()) else pivot()  # 총구보다 가까이 붙은 놈도 맞는다
 	if w.has("heat"):
-		g.fire_laser(pivot(), a, w, dmg, true)
+		g.fire_laser(tip - Vector2.from_angle(a) * float(w.len), a, w, dmg, true)
 	else:
 		for i in int(w.pellets):
 			g.add_bullet(from, a + deg_to_rad(randf_range(-1.0, 1.0) * float(w.spread) * Data.ALLY_SPREAD), w, dmg, {"turret": true, "bounced": true})
@@ -509,9 +528,10 @@ func _survivor(dt: float, g: Game) -> void:
 			g.bullets[-1].floor = Data.GROUND + maxf(d, near.d)
 		if not w.has("arrow") and not w.has("flame"):
 			if w.has("bolt"):
-				g.fx.coil(from, aim, float(w.bolt))
+				g.fx.coil(tip, aim, float(w.bolt))
 			else:
-				g.fx.muzzle(from, aim, float(w.recoil) * 0.6)
+				g.fx.muzzle(tip, aim, float(w.recoil) * 0.6)
+			g.fx.casing(pivot() + Vector2.from_angle(aim) * 13.0, face, g.ally_gun, Data.GROUND + d)
 	Sfx.play(w.base, 0.45)
 
 

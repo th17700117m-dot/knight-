@@ -74,7 +74,9 @@ var turret_flash := 0.0
 
 var aiming := -1  ## 지금 겨누는 액티브의 칸. -1이면 없음
 var aim_armed := false  ## 누르고 있던 단추를 한 번 놓았는가
-var actives: Array[Dictionary] = []  ## {id, cd} 최대 두 개 (Q, E). 등급은 ranks에 있다
+var actives: Array[Dictionary] = []  ## {id, cd} 가진 액티브 전부. 앞의 둘이 Q, E 칸이다. 등급은 ranks에 있다
+var turning := -1  ## 쉬는 시간에 꾹 눌러 갈아 끼우는 칸 (0 = Q, 1 = E)
+var turn_t := 0.0
 var flare_t := 0.0
 var flare_power := 0.0
 var stim_t := 0.0
@@ -108,6 +110,7 @@ var mists: Array[Dictionary] = []  ## 약병이 깨져 깔린 안개 {at, t, dmg
 var shots: Array[Dictionary] = []  ## 적이 쏜 총알
 var beams: Array[Dictionary] = []
 var curses: Array[String] = []
+var combos: Array[String] = []  ## 켜진 조합. 완성한 순서
 var curse_day := -99  ## 마지막으로 계약이 진열된 날
 var event := ""  ## 오늘 밤의 특수 규칙
 var next_event := ""
@@ -200,6 +203,10 @@ func _key(k: Key) -> bool:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey and not e.pressed and turning >= 0 and e.physical_keycode == [KEY_Q, KEY_E][turning]:
+		if turn_t < Data.TURN_HOLD:  # 짧게 누르면 그냥 쓴다
+			input["q" if turning == 0 else "e"] = true
+		turning = -1
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_TAB:
 		skip()
 		return
@@ -210,8 +217,12 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_SPACE: input.jump = true
 			KEY_CTRL: input.dash = true
 			KEY_R: input.reload = true
-			KEY_Q: input.q = true
-			KEY_E: input.e = true
+			KEY_Q, KEY_E:
+				if resting() and actives.size() > 2 and aiming < 0:
+					turning = 0 if e.physical_keycode == KEY_Q else 1
+					turn_t = 0.0
+				else:
+					input["q" if e.physical_keycode == KEY_Q else "e"] = true
 			KEY_1, KEY_2: player.equip(slots[e.physical_keycode - KEY_1], self)
 			KEY_3: player.draw_melee(self)
 			KEY_4, KEY_5, KEY_6: pick_place(Data.PLACE_ORDER[e.physical_keycode - KEY_4])
@@ -223,6 +234,32 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func swap_weapon() -> void:
 	player.equip(slots[1 - slots.find(player.weapon)], self)
+
+
+## 액티브 둘의 자리를 맞바꾼다. 0은 Q, 1은 E, 그 뒤는 가지고만 있는 것. 대기 시간은 스킬을 따라간다
+func swap_actives(a: int, b: int) -> bool:
+	if a == b or mini(a, b) < 0 or maxi(a, b) >= actives.size() or aiming >= 0:
+		return false
+	var was := actives[a]
+	actives[a] = actives[b]
+	actives[b] = was
+	return true
+
+
+## 쉬는 시간에 Q나 E를 꾹 누르고 있으면 가진 액티브가 차례로 그 칸에 들어온다
+func _turn_slot(dt: float) -> void:
+	if turning < 0:
+		return
+	if not resting() or actives.size() <= 2:
+		turning = -1
+		return
+	var was := turn_t
+	turn_t += dt
+	if floori((turn_t - Data.TURN_HOLD) / Data.TURN_STEP) > floori((was - Data.TURN_HOLD) / Data.TURN_STEP):
+		var next: Dictionary = actives.pop_at(2)
+		actives.append(actives[turning])
+		actives[turning] = next
+		Sfx.play("ready", 0.7, 0.0)
 
 
 ## 산 총을 i번 칸에 끼운다. 이미 다른 칸에 있으면 두 칸을 맞바꾼다.
@@ -618,10 +655,11 @@ func _actives(dt: float) -> void:
 	_hunger(dt)
 	if safe_t >= Data.REGEN_WAIT and perk("regen") > 0.0 and player.hp < max_hp() * Data.REGEN_LINE:
 		player.hp = minf(max_hp() * Data.REGEN_LINE, player.hp + perk_n("regen") * dt)
+	_turn_slot(dt)
 	for i in actives.size():
 		var a := actives[i]
 		a.cd = maxf(0.0, a.cd - dt)
-		if input["q" if i == 0 else "e"]:
+		if i < 2 and input["q" if i == 0 else "e"]:
 			if aiming == i:
 				cancel_aim()
 			elif a.cd <= 0.0:
@@ -987,7 +1025,7 @@ func _sentry(s: Dictionary) -> void:
 	if s.cd <= 0.0:
 		s.cd = 1.0 / float(Data.SENTRY.rate)
 		s.flash = 0.05
-		add_bullet(from + Vector2.from_angle(s.aim) * 14.0, s.aim, {"speed": 760.0, "knock": 30.0, "life": 0.6, "pierce": 0},
+		add_bullet(from + Vector2.from_angle(s.aim) * 14.0, s.aim, {"base": "rifle", "speed": 760.0, "knock": 30.0, "life": 0.6, "pierce": 0},
 			Data.SENTRY.dmg * s.dmg * Data.hp_mult(night), {"turret": true, "bounced": true})
 		fx.casing(from, 1 if cos(s.aim) >= 0.0 else -1, "sentry", Data.GROUND + s.d)
 		Sfx.play("turret", 0.9)
@@ -1071,7 +1109,7 @@ func can_save() -> bool:
 
 
 func _state(at: String) -> Dictionary:
-	return {"version": Save.RUN_VERSION, "phase": at, "curses": curses.duplicate(), "curse_day": curse_day, "next_event": next_event, "streak": streak,
+	return {"version": Save.RUN_VERSION, "phase": at, "curses": curses.duplicate(), "combos": combos.duplicate(), "curse_day": curse_day, "next_event": next_event, "streak": streak,
 		"night": night, "dollars": dollars, "bosses": bosses, "kills": kills,
 		"time": time_played, "weapons": weapons.duplicate(), "slots": slots.duplicate(), "gear": gear.duplicate(), "bought": bought.duplicate(), "melees": melees.duplicate(), "melee": melee_id, "early": early.duplicate(), "gold_evos": gold_evos, "pets": pets.duplicate(), "pet": pet_id, "ally_gun": ally_gun, "ally_melee": ally_melee, "perks": perks.duplicate(),
 		"ranks": ranks.duplicate(), "offers": offers.duplicate(true), "rerolls": rerolls, "revived": revived, "actives": actives.duplicate(true), "hp": player.hp, "weapon": player.weapon}
@@ -1116,12 +1154,13 @@ func _load_run(r: Dictionary) -> void:
 		a.id = now.call(a.id)
 		if not ranks.has(a.id):  # 산 등급이 없던 옛 저장
 			ranks[a.id] = clampi(int(a.get("level", 1)) - 1, 0, 5)
+	combos.assign(r.get("combos", []).filter(func(id): return Data.SYNERGIES.has(id)))
 	for i in offers.size():  # 이제 진열에 안 나오는 물건이 옛 저장에 있으면 다시 뽑는다
 		var o := offers[i]
 		if o.get("kind", "") in ["weapon", "melee", "gear", "pet"] or Data.RENAMED.has(o.get("id", "")) or o.get("kind", "") == "perk" and (Data.PERKS[o.id].has("off") or is_skill(o.id) and not useful(o.id)) or o.get("kind", "") == "active" and int(o.tier) != next_tier(o.id):
 			offers[i] = _roll_offer(offers.map(func(q): return q.get("id", "")))
 		elif o.get("kind", "") == "perk" and is_skill(o.id):  # 등급과 값은 지금 규칙으로
-			offers[i] = _offer(o.id, 0)
+			offers[i] = _offer(o.id, 0).merged({"lock": true} if o.has("lock") else {})
 	for id in weapons:
 		player.ammo[id] = mag_size(id)
 	player.weapon = r.weapon
@@ -1194,8 +1233,14 @@ func share(id: String) -> float:
 	return perk_n(id) / 100.0
 
 
+## 켜진 조합인가. 한 판에 먼저 완성한 COMBO_MAX개까지만 켜진다
 func synergy(id: String) -> bool:
-	return Data.SYNERGIES[id].need.all(has_part)
+	if not Data.SYNERGIES[id].need.all(has_part):
+		combos.erase(id)  # 연습장에서는 재료를 도로 뺄 수 있다
+		return false
+	if not combos.has(id) and combos.size() < Data.COMBO_MAX:
+		combos.append(id)
+	return combos.has(id)
 
 
 func has_part(id: String) -> bool:
@@ -1422,8 +1467,15 @@ func item(kind: String, id: String) -> Dictionary:
 func unlocked(kind: String, id: String) -> bool:
 	if kind == "gear":
 		return true
+	if kind == "pet" and not pet_day(id):
+		return false
 	var order := _order(kind)
 	return order.slice(0, order.find(id)).all(func(before): return owns(kind, before))
+
+
+## 동료를 달러로 살 수 있는 날이 됐는가. 연습장과 골드는 날짜를 안 가린다
+func pet_day(id: String) -> bool:
+	return lab != null or night >= Data.PET_DAYS[Data.PET_ORDER.find(id)]
 
 
 func buy_with_cash(kind: String, id: String) -> bool:
@@ -1574,27 +1626,50 @@ func discover() -> Array:
 
 ## 계약은 아침에 처음 진열할 때만 뜰 수 있다. 다시 뽑기로는 안 나온다
 func roll_offers(morning := true) -> void:
+	var held := locked()  # 잠근 카드는 제자리에 남는다
+	var kept: Dictionary = offers[held] if held >= 0 else {}
 	offers.clear()
-	var used := []
+	var used := [kept.get("id", "")]
 	var linked := _linked_offer()
+	if linked.get("id", "") in used:
+		linked = {}
+	var room := Data.OFFERS - (1 if held >= 0 else 0)
 	if linked.size():  # 한 장은 가진 것과 이어지는 카드로 채운다
 		used.append(linked.id)
-	for i in Data.OFFERS - (1 if linked.size() else 0):
+	for i in room - (1 if linked.size() else 0):
 		var o := _roll_offer(used)
 		used.append(o.get("id", ""))
 		offers.append(o)
 	if linked.size():
-		offers.insert(randi() % (Data.OFFERS - 1), linked)
-	var left := Data.CURSES.keys().filter(func(id): return not curses.has(id))
+		offers.insert(randi() % (room - 1), linked)
+	if held >= 0:
+		offers.insert(held, kept)
+	var left := Data.CURSES.keys().filter(func(id): return not curses.has(id) and not id in used)
 	if morning and night >= Data.CURSE_FROM and night - curse_day > Data.CURSE_REST and left.size() and randf() < Data.CURSE_CHANCE:
 		curse_day = night
-		offers[-1] = {"kind": "curse", "id": left.pick_random(), "tier": 0, "price": 0}
+		offers[-2 if held == Data.OFFERS - 1 else -1] = {"kind": "curse", "id": left.pick_random(), "tier": 0, "price": 0}
+
+
+## 잠근 카드의 자리. 없으면 -1
+func locked() -> int:
+	return offers.find_custom(func(o): return o.has("lock"))
+
+
+## 카드를 잠그거나 푼다. 한 번에 한 장이고, 풀기 전에는 다른 카드를 못 잠근다
+func toggle_lock(i: int) -> bool:
+	if offers[i].has("lock"):
+		offers[i].erase("lock")
+	elif offers[i].is_empty() or locked() >= 0:
+		return false
+	else:
+		offers[i].lock = true
+	return true
 
 
 ## 지금 사도 쓸모가 있는가. 다 채웠거나 필요한 물건이 없으면 안 나온다
 func useful(id: String) -> bool:
 	if Data.ACTIVES.has(id):
-		return next_tier(id) < Data.TIERS.size() and (has_active(id) or actives.size() < 2)
+		return next_tier(id) < Data.TIERS.size()
 	var it: Dictionary = Data.PERKS[id]
 	if it.has("off") or perk(id) >= it.get("max", 999.0):
 		return false
@@ -1615,7 +1690,7 @@ func _linked_offer() -> Dictionary:
 	for id in perks:
 		if Data.PERKS[id].has("tier"):
 			pool.append(id)
-	for s in Data.SYNERGIES:
+	for s in Data.SYNERGIES if combos.size() < Data.COMBO_MAX else {}:
 		var need: Array = Data.SYNERGIES[s].need
 		var missing := need.filter(func(p): return not has_part(p))
 		if missing.size() == 1:
@@ -1666,8 +1741,6 @@ func buy_offer(i: int) -> bool:
 	var o := offers[i]
 	if o.is_empty() or dollars < int(o.price):
 		return false
-	if o.kind == "active" and not has_active(o.id) and actives.size() >= 2:
-		return false  # 한 번에 두 장을 사서 칸이 찬 경우
 	dollars -= int(o.price)
 	_gain(o.kind, o.id, int(o.tier))
 	offers[i] = {}
@@ -1694,6 +1767,10 @@ func melee_hit() -> void:
 	if player.swept:
 		m = m.merged(m.combo, true)
 	var saw: bool = m.style == "saw"
+	if melee_id == "axe2" and sin(player.stab()) > -0.5:  # 날이 바닥에 박힌다
+		fx.chop(Vector2(player.x + player.face * 47.0, player.d), player.face)
+		Sfx.play("stomp", 0.6)
+		shake(5.0)
 	if melee_sweep(m, player, 1.0):
 		if not saw:
 			shake(4.0)
@@ -1791,8 +1868,8 @@ func _fly_blade(dt: float) -> void:
 			dmg *= 0.3
 		var dir := signf(blade.p.x - from.x)
 		fx.slash(z.center(), int(dir) if dir != 0.0 else 1, 24.0)
-		damage_zombie(z, dmg, 0.0, z.center(), {"dir": Vector2(dir, -0.4), "head": h[1] == "head"})
-		hud.mark_hit(h[1] == "head", z.dead)
+		damage_zombie(z, dmg, 0.0, z.center(), {"dir": Vector2(dir, -0.4)})
+		hud.mark_hit(false, z.dead)
 		Sfx.play("swing", 1.2)
 		_melee_kill(z)
 	if blade.back and blade.p.distance_to(player.pivot()) < 18.0 or blade.t > 3.0:
@@ -1942,11 +2019,11 @@ func melee_sweep(m: Dictionary, who: RefCounted, power: float) -> bool:
 		for i in 9:
 			fx.part(Vector2(who.x + who.face * randf_range(-12.0, 30.0), foot - 1.0), Vector2(who.face * randf_range(-30.0, 90.0), randf_range(-42.0, -8.0)), Color(0.56, 0.52, 0.5, 0.65), randf_range(2.0, 4.0), randf_range(0.25, 0.5), {"grav": 30.0, "drag": 2.0})
 	var near: Array[Zombie] = []
-	var stabs := {}  # 창에 맞은 적 -> [부위, 맞은 자리]
+	var stabs := {}  # 창에 맞은 적 -> 맞은 자리
 	if m.style == "spear":
 		for h in _stabbed(reach, who):
 			near.append(h[0])
-			stabs[h[0]] = [h[2], h[3]]
+			stabs[h[0]] = h[3]
 	for z in zombies:
 		if m.style == "spear":
 			break
@@ -1965,13 +2042,9 @@ func melee_sweep(m: Dictionary, who: RefCounted, power: float) -> bool:
 		var out: float = signf(z.x - who.x) if m.has("spin") else float(who.face)
 		if z.down > 0.0:
 			dmg *= (1.0 + 2.0 * perk("stomp")) * float(m.get("down", 1.0))
-		hurt_legs(z, dmg, who.face)
 		if z.armored() and not m.has("armor"):
 			dmg *= 0.3
-		var head: bool = stabs.has(z) and stabs[z][0] == "head" and z.type != "armor"
-		if head:
-			dmg *= Data.HEAD_MULT
-		damage_zombie(z, dmg, out * m.knock, stabs[z][1] if stabs.has(z) else _pricked(z, who, reach) if m.style == "thrust" else z.center(), {"dir": Vector2(who.face, -0.4).normalized(), "soft": saw, "head": head, "how": "stab" if m.style in ["thrust", "spear"] else "blunt" if m.knock >= 200.0 else "blade"})
+		damage_zombie(z, dmg, out * m.knock, stabs[z] if stabs.has(z) else _pricked(z, who, reach) if m.style == "thrust" else z.center(), {"dir": Vector2(who.face, -0.4).normalized(), "soft": saw, "how": "stab" if m.style in ["thrust", "spear"] else "blunt" if m.knock >= 200.0 else "blade"})
 		if mine:
 			swept.append(z)
 			fx.marks.cut(melee_id, z.dead)
@@ -1982,7 +2055,7 @@ func melee_sweep(m: Dictionary, who: RefCounted, power: float) -> bool:
 				var edge := Vector2(z.x - who.face * z.w * 0.35, clampf(z.center().y, who.pivot().y - 14.0, who.pivot().y + 22.0))
 				fx.clash(edge, who.face)
 				freeze = maxf(freeze, 0.06)
-			hud.mark_hit(head, z.dead)
+			hud.mark_hit(false, z.dead)
 			_melee_kill(z)
 		if m.has("around") and not m.has("spin") and not z.dead and not z.is_boss() and not z.big() and z.type != "bird" and z.down <= 0.0:
 			z.topple(who.face)
@@ -2172,10 +2245,10 @@ func _bullets(dt: float) -> void:
 				blast_d = z.d
 				alive = false
 				break
-			if h[2] == "arms" and not b.arrow and not b.has("armor_stop") and not b.flame:
+			if h[2] == "arms" and not b.has("slash") and not b.arrow and not b.has("armor_stop") and not b.flame:
 				hurt_arms(z, b.dmg * (Data.falloff(b, b.from.distance_to(a.lerp(e, h[0]))) if b.has("fall") else 1.0), a.lerp(e, h[0]), b.v, not b.turret)
 			else:
-				if h[2] == "arms" and not b.flame:  # 꿰뚫는 탄은 팔을 지나 머리에 박힌다
+				if h[2] == "arms" and not b.flame and not b.has("slash"):  # 꿰뚫는 탄은 팔을 지나 머리에 박힌다
 					hurt_arms(z, b.dmg, a.lerp(e, h[0]), b.v, false)
 				_bullet_hit(b, z, a.lerp(e, h[0]), "head" if h[2] == "arms" else h[2])
 			if z.heavy() and b.has("armor_stop") and b.hit.is_empty() or z.heavy() and b.get("armor_stop", 1) == 0:
@@ -2246,6 +2319,8 @@ func _burst(b: Dictionary, at: Vector2) -> void:
 
 
 func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2, part: String) -> void:
+	if b.has("slash"):  # 검기도 근접 공격이라 부위를 안 가린다
+		part = "body"
 	if b.flame and z.fireproof() and not b.has("blue"):  # 소방관에게는 불이 안 통한다
 		fx.no_burn(z, at)
 		return
@@ -2275,18 +2350,18 @@ func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2, part: String) -> void:
 		dmg *= Data.LEGS_MULT * (1.0 + 0.5 * perk("legs"))
 	elif z.down > 0.0:
 		dmg *= Data.DOWN_MULT
+	var raw: bool = b.flame or b.has("beam") and not b.has("zap")  # 빔류에는 속성이 안 붙는다
 	var arc_all := z.chill_t > 0.0 and synergy("conduct")
-	if direct:
+	if direct and not raw:
 		_afflict(z, dmg, at)
-		if not b.flame and not b.has("beam"):
+		if not b.has("beam"):
 			fx.element(z, at, b.v.angle())
-	# 소이탄과 화염방사기를 같이 쓰면 더 센 불 하나가 더 세게, 더 오래 탄다
-	var fire := 0.0 if b.turret else perk("fire")
+	var fire := 0.0 if b.turret or raw else perk("fire")
 	var fire_dps := Data.FIRE_DPS * fire * Data.hp_mult(night)
 	if b.has("burst"):
 		z.ignite(3.0, maxf(b.dmg * 0.12, fire_dps))
 	if b.flame:
-		z.ignite(3.0 + Data.FIRE_FLAME_TIME * fire, maxf(b.dmg * 3.0 * b.get("blue", 1.0), fire_dps) * (1.0 + Data.FIRE_FLAME_DMG * fire), b.has("blue"))
+		z.ignite(3.0, b.dmg * 3.0 * b.get("blue", 1.0), b.has("blue"))
 	elif fire > 0.0:
 		z.ignite(Data.FIRE_TIME, fire_dps)
 	if z.burn > 0.0:
@@ -2307,7 +2382,7 @@ func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2, part: String) -> void:
 		z.zap_t = 0.28
 	if b.has("arc"):
 		_arc(b, z, at)
-	elif direct and perk("shock") > 0.0 and (arc_all or randf() < share("shock")):
+	elif direct and not raw and perk("shock") > 0.0 and (arc_all or randf() < share("shock")):
 		var spark := b.duplicate()
 		spark.arc = 2
 		spark.dmg *= 0.6
@@ -2373,15 +2448,11 @@ func _afflict(z: Zombie, dmg: float, at := Vector2.INF) -> void:
 		Status.touch(z, "bleed", at)
 
 
-## 다리에 피해가 쌓이면 넘어진다. 총에 맞아 넘어지면(shot) 앞으로 엎어져 기어 온다. 보스는 안 넘어진다.
+## 다리에 피해가 쌓이면 넘어진다. 총에 맞아 넘어지면(shot) 앞으로 엎어져 기어 온다. 보스, 거인, 군체는 다리를 맞아도 그대로 걸어온다.
 func hurt_legs(z: Zombie, dmg: float, dir: float, shot := false) -> void:
-	if z.is_boss() or z.type == "bird" or z.down > 0.0 or z.crawl or z.type in ["bomber", "dog", "monkey"] and not z.can_fall():
+	if z.is_boss() or z.big() or z.type == "bird" or z.down > 0.0 or z.crawl or z.type in ["bomber", "dog", "monkey"] and not z.can_fall():
 		return
 	z.leg_dmg += dmg
-	if z.big():
-		if z.type == "brute" and z.leg_dmg >= z.max_hp * Data.KNEEL_SHARE and z.state != "kneel":
-			z.kneel(self)
-		return
 	if z.leg_dmg >= z.max_hp * Data.LEG_SHARE:
 		if shot and z.can_crawl():
 			fx.drop(z)
@@ -2421,6 +2492,8 @@ func damage_zombie(z: Zombie, dmg: float, knock: float, at: Vector2, opt := {}) 
 			z.hp = line
 			z.morph(self)
 			return
+	if z.type == "final" and z.stage == 1 and not opt.has("dot"):
+		z.press(dmg, time_played)
 	z.shove(dmg, knock)
 	if not opt.has("quiet"):
 		if not opt.has("dot"):
@@ -2594,6 +2667,7 @@ func hurt_player(dmg: float, from_x: float, by: Zombie = null, above := false) -
 		gear.erase("medkit")
 		heal(max_hp() * Data.KIT_HEAL)
 		hud.toast("구급상자를 썼다")
+		fx.mend(player)
 		Sfx.play("buy")
 	player.iframe = Data.PLAYER.hurt_iframe
 	player.flash = 0.12
@@ -2748,13 +2822,13 @@ func _arc(b: Dictionary, z: Zombie, at: Vector2) -> void:
 
 ## 포탑은 주인공 머리 위, 등 쪽에 떠서 조금 늦게 따라온다
 func _turret(dt: float) -> void:
-	var home := Vector2(player.x - player.face * 15.0, player.y + player.d - (102.0 if player.charge > 0.0 else 82.0))
+	var home := Vector2(player.x - player.face * 15.0, player.y + player.d - (106.0 if player.charge > 0.0 else 88.0))
 	turret = home if turret.distance_to(home) > 300.0 else turret.lerp(home, 1.0 - exp(-7.0 * dt))
 	turret_flash = maxf(0.0, turret_flash - dt)
 	if not gear.has("turret"):
 		return
 	turret_cd -= dt
-	var from := turret + Vector2(0, 6)
+	var from := turret + Vector2(0, 11)
 	var best: Zombie = null
 	for z in zombies:
 		if not z.dead and absf(z.x - from.x) < Data.TURRET.range:
@@ -2766,10 +2840,12 @@ func _turret(dt: float) -> void:
 	turret_aim = (best.center() - from).angle()
 	if turret_cd <= 0.0:
 		turret_cd = 1.0 / Data.TURRET.rate
-		turret_flash = 0.05
-		fx.brass_from(turret + Vector2(0, 6), -1 if cos(turret_aim) > 0.0 else 1, Data.GROUND + player.d)
-		add_bullet(from + Vector2.from_angle(turret_aim) * 12.0, turret_aim,
-			{"speed": 700.0, "knock": 20.0, "life": 0.5, "pierce": 0},
+		turret_flash = 0.09
+		fx.casing(from + Vector2(0, -3), 1 if cos(turret_aim) > 0.0 else -1, "drone", Data.GROUND + player.d)
+		var tip := from + Vector2.from_angle(turret_aim) * minf(30.0, from.distance_to(best.center()) * 0.5)
+		fx.muzzle(tip, turret_aim, 2.0)
+		add_bullet(tip, turret_aim,
+			{"base": "rifle", "speed": 700.0, "knock": 20.0, "life": 0.5, "pierce": 0},
 			Data.TURRET.dmg * ally_mult() * Data.hp_mult(night), {"turret": true, "bounced": true})
 		Sfx.play("turret", 0.7)
 

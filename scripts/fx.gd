@@ -70,6 +70,8 @@ func reset() -> void:
 	for list: Array in [parts, bursts, splats, strikes, goos, drips, quakes, heaves, puffs, stomps, gouges, stones, brands, frosts, flakes, stains, scorches, gashes, coils, balls, hits, lights, rings, nums, ghosts, corpses, arrows, pieces, cracks, junk, flashes, brass]:
 		list.clear()
 	aids.clear()
+	mends.clear()
+	mend_t = 0.0
 	flare = {}
 	rays.clear()
 	wounds.clear()
@@ -440,12 +442,6 @@ func casing(at: Vector2, face: int, weapon: String, floor_y: float) -> void:
 			"roll": randf() * 6.0, "tip": randf_range(5.0, 13.0), "floor": floor_y + randf_range(-5, 7), "kind": kind, "t": 0.0, "hits": 0})
 
 
-## 드론이 떨구는 작은 탄피
-func brass_from(at: Vector2, face: int, floor_y: float) -> void:
-	casing(at, face, "drone", floor_y)
-	brass[-1].v *= 0.6
-
-
 ## 총구 화염. 번지는 빛 없이 도트 불꽃만 두 장면 번쩍인다. 정전인 밤에만 둘레가 비친다
 func muzzle(at: Vector2, angle: float, power: float) -> void:
 	if g.event == "dark":
@@ -617,7 +613,7 @@ func element(z: Zombie, at: Vector2, angle: float) -> void:
 		zap_end(at)
 	for id: String in Status.KINDS:
 		if id != lead and g.perk(id) > 0.0 and parts.size() < MAX_PARTS - 80:
-			var c: Array = {"fire": [Color("ff8a24"), Color("ffce54")], "cold": [Color("c6e8f6"), Color("8ec4e0")], "poison": [Color("b8a048"), Color("8c742c")], "bleed": [Color("ac262a"), Color("80161e")], "shock": [Color("9fe4ff"), Color("ffffff")]}[id]
+			var c: Array = {"fire": [Color("ff8a24"), Color("ffce54")], "cold": [Color("c6e8f6"), Color("8ec4e0")], "poison": [Color("a4dc24"), Color("5e9c14")], "bleed": [Color("ac262a"), Color("80161e")], "shock": [Color("9fe4ff"), Color("ffffff")]}[id]
 			for i in 3:
 				part(at, Vector2.from_angle(angle + randf_range(-1.1, 1.1)) * randf_range(30, 130), c[i % 2], 1.0, randf_range(0.2, 0.5), {"grav": -40.0 if id == "fire" else 340.0})
 
@@ -986,6 +982,17 @@ func split_ground(at: Vector2, r: float) -> void:
 		part(at + Vector2(cos(a) * 12.0, sin(a) * 5.0), Vector2(cos(a) * randf_range(30, 190), randf_range(-240, -70)), tones[1 + i % 3], [1.0, 2.0, 1.0, 3.0][i % 4], randf_range(0.6, 1.2), {"bounce": true, "floor": at.y + sin(a) * 40.0 * randf()})
 
 
+## 큰 도끼가 바닥을 찍은 자리: 날을 따라 바닥이 앞으로 갈라져 솟고 돌조각이 튄다
+func chop(at: Vector2, face: int) -> void:
+	var p := Vector2(at.x, Data.GROUND + at.y + 3.0)
+	for i in 4:
+		heave(p + Vector2(face * (i * 9.0 - 5.0), (i % 2) * 3.0 - 1.0), i * 0.022, [6.0, 10.0, 7.5, 4.5][i], face)
+	dust_ring(p, 34.0, 11)
+	var tones: Array = TILE if g.backdrop.stage == Backdrop.LAB else ASPHALT
+	for i in 16:
+		part(p + Vector2(randf_range(-6, 14) * face, -2), Vector2(face * randf_range(-60, 150), randf_range(-210, -60)), tones[1 + i % 3], [1.0, 2.0, 1.0, 3.0][i % 4], randf_range(0.5, 0.9), {"bounce": true, "grav": 520.0, "floor": p.y + randf_range(-3, 8)})
+
+
 func heave(at: Vector2, wait: float, h: float, dir: float) -> void:
 	if at.y > Data.GROUND + 3.0 and at.y < Data.GROUND + Data.DEPTH + 4.0 and heaves.size() < 60:
 		heaves.append({"at": at, "wait": wait, "t": 0.0, "h": h, "wide": randf_range(7.0, 13.0), "dir": dir})
@@ -1308,6 +1315,8 @@ func _rays(dt: float) -> void:
 		var b: Dictionary = rays[who]
 		b.on += dt
 		b.idle += dt
+		if who == "ally" and g.pet != null and Data.WEAPONS.get(g.ally_gun, {}).has("heat"):  # 걸으면서 쏴도 빛줄기가 총구에 붙어 있다
+			b.a = g.pet.muzzle(g.ally_gun)
 		if b.idle > Ray.REST + Ray.FADE:
 			rays.erase(who)
 			continue
@@ -1446,6 +1455,41 @@ func patch(p: Player) -> void:
 
 var aids: Array[Dictionary] = []
 
+const MEND_TIME := 1.5
+const MEND := [Color("0e3a2a"), Color("1f8a58"), Color("4fdc8c"), Color("c8ffdc")]  ## 맑은 초록. 독의 형광 초록과 다르다
+const CROSSES := [["..23..", "..23..", "222233", "122222", "..12..", "..11.."], [".23.", "2233", "1222", ".12."], [".2.", "223", ".1."]]
+var mends: Array[Dictionary] = []  ## 구급상자로 피어오르는 초록 십자가 {off, wait, t, size, sway, back}
+var mend_t := 0.0  ## 주인공이 초록으로 물든 정도
+
+
+## 구급상자: 작은 초록 십자가들이 발밑에서부터 몸을 감고 피어오른다
+func mend(_who: Player) -> void:
+	mend_t = 1.0
+	for i in 13:
+		var a := i * 2.4
+		mends.append({"off": Vector2(cos(a) * randf_range(10.0, 18.0), -4.0 - i * 2.9 - randf_range(0.0, 5.0)), "wait": i * 0.05, "t": 0.0, "size": [0, 1, 1, 2][i % 4], "sway": randf() * TAU, "back": sin(a) < 0.0})
+
+
+## 몸 앞뒤로 나눠 그린다. 십자가는 떠오르며 작아지다가 사라진다
+func draw_mends(c: CanvasItem, back: bool) -> void:
+	for m in mends:
+		if m.back != back or m.wait > 0.0:
+			continue
+		var k: float = m.t / MEND_TIME
+		var size: int = clampi(m.size + int(k > 0.62) + int(k > 0.84), 0, 2) if k > 0.1 else 2
+		if k > 0.84 and int(m.t * 24.0) % 2:
+			continue
+		var rows: Array = CROSSES[size]
+		var at: Vector2 = (Vector2(g.player.x, g.player.y + g.player.d) + m.off + Vector2(sin(m.sway + m.t * 4.0) * 2.5, -30.0 * (1.0 - pow(1.0 - k, 1.6))) - Vector2(rows.size(), rows.size()) / 2.0).round()
+		for y in rows.size():
+			for x in rows.size():
+				if rows[y][x] != ".":
+					c.draw_rect(Rect2(at + Vector2(x - 1, y - 1), Vector2(3, 3)), MEND[0])
+		for y in rows.size():
+			for x in rows.size():
+				if rows[y][x] != ".":
+					c.draw_rect(Rect2(at + Vector2(x, y), Vector2.ONE), MEND[int(rows[y][x])])
+
 
 func _draw_aids() -> void:
 	for a in aids:
@@ -1567,6 +1611,13 @@ func tick(dt: float) -> void:
 	for a in aids:
 		a.t += dt
 	aids = aids.filter(func(a): return a.t < 0.9)
+	mend_t = maxf(0.0, mend_t - dt / 1.1)
+	for m in mends:
+		if m.wait > 0.0:
+			m.wait -= dt
+		else:
+			m.t += dt
+	mends = mends.filter(func(m): return m.t < MEND_TIME)
 	_flare_tick(dt)
 	if g.stim_t > 0.0 and randf() < dt * 60.0:
 		_steam(g.player)
@@ -1953,7 +2004,7 @@ func _draw() -> void:
 		if not b.turret and element_ != "":
 			Status.tail(self, b, element_, g.time_played)
 		else:
-			_tracer(b, 2 if b.turret else 0)
+			_tracer(b, 0)
 	_draw_flashes()
 	_draw_fires()
 	_draw_bolts()

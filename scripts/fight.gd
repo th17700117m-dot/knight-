@@ -3,6 +3,7 @@ extends RefCounted
 ## 근접 무기를 든 몸. 동작마다 온몸을 그려 둔 칸(tools/fight.py)을 골라 그린다.
 ## 걸을 때는 다리만 걷는 그림으로 갈아 끼우고, 윗몸은 골반에 맞춰 얹는다.
 
+static var wash := Color.WHITE  ## 주인공의 몸에 잠깐 도는 색
 const CELL := 29  ## moves.gd 의 한 칸이 쓰는 수
 
 
@@ -85,7 +86,7 @@ static func draw(c: CanvasItem, who: String, move: String, line: int, cell: int,
 	var k := (int(Moves.START[who][move][line]) + cell) * CELL
 	var id := "fight_" + who
 	var tex: Texture2D = Art.SHEETS[id].tex
-	var tint := Color(Art.WHITE, Art.WHITE, Art.WHITE) if white else Color.WHITE
+	var tint := Color(Art.WHITE, Art.WHITE, Art.WHITE) if white else wash if who == "hero" else Color.WHITE
 	var shift := Vector2.ZERO
 	var home := Transform2D(Vector2(face, 0), Vector2(0, 1), feet)
 	if legs >= 0:

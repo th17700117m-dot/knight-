@@ -7,6 +7,8 @@ const WALL_X := 34.0
 const START_X := 170.0
 const GROUND := 210.0  ## 바닥이 시작되는 화면 높이(가장 안쪽)
 const DEPTH := 100.0  ## 바닥의 깊이. W는 안쪽(0), S는 앞쪽(100)
+const DEPTH_STEP := 0.5  ## 좀비가 줄을 옮기는 빠르기. 걷는 속도의 절반이라 비스듬히 걷는다
+const DEPTH_STRIDE := 1.4  ## 깊이는 눌려 보이니 옮긴 거리보다 발을 더 딛는다
 const DEPTH_SPEED := 0.72  ## 위아래 이동은 좌우보다 느리다
 const RUN_MULT := 1.6  ## 달리는 동안엔 쏘지도 장전하지도 못한다
 const KICK_REST := 0.13  ## 이만큼 쉬면 반동이 가라앉기 시작한다
@@ -112,7 +114,7 @@ const BLADES_2 := {
 	"knife": {"name": "카람빗", "desc": "꾹 눌렀다 놓으면 던진다. 되돌아오며 한 번 더 벤다", "evo": 100, "evo_gold": 8, "dmg": 46.0, "reach": 42.0, "hits": 2, "charge": {"kind": "throw", "time": 0.7}},
 	"bat": {"name": "철조망 배트", "desc": "꾹 눌렀다 놓으면 적을 3명까지 날려 버린다", "evo": 150, "dmg": 78.0, "reach": 53.0, "hits": 4, "charge": {"kind": "launch", "time": 0.8, "sweet": true}},
 	"spear": {"name": "할버드", "desc": "찌르기와 휘두르기를 번갈아 한다", "evo": 200, "dmg": 120.0, "reach": 96.0, "cd": 0.5, "hits": 4, "knock": 170.0, "combo": {"style": "swing", "reach": 80.0, "hits": 99, "wide": 16.0, "knock": 260.0}},
-	"axe": {"name": "대형 도끼", "desc": "중갑도 쪼갠다. 꾹 눌렀다 놓으면 돌면서 사방을 벤다", "evo": 300, "dmg": 230.0, "reach": 58.0, "hits": 3, "charge": {"kind": "spin", "time": 0.8, "sweet": true}},
+	"axe": {"name": "참수 도끼", "desc": "중갑도 쪼갠다. 꾹 눌렀다 놓으면 돌면서 사방을 벤다", "evo": 300, "dmg": 230.0, "reach": 58.0, "hits": 3, "charge": {"kind": "spin", "time": 0.8, "sweet": true}},
 	"shield": {"name": "플라즈마 방패", "desc": "방패로 막은 피해를 모두 무효로 한다. 공격할 수 없다", "evo": 350, "dmg": 0.0, "block": 1.0, "ward": true},
 	"katana": {"name": "흑도", "desc": "끝까지 모아 베면 관통하는 검기를 날린다", "evo": 500, "dmg": 115.0, "reach": 68.0, "wave": 0.7, "charge": {"kind": "wave", "time": 0.9}},
 	"hammer": {"name": "지진 망치", "desc": "점프 중에 공격하면 내리꽂아 범위 안의 적을 모두 넘어뜨린다", "evo": 550, "dmg": 185.0, "reach": 58.0, "cd": 1.0, "quake": 2, "slam": 115.0},
@@ -174,7 +176,7 @@ const BLADES := {
 		"dmg": 28.0, "reach": 50.0, "knock": 420.0, "cd": 0.6, "hits": 3, "wide": 6.0, "style": "swing"},
 	"spear": {"name": "창", "desc": "공격 범위가 가장 길다", "price": 200, "gold": 7,
 		"dmg": 38.0, "reach": 82.0, "knock": 120.0, "cd": 0.65, "hits": 2, "wide": 0.0, "style": "spear"},
-	"hammer": {"name": "대형 망치", "desc": "주변의 적을 한꺼번에 넘어뜨린다", "price": 800, "gold": 20,
+	"hammer": {"name": "오함마", "desc": "주변의 적을 한꺼번에 넘어뜨린다", "price": 800, "gold": 20,
 		"dmg": 60.0, "reach": 54.0, "knock": 180.0, "cd": 1.2, "hits": 99, "wide": 18.0, "style": "swing", "around": true},
 	"axe": {"name": "소방 도끼", "desc": "공격 속도가 느리지만 공격력이 높다. 중갑도 쪼갠다", "price": 300, "gold": 9,
 		"dmg": 85.0, "reach": 52.0, "knock": 250.0, "cd": 0.95, "hits": 2, "wide": 6.0, "style": "swing", "armor": true},
@@ -225,6 +227,7 @@ const PIECES := 3  ## 한 번 사면 받는 조각 수
 const WALL_PATIENCE := 4.0  ## 바리케이드를 못 돌아가면 이만큼 뒤에 부수기 시작한다
 const WIRE_X := 460.0  ## 봇이 까는 자리
 const PET_ORDER := ["crow", "boar", "owl", "survivor"]
+const PET_DAYS := [5, 10, 15, 20]  ## 이날 아침부터 달러로 살 수 있다
 const PETS := {
 	"crow": {"name": "까마귀", "desc": "달러 획득 범위가 증가하고, 달러를 2% 더 얻는다", "price": 300, "gold": 10},
 	"boar": {"name": "멧돼지", "desc": "적이 6마리 이상 뭉치면 돌진해 넘어뜨린다", "price": 500, "gold": 15},
@@ -365,11 +368,11 @@ const EXEC_BELOW := [0.0, 0.03, 0.05]  ## 단계마다 즉시 처치하는 체�
 const DOUBLE_SHOT := 0.2
 const FIRE_DPS := 9.0
 const FIRE_TIME := 2.5
-## 소이탄은 화염방사기 불에 단계마다 이만큼 보탠다
-const FIRE_FLAME_DMG := 0.2
-const FIRE_FLAME_TIME := 0.5
 ## 바뀐 스킬과 계약. 하던 판에서 옛것을 가지고 있으면 새것으로 받는다
 const RENAMED := {"wall": "first", "quick": "stim", "eye": "frenzy"}
+const TURN_HOLD := 0.35  ## 쉬는 시간에 Q, E를 이만큼 누르고 있으면 갈아 끼운다
+const TURN_STEP := 0.55
+const COMBO_MAX := 5  ## 한 판에 켜지는 조합 수. 먼저 완성한 것부터다
 ## 두 특성을 함께 가지면 켜지는 조합 효과
 const SYNERGIES := {
 	"inferno": {"need": ["fire", "boom"], "name": "화염 폭발", "desc": "불타는 적 처치 시 무조건 폭발"},
@@ -402,7 +405,12 @@ const KNEE_REST := 2.0  ## 일어난 뒤 이만큼은 다시 안 꿇는다
 const CAR_BLAST := 66.0  ## 고릴라가 던진 차가 떨어져 다치는 거리
 const FLINCH := 0.06  ## 최대 체력의 이만큼을 한 번에 깎이면 움찔한다
 const PACK := 0.35  ## 개와 비둘기가 무리로 나올 확률
-const GUARD_TIME := 4.0  ## 머리를 맞고 살아남은 일반 좀비가 팔로 얼굴을 가리는 시간
+const PRESS_HITS := 9.0  ## 의사는 짧은 사이 이만큼 맞으면 구른다
+const PRESS_SHARE := 0.08  ## 사람일 때 체력의 이만큼을 한꺼번에 잃어도 구른다
+const PRESS_FADE := 0.7  ## 안 맞는 동안 1초에 가라앉는 정도
+const PRESS_WAIT := 2.5  ## 구른 뒤 다시 몰리기 시작할 때까지
+const GUARD_TIME := 3.0  ## 머리를 맞고 살아남은 일반 좀비가 팔로 얼굴을 가리는 시간. 좀비마다 0.5초까지 다르다
+const GUARD_MOVE := 0.09  ## 팔을 올리고 내리는 시간
 const GUARD_SLOW := 0.8
 const ARM_SHARE := 0.25  ## 팔 하나가 최대 체력의 이만큼 맞으면 떨어진다
 const SHY_TIME := {"dog": 1.5, "monkey": 1.25}  ## 개와 원숭이는 넘어지지 않는다. 물러나 움츠리는 시간
@@ -410,8 +418,13 @@ const SHY_REST := 1.5  ## 정신 차린 뒤 이만큼은 다시 안 물러난다
 const LEG_SHARE := 0.35  ## 다리에 최대 체력의 이만큼 맞으면 넘어진다
 const DOWN_TIME := 2.2
 const DOWN_MULT := 1.5
-## 다리를 맞으면 앞으로 넘어져 잠깐 못 움직이다가 기어온다
+const FALL_TIME := 0.7  ## 앞으로 엎어지는 시간
+const BACK_TIME := 0.48  ## 뒤로 나자빠지는 시간
+const SETTLE_TIME := 0.34  ## 엎어진 뒤 고개를 들고 길 채비를 하는 시간
+const RISE_TIME := 1.0  ## 일어서는 시간. 그동안 못 움직인다
+## 다리를 맞으면 앞으로 넘어져 잠깐 못 움직이다가 기어온다. CRAWL_TIME쯤 기다가 다시 일어선다
 const CRAWL_STUN := 1.1
+const CRAWL_TIME := 4.0
 const CRAWL_SPEED := 0.35
 const CRAWL_WIDE := 44.0
 const CRAWL_TALL := 20.0
@@ -432,7 +445,7 @@ const FULL_MAG := {"flame2": "flame2_full"}  ## 장전하며 손에 드는 새 �
 ## 총마다 튀어나오는 탄피 (art/casing.png 의 줄. 실제 탄의 크기표는 tools/gen_case.py)
 ## 0 9mm, 1 5.56, 2 7.62, 3 .338, 4 .50, 5 12게이지, 6 슬러그, 7 못 화약통, 8 큰 못 화약통, 9 탄띠 고리
 const ROUNDS := {"pistol": [0], "pistol2": [0], "smg": [0], "smg2": [0], "rifle": [1], "rifle2": [1], "lmg": [2, 9], "lmg2": [2, 9], "shotgun": [5], "shotgun2": [6],
-	"sniper": [3], "sniper2": [4], "breaker": [7], "breaker2": [8], "sentry": [1], "drone": [0]}
+	"sniper": [3], "sniper2": [4], "breaker": [7], "breaker2": [8], "sentry": [1], "drone": [1]}
 const TRACERS := {"rifle": 1, "lmg": 2, "sniper": 3}  ## 구경별 예광탄. 없으면 0 (9mm)
 const HEFT := [0.0, 0.1, 0.2, 0.45, 0.8, 0.35, 0.4, 0.8, 1.0, 0.0]  ## 무거울수록 덜 튀고 천천히 돈다
 const TINKS := ["tink1", "tink2", "tink2", "tink3", "tink4", "hull", "hull", "tink4", "tink4", ""]
@@ -531,13 +544,12 @@ const BOSS_CUT := {"boss10": 0.3, "boss20": 0.0, "final1": 0.1, "final2": 0.2, "
 const BIGS := {"brute": [13, 0.05], "fused": [17, 0.05]}
 const SLAM_RADIUS := 46.0  ## 거인이 내리찍는 넓이
 const SLAM_WAIT := 0.95
-const KNEEL_TIME := 3.0
-const KNEEL_SHARE := 0.2  ## 다리에 최대 체력의 이만큼 맞으면 무릎을 꿇는다
 const HURL_WAIT := 1.25  ## 군체 좀비가 하나를 붙잡아 던지기까지
 const HURL_TIME := 0.85  ## 날아가는 시간
 const HURL_RADIUS := 20.0
 const TREMBLE := 0.95  ## 터지기 전에 꿈틀대며 갈라지는 시간
 const FUSE_NEAR := 92.0  ## 이만큼 붙으면 터져서 갈라진다
+const CHAIN_FAST := 1.8  ## 지네 군체는 다른 군체보다 이만큼 빠르다
 const FUSE_THROWS := 2  ## 자기 몸에서 뜯어 던질 수 있는 사람 수
 ## 군체 좀비의 몸에 엉킨 사람들. 일반 좀비의 줄 번호이고 뒤에서부터 던진다 (tools/fuse.py 의 MEMBERS 와 같다)
 const MEMBERS := [[1, 0, 6, 2], [8, 7, 9, 3], [0, 4, 7, 1]]

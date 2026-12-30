@@ -533,6 +533,13 @@ func _belt() -> void:
 		var spent: bool = a.id == "aid" and g.aid_left(a) <= 0
 		var count := str(g.aid_left(a)) if a.id == "aid" else str(ceili(a.cd)) if a.cd > 0.0 else ""
 		_slot(r, key, Data.ACTIVES[a.id].name, g.active_on(a.id) or g.aiming == i, Ui.TEXT if a.cd <= 0.0 and not spent else Ui.DIM, 0.0 if spent else 1.0 - a.cd / g.active_cd(a.id), count)
+	if g.turning >= 0 and g.turn_t > 0.12:  # 갈아 끼우는 동안 다음에 들어올 것들이 칸 위에 뜬다
+		var n := g.actives.size() - 2
+		for i in n:
+			var r := Rect2(290 + g.turning * 73, BELT - 3 - (i + 1) * 17, 71, 16)
+			Plate.paint(view.get_canvas_item(), r, Color(0.13, 0.14, 0.17, 0.92 if i == 0 else 0.7), Ui.HOT if i == 0 else Color("5c636d"))
+			var name: String = Data.ACTIVES[g.actives[2 + i].id].name
+			_text(Vector2(roundf(r.get_center().x - Ui.FONT.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.SIZE).x / 2.0), r.position.y + 11.0), name, Ui.TEXT if i == 0 else Ui.DIM, Ui.FONT, Ui.SIZE)
 	var x := 437.0
 	if g.gear.has("roll"):
 		_slot(Rect2(x, BELT, 32, TALL), "Ctrl", "", false, Ui.TEXT, 1.0 - p.dash_cd / Data.PLAYER.dash_cd, "", Ui.TEXT, "roll")
@@ -542,7 +549,7 @@ func _belt() -> void:
 		var count := ""
 		if g.pet.id == "survivor":
 			fill = g.pet.hp / Data.ALLY_HP
-			count = str(ceili(fill * 100.0))
+			count = "%d%%" % ceili(fill * 100.0)
 		elif g.pet.id == "boar":
 			fill = 1.0 - g.pet.cd / Data.BOAR_CD
 		_slot(Rect2(x, BELT, 46, TALL), "", "", false, Ui.TEXT if fill > 0.0 else Ui.RED, fill, count, Ui.TEXT if fill > 0.3 else Ui.RED, "" if g.pet.id == "survivor" else g.pet.id)
@@ -652,6 +659,9 @@ func _slot(r: Rect2, key: String, text: String, on: bool, col: Color, fill := 0.
 		if text != "":
 			_art(art, Rect2(x + 9.0, r.position.y + 15.0, 34.0 if count != "" else 48.0, 11.0), bright)
 		else:
+			if key == "" and count == "":  # 동료는 칸 한가운데
+				_art(art, r.grow(-3.0), bright)
+				return
 			var left := 14.0 if key == "" else r.size.x - 11.0 if count == "" else 15.0
 			_art(art, Rect2(x, r.position.y + (2.5 if key != "" else 3.0), left, 11.5 if key != "" else 21.0), bright)
 	if key != "":
@@ -682,8 +692,9 @@ func _art(id: String, r: Rect2, bright: float) -> void:
 	view.draw_texture_rect_region(s.tex, Rect2(at, size * zoom), Rect2(q[k], q[k + 1], size.x, size.y), Color(bright, bright, bright))
 
 
-## 부엉이의 표시: 머리 위에 작게 뜬 발톱 자국 세 줄. 찍힐 때만 한 번 튀어 오른다
-const CLAW := ["#..#..#", "#..#..#", "##.##.#", ".#..#.#", ".#..#..", "..#..#."]
+## 부엉이의 표시: 머리 위에 뜬 발톱 자국 세 줄. 찍힐 때 크게 튀어 오르고, 그 뒤로 1초마다 한 번 번뜩인다
+const CLAW: Array[String] = [".........3.......", ".........3....3..", "....3...231...231", "....231.231..231.", "...231..231..231.", "...231..231..231.", "..231..231..31...", "..31...31...31...", "..31...31..31....", ".21....31..2.....", ".2....21...2.....", "2.....2...2......", "......2..........", ".....2..........."]
+const CLAW_TONES := [Color("b83414"), Color("ff8a24"), Color("ffe08a")]
 
 
 func _mark(z: Zombie) -> void:
@@ -692,15 +703,19 @@ func _mark(z: Zombie) -> void:
 	var pop := clampf(g.mark_t / 0.22, 0.0, 1.0)
 	if Bars.seen(z, g) and not z.bar_full:  # 체력 막대가 떠 있으면 그 위로 비켜 선다
 		at.y -= 3.0 + maxf(0.0, z.bar_row) * Bars.STEP
-	at = (at + Vector2(-3.5, -15.0 + sin(g.time_played * 3.0) - 7.0 * sin(pop * PI))).round()
+	at = (at + Vector2(-8.0, -21.0 + sin(g.time_played * 3.0) - 9.0 * sin(pop * PI))).round()
+	var gleam := fmod(g.mark_t, 1.0) * 60.0 - 6.0  # 위에서 아래로 훑는 빛
 	for pass_ in 2:
 		for y in CLAW.size():
-			for x in 7:
-				if CLAW[y][x] == "#":
-					if pass_ == 0:
-						view.draw_rect(Rect2(at + Vector2(x - 1, y - 1), Vector2(3, 3)), Color("14101c"))
-					else:
-						view.draw_rect(Rect2(at + Vector2(x, y), Vector2.ONE), Color("f0a050") if y < 2 else Color("c8641e"))
+			for x in CLAW[y].length():
+				var tone: int = CLAW[y].unicode_at(x) - 49
+				if tone < 0:
+					continue
+				if pass_ == 0:
+					view.draw_rect(Rect2(at + Vector2(x - 1, y - 1), Vector2(3, 3)), Color("14101c"))
+				else:
+					var hot := pop < 1.0 or absf(y - gleam) < 2.0
+					view.draw_rect(Rect2(at + Vector2(x, y), Vector2.ONE), Color("fff6d8") if hot and tone > 0 else CLAW_TONES[mini(2, tone + int(hot))])
 
 
 func _threats() -> void:

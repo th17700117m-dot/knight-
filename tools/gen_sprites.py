@@ -203,6 +203,7 @@ def side_hand(c, w, b, h, hand, spread=0.0, claw=True):
 
 
 class Man:
+    point = None  # 누운 자세에서 발끝이 향하는 쪽
     """자세 하나를 계산해 두고, 부위를 차례로 그린다"""
 
     def hit(self, wide=0.0, front=0.0):
@@ -252,7 +253,7 @@ class Man:
         hip = (self.hip[0] + (0.6 if i == 0 else -0.6), self.hip[1])
         c.limb(hip, knee, *p["rthigh"], pants)
         c.limb(knee, ankle, *p["rshin"], getattr(self, "shin", None) or pants)
-        toe_a = min(0.0, a) * 0.6
+        toe_a = min(0.0, a) * 0.6 if self.point is None else self.point[i]
         heel = (ankle[0] - p["foot"] * 0.22, ankle[1] + p["rshin"][1] * 0.1)
         toe = (ankle[0] + math.cos(toe_a) * p["foot"] * 0.85, ankle[1] - math.sin(toe_a) * p["foot"] * 0.5 + p["rshin"][1] * 0.15)
         bare = p.get("beef") and boot.ramp.mean() > 62
@@ -940,16 +941,13 @@ def upright(s, path, gaits):
             w = math.cos(i / IDLE_N * math.tau)
             out.append((([(0.2, 0.25 + 0.05 * q), (-0.25, 0.12 + 0.05 * q)], [(arms[0][0] + 0.1 * w, arms[0][1] + 0.12 * q), (arms[1][0] - 0.1 * w, arms[1][1] + 0.1 * q)],
                          lean + 0.04 * q, head - 0.07 * w, 0.95), 0.0, 0))
-    if s.get("slam"):  # 두 팔을 머리 위로 들었다가 땅을 내려친다. 무릎 꿇는 자세도 있다
+    if s.get("slam"):  # 두 팔을 머리 위로 들었다가 땅을 내려친다
         up = ([(0.3, 0.3), (-0.45, 0.2)], [(2.75, 3.25), (2.95, 3.4)], lean - 0.42, -0.45, 1.1)
         down = ([(0.75, 0.95), (-0.55, 0.6)], [(0.72, 0.5), (0.5, 0.3)], lean + 0.62, 0.1, -0.05)
         sets["slam"], sets["raise"], sets["smash"] = len(out), 16, 12
         out += [(mix(stand, up, swift(i / 15)), 0.0, 8) for i in range(16)]
         for i, t in enumerate((0.35, 0.8, 1.0, 1.04, 1.0, 0.98, 0.96, 0.86, 0.7, 0.5, 0.3, 0.12)):
             out.append((mix(up, down, t) if i < 4 else mix(stand, down, t), 0.0, 9 if i < 7 else 0))
-        knee = ([(1.25, 1.35), (-0.15, 1.55)], [(0.5, 0.35), (0.25, 0.1)], lean + 0.3, 0.5, 0.0)
-        sets["kneel"], sets["kneels"] = len(out), 10
-        out += [(mix(stand, knee, (i / 9) ** 1.6), 0.0, 0) for i in range(10)]
     sets["lie"] = len(out)
     out.append((([(0.12, 0.2), (-0.2, 0.05)], [(0.5, 0.2), (-0.35, -0.6)], 0.0, 0.1, 0.0), 0.0, 10))
     SETS[path[:-4]] = sets
@@ -1233,7 +1231,7 @@ def zombie_draw(c, m, s, arms, i, look=None):
     lost = s.get("lost", 0)
     if s.get("guard"):  # 두 팔뚝을 얼굴 앞에 세워 막는다
         k = 0.05 * math.sin(i / 8 * math.tau)
-        arms = [(1.05 + k, 2.8 - k), (1.45 - k, 3.15 + k)]
+        arms = mix([tuple(a) for a in arms], [(1.05 + k, 2.8 - k), (1.45 - k, 3.15 + k)], s["guard"])  # 0.5는 올리거나 내리는 중간
     gore = s.get("gore", {})
 
     def limb(n, off):
@@ -1326,32 +1324,111 @@ def zombie_frame(s, f, size, origin):
 
 
 LOW_SIZE, LOW_FOOT = (136, 84), (68, 80)
-FALL_N, BACK_N = 12, 14  # 넘어지는 칸 수, 쓰러져 죽는 칸 수
+FALL_N, BACK_N, SETTLE_N, RISE_N = 24, 14, 10, 28  # 엎어지는 칸, 쓰러져 죽는 칸, 기려고 고개를 드는 칸, 일어나는 칸
+
+
+def timed(keys, n):
+    """[(때, 자세), ...] 사이를 n칸으로 잇는다. 때는 0에서 1까지"""
+    out = []
+    for i in range(n):
+        t = i / max(1, n - 1)
+        j = max(0, min(len(keys) - 2, sum(k[0] <= t for k in keys) - 1))
+        a, b = keys[j], keys[j + 1]
+        out.append(mix(a[1], b[1], (t - a[0]) / (b[0] - a[0])))
+    return out
+
+
+class Lying:
+    """바닥에 붙은 자세를 짠다. 팔다리 각도는 화면 기준(0 아래, 파이/2 앞)으로 받고, 손은 바닥의 한 점을 짚게 꺾는다"""
+
+    def __init__(self, p):
+        self.p = p
+
+    def tall(self, turn, legs):
+        """배나 무릎, 발 가운데 가장 낮은 곳이 바닥에 닿을 때의 엉덩이 높이"""
+        p, low = self.p, [self.p["waist"] * 0.95]
+        for thigh, shin in legs:
+            knee = p["thigh"] * math.cos(thigh)
+            low += [knee + p["rshin"][0], knee + p["shin"] * math.cos(shin) + p["rshin"][1]]
+        low.append(-p["torso"] * 0.88 * math.cos(turn) + p["chest"] * 0.8)
+        return max(low)
+
+    def reach(self, turn, legs, x, lift=0.0):
+        """어깨에서 앞으로 x만큼 떨어진 바닥을 짚는 팔. 팔꿈치는 위로 꺾인다"""
+        p = self.p
+        dy = self.tall(turn, legs) + p["torso"] * 0.88 * math.cos(turn) - p["hand"] - lift
+        a, b = p["uarm"], p["farm"]
+        far = max(abs(a - b) + 0.5, min(a + b - 0.05, math.hypot(x, dy)))
+        way = math.atan2(x, dy)
+        bend = math.acos(max(-1.0, min(1.0, (a * a + far * far - b * b) / (2 * a * far))))
+        up = way - bend  # 팔꿈치가 뒤쪽 위로 간다
+        ex, ey = a * math.sin(up), a * math.cos(up)
+        return up, math.atan2(far * math.sin(way) - ex, far * math.cos(way) - ey)
+
+    def pose(self, turn, legs, arms, look, hx):
+        """arms: 숫자면 짚을 자리, (자리, 높이)를 [] 로 묶으면 든 손, 각도 둘이면 그대로"""
+        out = []
+        for a in arms:
+            if not isinstance(a, tuple):
+                a = self.reach(turn, legs, *(a if isinstance(a, list) else [a]))
+            out.append((a[0] + turn, a[1] + turn))
+        return turn, [(t + turn, t - q) for t, q in legs], out, look, hx
 
 
 def low_poses(s, name):
-    """넘어지고, 기고, 쓰러져 죽는 자세들. 선 자세를 통째로 돌리고 머리만 앞을 보게 한다"""
+    """넘어지고, 기고, 일어나고, 쓰러져 죽는 자세들. 선 자세를 통째로 돌리고 머리만 앞을 보게 한다"""
     trail = [(-0.05, 0.12), (0.12, 0.3)]
     sky = s.get("sky")
+    low = Lying(s.get("plan", plan()))
+    B = -math.pi / 2  # 뒤로 곧게 뻗은 다리
 
-    def crawl(q):  # 두 팔을 번갈아 뻗어 몸을 끈다. 다친 다리는 끌려온다
+    def crawl(q):  # 두 팔을 번갈아 뻗어 바닥을 짚고 몸을 끈다. 배와 다리는 바닥에 붙어 끌려온다
         ph = q * math.tau
-        k = math.sin(ph)
+        pull = math.sin(ph * 2)
 
-        def reach(q):
-            f = (math.sin(q) + 1) / 2
-            up = max(0.0, math.cos(q))  # 앞으로 뻗는 동안 손을 든다
-            return (0.3 + 2.1 * f, 2.6 + 0.3 * f + 0.8 * up)
-        return (1.47 - 0.04 * math.cos(ph * 2), [(-0.04 + 0.05 * k, 0.1), (0.22 - 0.16 * k, 0.5 - 0.3 * k)],
-                [reach(ph), reach(ph + math.pi)], 0.12 + 0.07 * math.sin(ph * 2), -10)
-    ready = (1.22, trail, [(2.9, 3.5), (1.3, 1.9)], -1.1 if sky else -0.1, -10)
-    grab = (1.38, trail, [(2.35, 2.25), (2.0, 2.2)], -1.1 if sky else 0.1, -7)
+        def hand(q):  # 앞 반 바퀴는 짚은 채 뒤로 밀려나고, 뒤 반 바퀴는 손을 들어 앞으로 뻗는다
+            q %= 1.0
+            if q < 0.54:
+                return [15.5 - 12.5 * q / 0.54]
+            k = (q - 0.54) / 0.46
+            return [3.0 + 12.5 * (0.5 - 0.5 * math.cos(k * math.pi)), 3.6 * math.sin(k * math.pi)]
+        kick = max(0.0, math.sin(ph))  # 성한 다리로 바닥을 민다
+        legs = [(B + 0.02, B - 0.02), (B + 0.34 * kick, B - 0.3 * kick)]
+        return low.pose(1.3 + 0.04 * pull, legs, [hand(q), hand(q + 0.5)], 0.1 - 0.06 * pull, -10)
+    ready = low.pose(1.0, [(B, B), (B + 0.12, B)], [(2.0, 2.6), 4.0], -1.1 if sky else -0.15, -10)
+    grab = low.pose(1.32, [(B, B), (B + 0.05, B)], [(1.25, 1.1), (1.0, 1.1)], -1.1 if sky else 0.1, -6)
     dead = (1.56, trail, [(2.5, 2.9), (0.5, 0.2)], 1.45, -10)
-    # 무릎이 꺾이고, 손을 뻗으며 앞으로 엎어진다
-    fall = keyed([(0.22, [(0.75, 1.25), (-0.1, 0.75)], [(1.3, 1.7), (0.9, 1.5)], 0.3, 0),
-                  (0.62, [(0.95, 2.0), (0.35, 1.6)], [(1.7, 1.9), (1.4, 1.8)], 0.55, -2),
-                  (1.12, [(0.4, 1.0), (0.1, 0.75)], [(1.75, 2.0), (1.5, 1.9)], 0.85, -6),
-                  (1.55, trail, [(2.95, 3.2), (2.75, 3.05)], 1.05, -10)], FALL_N)  # 두 팔을 앞으로 뻗고 바닥에 붙는다
+    # 다리가 풀려 무릎을 찧고, 두 손을 뻗으며 앞으로 엎어져 한 번 튄다
+    flat = (1.55, trail, [(2.95, 3.2), (2.75, 3.05)], 1.15, -10)
+    fall = timed([(0.0, (0.1, [(0.3, 0.25), (-0.28, 0.3)], [(0.9, 1.3), (0.5, 1.0)], 0.2, 0)),
+                  (0.14, (0.16, [(0.55, 0.95), (-0.2, 0.7)], [(1.1, 1.5), (0.7, 1.3)], 0.3, 0)),
+                  (0.3, (0.28, [(0.7, 1.75), (0.1, 1.4)], [(1.35, 1.7), (1.0, 1.5)], 0.45, -1)),
+                  (0.43, (0.42, [(0.5, 2.0), (0.2, 1.75)], [(1.6, 1.9), (1.2, 1.7)], 0.55, -2)),
+                  (0.56, (0.75, [(0.5, 1.55), (0.25, 1.3)], [(1.9, 2.1), (1.6, 2.0)], 0.7, -4)),
+                  (0.67, (1.15, [(0.3, 0.9), (0.1, 0.7)], [(2.2, 2.5), (1.9, 2.3)], 0.85, -7)),
+                  (0.76, (1.5, [(0.02, 0.2), (0.0, 0.3)], [(2.7, 3.0), (2.4, 2.8)], 1.0, -10)),
+                  (0.86, (1.44, [(-0.1, 0.3), (0.02, 0.55)], [(2.6, 3.1), (2.5, 2.9)], 1.0, -10)),
+                  (1.0, flat)], FALL_N)
+    settle = timed([(0.0, flat), (0.45, low.pose(1.46, [(B, B), (B + 0.1, B - 0.1)], [12.0, 7.0], 0.6, -10)), (1.0, crawl(0.0))], SETTLE_N)
+    # 엎드린 채 손을 짚고 밀어 올려, 한 무릎을 세우고 비틀거리며 일어선다
+    up = (0.1, [(0.22, 0.2), (-0.2, 0.2)], [(0.9, 1.3), (0.5, 1.0)], 0.2, 0)
+    rise = timed([(0.0, crawl(0.0)),
+                  (0.14, low.pose(1.45, [(B, B), (B + 0.05, B)], [4.0, 1.5], 0.7, -10)),
+                  (0.32, low.pose(1.08, [(B + 0.05, B), (B + 0.12, B)], [5.0, 1.0], 0.75, -9)),
+                  (0.5, low.pose(1.12, [(0.3, -1.45), (-0.25, -1.5)], [5.0, 0.5], 0.8, -6)),
+                  (0.64, low.pose(0.8, [(1.25, -0.1), (-0.1, -1.5)], [6.0, (-0.2, 0.3)], 0.65, -4)),
+                  (0.8, low.pose(0.55, [(0.95, -0.25), (0.0, -0.95)], [(0.5, 0.9), (-0.1, 0.35)], 0.5, -2)),
+                  (0.92, low.pose(0.3, [(0.42, -0.12), (-0.18, -0.5)], [(0.45, 0.9), (0.15, 0.6)], 0.35, -1)),
+                  (1.0, up)], RISE_N)
+    # 등으로 누웠다가 윗몸을 일으켜 앉고, 발을 당겨 앞으로 쏠리며 일어선다
+    F = math.pi / 2
+    wake = timed([(0.0, (-1.56, [(0.16, 0.5), (-0.06, 0.1)], [(2.75, 3.2), (0.45, 0.1)], -1.62, 7)),
+                  (0.16, low.pose(-1.3, [(F + 0.25, F - 0.35), (F, F)], [(-0.9, -0.3), (-0.2, 0.4)], -0.9, 6)),
+                  (0.36, low.pose(-0.45, [(F + 0.45, F - 0.7), (F + 0.1, F - 0.15)], [(-0.7, -0.5), (0.7, 1.1)], -0.2, 3)),
+                  (0.54, low.pose(0.35, [(F + 0.75, 0.1), (F + 0.5, -0.1)], [(1.1, 1.4), (-0.6, -0.2)], 0.4, 0)),
+                  (0.72, low.pose(0.75, [(1.5, -0.4), (1.1, -0.65)], [(0.7, 1.1), (0.2, 0.7)], 0.55, -1)),
+                  (0.88, low.pose(0.42, [(0.7, -0.25), (0.25, -0.6)], [(0.6, 1.0), (0.2, 0.7)], 0.4, 0)),
+                  (1.0, up)], RISE_N)
     # 뒤로 젖혀져 등으로 떨어지고, 다리가 들렸다가 내려앉는다
     back = keyed([(-0.12, [(0.35, 0.3), (-0.45, 0.3)], [(1.0, 1.6), (0.7, 1.3)], -0.45, 0),
                   (-0.5, [(0.55, 0.6), (-0.2, 0.5)], [(1.9, 2.3), (1.6, 2.1)], -0.8, 0),
@@ -1366,12 +1443,12 @@ def low_poses(s, name):
                   (0.45, [(0.2, 1.75), (0.0, 1.6)], [(0.1, 0.3), (-0.1, 0.1)], 1.0, -3),
                   (1.15, [(0.1, 0.9), (0.0, 0.8)], [(0.5, 0.9), (0.2, 0.5)], 1.3, -8),
                   (1.57, [(0.05, 0.2), (0.16, 0.4)], [(0.35, 0.2), (0.15, 0.4)], 1.5, -10)], BACK_N)
-    sets, out = {"walk": WALK, "gaits": 1, "kinds": 1, "cycles": [26.0], "wind": WIND, "hit": HIT_N, "falls": FALL_N, "backs": BACK_N}, []
+    sets, out = {"walk": WALK, "gaits": 1, "kinds": 1, "cycles": [26.0], "wind": WIND, "hit": HIT_N, "falls": FALL_N, "backs": BACK_N, "settles": SETTLE_N, "rises": RISE_N}, []
     swing = blow(crawl(0.0), ready, grab)
     for key, list_ in (("fall", fall), ("crawl", [crawl(i / WALK) for i in range(WALK)]), ("attack", [p for p, _ in swing]),
-                       ("dead", [dead]), ("back", back), ("fold", fold)):
+                       ("dead", [dead]), ("settle", settle), ("rise", rise), ("back", back), ("fold", fold), ("wake", wake)):
         sets[key] = len(out)
-        out += [(f, key in ("back", "fold"), 0 if key != "attack" else swing[i][1], key != "fall" or i > FALL_N * 0.55) for i, f in enumerate(list_)]
+        out += [(f, key in ("back", "fold", "wake"), 0 if key != "attack" else swing[i][1], not (key == "fall" and i < FALL_N * 0.62 or key == "rise" and i > RISE_N * 0.4)) for i, f in enumerate(list_)]
     sets["lie"] = sets["dead"]
     SETS[name] = sets
     return out
@@ -1382,6 +1459,8 @@ def low_frame(s, f, dying, old, flat):
     c = Canvas(*LOW_SIZE, *LOW_FOOT)
     m = Man(c, s.get("plan", plan()), legs, 0.0, -0.12)
     m.swell = 0.0
+    prone = [max(0.0, min(1.0, (turn - q[2]) / (math.pi / 2) * 2.2 - 1.2)) for q in m.legs]  # 엎드리면 발등이 바닥에 닿는다
+    m.point = [min(0.0, q[2]) * 0.6 * (1 - k) - 1.35 * k for q, k in zip(m.legs, prone)]
     if "bloat" in s:
         import bloat
         c = Beast(*LOW_SIZE, *LOW_FOOT)
@@ -1396,6 +1475,10 @@ def low_frame(s, f, dying, old, flat):
         im = finish(tinted(c.image(), c.a))
     # 가장 낮은 곳을 바닥에 붙인다
     drop = LOW_FOOT[1] * K + 1 - im.getbbox()[3]
+    if "bloat" not in s and turn > 0.9 and not dying:  # 엎드리면 팔이 아니라 배와 무릎과 발이 바닥에 닿는다. 앞쪽 팔은 조금 아래를 짚는다
+        p = m.p
+        ends = [(m.hip, p["waist"] * 0.95), (m.shoulder, p["chest"] * 0.8)] + [(q, r) for l in m.legs for q, r in ((l[0], p["rshin"][0]), (l[1], p["rshin"][1]))]
+        drop = min(drop + 3, max(drop, round(-max(c.at(q)[1] + r for q, r in ends) + 1)))
     out = Image.new("RGBA", im.size)
     out.paste(im, (0, drop))
     drop /= K
@@ -1685,7 +1768,7 @@ def zombies():
     import roles
     roles.G = sys.modules[__name__]
     walkers = roles.walkers()
-    zombie_rows(walkers, "walker.png", size=(104, 88), origin=(46, 84), low=True, gaits=4, losses=[("_g2", dict(guard=True)), ("_g1", dict(guard=True, lost=1)), ("_a1", dict(lost=1)), ("_a0", dict(lost=2))])
+    zombie_rows(walkers, "walker.png", size=(104, 88), origin=(46, 84), low=True, gaits=4, losses=[("_g2", dict(guard=1.0)), ("_g1", dict(guard=1.0, lost=1)), ("_h2", dict(guard=0.5)), ("_h1", dict(guard=0.5, lost=1)), ("_a1", dict(lost=1)), ("_a0", dict(lost=2))])
     fallen_arms(walkers)
     zombie_rows(roles.runners(), "runner.png", size=(104, 88), origin=(46, 84), low=True, gaits=4, fast=True, lean=0.5, stride=0.85, lift=1.2, knee=0.35, head_lean=-0.25, arm=-0.3, fore=0.9, arm2=1.3, fore2=1.9)
     poses = [dict(arm=0.12, fore=1.15, arm2=1.0, fore2=1.5),  # 터질 듯한 배를 밑에서 받쳐 든다

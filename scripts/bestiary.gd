@@ -2,25 +2,38 @@ class_name Bestiary
 extends RefCounted
 ## 좀비 도감. 처치한 수와 잡아 본 모습은 Save.beasts 에 남는다. 메뉴와 상점에서 같이 쓴다
 
-## 차례대로 늘어놓는다. 이름, 약점, 특징. 등급과 모습 수는 data.gd 와 그림에서 읽는다
+## 차례대로 늘어놓는다. 이름, 특징. 약점은 직접 부딪혀 알아내게 적지 않는다. 등급과 모습 수는 data.gd 와 그림에서 읽는다
 const FOES := {
-	"walker": ["일반 좀비", "머리", "머리를 맞고 버티면 팔로 얼굴을 가린다"],
-	"runner": ["질주 좀비", "다리. 맞으면 느리게 기어 온다", "빠르게 달려와 뛰어 덮친다"],
-	"dog": ["개 좀비", "다리. 맞으면 넘어진다", "웅크렸다가 덮친다. 가끔 무리로 온다"],
-	"monkey": ["원숭이 좀비", "머리", "장애물을 뛰어넘고 바닥의 달러를 훔친다"],
-	"bomber": ["폭발 좀비", "부풀 때 머리나 다리. 폭발이 약해진다", "가까이 오면 1초 동안 부풀다 터진다"],
-	"armor": ["무장 좀비", "다리, 활, 소방 도끼, 대형 도끼", "머리와 몸통이 총알 피해를 92% 막는다. 넘어지면 못 막는다"],
-	"spitter": ["산성 좀비", "머리", "멀리서는 하늘로, 가까우면 앞으로 산성 침을 뱉는다"],
-	"bird": ["새 좀비", "머리", "내리꽂아 공격한다. 돌연변이는 수류탄을 떨군다"],
-	"brute": ["거인 좀비", "다리. 많이 맞으면 3초 동안 무릎을 꿇는다", "바닥을 내리찍는다. 바리케이드도 부순다"],
-	"fused": ["군체 좀비", "머리", "몸에 엉킨 좀비를 뜯어 던지고, 붙으면 터져서 갈라진다"],
+	"walker": ["일반 좀비", "머리를 맞고 버티면 팔로 얼굴을 가린다"],
+	"runner": ["질주 좀비", "빠르게 달려와 뛰어 덮친다"],
+	"dog": ["개 좀비", "웅크렸다가 덮친다. 가끔 무리로 온다"],
+	"monkey": ["원숭이 좀비", "장애물을 뛰어넘고 바닥의 달러를 훔친다"],
+	"bomber": ["폭발 좀비", "가까이 오면 1초 동안 부풀다 터진다"],
+	"armor": ["무장 좀비", "머리와 몸통이 총알 피해를 92% 막는다"],
+	"spitter": ["산성 좀비", "멀리서는 하늘로, 가까우면 앞으로 산성 침을 뱉는다"],
+	"bird": ["새 좀비", "내리꽂아 공격한다. 돌연변이는 수류탄을 떨군다"],
+	"brute": ["거인 좀비", "멈추지 않고 걸어온다. 바닥을 내리찍고 바리케이드도 부순다"],
+	"fused": ["군체 좀비", "멈추지 않고 걸어온다. 몸에 엉킨 좀비를 뜯어 던지고, 붙으면 터져서 갈라진다"],
 }
 const BOSSES := {
-	"boss10": ["변이 고릴라", "머리", "차를 던지고 좀비를 부른다. 체력이 절반 아래면 빨라진다"],
-	"boss20": ["어둠", "머리", "팔을 드릴로 꼬아 내리꽂고, 땅을 파고들고, 불을 끈다"],
-	"final1": ["의사", "머리", "거리를 벌리고 소총을 쏜다. 구르는 동안 안 맞는다"],
-	"final2": ["반쪽", "머리", "메스와 약병을 던지고 팔을 늘여 훑는다. 주사를 놓는 동안 머리를 맞으면 끊긴다"],
-	"final3": ["30일째의 괴물", "머리", "돌진하고, 땅을 울리고, 무장 좀비를 부른다"],
+	"boss10": ["변이 고릴라", "차를 던지고 좀비를 부른다. 체력이 절반 아래면 빨라진다"],
+	"boss20": ["어둠", "팔을 드릴로 꼬아 내리꽂고, 땅을 파고들고, 불을 끈다"],
+	"final1": ["의사", "거리를 벌리고 소총을 쏜다. 구르는 동안 안 맞는다"],
+	"final2": ["반쪽", "메스와 약병을 던지고 팔을 늘여 훑는다. 제 목에 주사를 놓는다"],
+	"final3": ["30일째의 괴물", "돌진하고, 땅을 울리고, 무장 좀비를 부른다"],
+}
+## 모습마다의 종류. rows() 의 차례다
+const KINDS := {
+	"walker": ["회사원", "야구팬", "대학생", "경비원", "등산객", "할머니", "편의점 직원", "환자", "간호사", "역무원"],
+	"runner": ["배달 기사", "축구 선수", "러너", "태권도 선수", "자전거 선수", "택배 기사"],
+	"dog": ["셰퍼드", "도베르만", "불도그", "허스키", "리트리버"],
+	"monkey": ["일본원숭이", "거미원숭이", "침팬지"],
+	"bomber": ["가스통", "고름", "익사체"],
+	"armor": ["진압 경찰", "소방관", "군인"],
+	"spitter": ["연구원", "요리사", "화학 공장", "방역 요원", "취객"],
+	"bird": ["까마귀", "비둘기", "독수리", "폭탄 새"],
+	"brute": ["비만 거인", "근육 거인", "건설 현장 거인"],
+	"fused": ["탑 군체", "지네 군체", "혹 군체"],
 }
 const STAGES := 3  ## 의사의 단계 수
 
@@ -40,10 +53,20 @@ static func note(z: Zombie) -> void:
 		_add(z.sheet() if z.is_boss() else z.type, look(z))
 
 
+## 종류마다 한 줄씩. 수류탄을 떨군 새, 몸의 사람을 뜯어 낸 군체처럼 같은 놈의 다른 상태는 따로 세지 않는다
+static func rows(id: String) -> Array:
+	return range(Data.BIRD_LOOKS + 1) if id == "bird" else [0, 3, 6] if id == "fused" else range(Art.rows(id))
+
+
+## 그 상태가 어느 종류의 것인가
+static func home(id: String, row: int) -> int:
+	return mini(row, Data.BIRD_LOOKS) if id == "bird" else row / 3 * 3 if id == "fused" else row
+
+
 ## 어떤 모습인가. 기어 다녀도 옷차림은 서 있을 때와 같다
 static func look(z: Zombie) -> int:
-	var home := z.sheet().trim_suffix("_low")
-	return z.row() if home == z.sheet() else mini(int(z.tint * Art.rows(home)), Art.rows(home) - 1)
+	var up := z.sheet().trim_suffix("_low")
+	return home(up, z.row() if up == z.sheet() else mini(int(z.tint * Art.rows(up)), Art.rows(up) - 1))
 
 
 static func _add(id: String, row: int) -> void:
@@ -78,9 +101,13 @@ static func count(id: String) -> int:
 	return int(Save.beasts[id].n) if Save.beasts.has(id) else 0
 
 
-## 모은 모습. 그림이 바뀌어 없어진 줄은 안 센다
+## 모은 모습. 그림이 바뀌어 없어진 줄은 안 세고, 옛 저장에 따로 적힌 상태는 제 종류로 묶는다
 static func looks(id: String) -> Array:
-	return Save.beasts[id].looks.filter(func(q): return q < Art.rows(id)) if Save.beasts.has(id) else []
+	var out := []
+	for q: int in Save.beasts[id].looks if Save.beasts.has(id) else []:
+		if q < Art.rows(id) and not out.has(home(id, q)):
+			out.append(home(id, q))
+	return out
 
 
 static func grade(id: String) -> String:
@@ -138,27 +165,31 @@ static func _page(parent: Node, id: String) -> void:
 	pic.known = known
 	var mine := looks(id)
 	pic.row = mine[0] if mine.size() else 0
-	Slab.lay(parent, Rect2(x, 44, 232, 140), 0.5)
+	Slab.lay(parent, Rect2(x, 44, 232, 174), 0.5)
 	parent.add_child(pic)
 	pic.position = Vector2(x + 2, 46)
-	pic.size = Vector2(228, 136)
+	pic.size = Vector2(228, 170)
 	Ui.label(parent, Rect2(x, 20, 160, 20), it[0] if known else "???" if BOSSES.has(id) else "?", Ui.TEXT if known else Ui.DIM, Ui.FONT)
 	if known:
 		Ui.label(parent, Rect2(x + 112, 20, 120, 20), "처치 %d" % count(id), Ui.HOT, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_RIGHT)
-	var all := Art.rows(id)
+	var kinds := rows(id)
+	var all := kinds.size()
+	var name_ := func() -> String: return KINDS[id][kinds.find(pic.row)] + " 좀비" if pic.known else "???"
+	var tag: Label = Ui.label(parent, Rect2(x + 90, 49, 134, 16), name_.call(), Ui.TEXT, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_RIGHT) if KINDS.has(id) else null
 	if all > 1:  # 모습을 넘겨 본다. 못 잡아 본 모습은 실루엣이다
 		var turn := func(step: int):
 			Sfx.play("click")
-			pic.row = posmod(pic.row + step, all)
+			pic.row = kinds[posmod(kinds.find(pic.row) + step, all)]
 			pic.known = mine.has(pic.row)
+			tag.text = name_.call()
 		if known:
-			Ui.arrow(parent, Rect2(x + 2, 100, 22, 26), -1, turn.bind(-1))
-			Ui.arrow(parent, Rect2(x + 208, 100, 22, 26), 1, turn.bind(1))
-	var y := 190.0
-	for line: Array in [["방어구", grade(id) if known else "?"], ["약점", it[1] if known else "?"], ["특징", it[2] if known else "?"], ["모습", "%d / %d" % [mine.size(), all]]]:
+			Ui.arrow(parent, Rect2(x + 2, 117, 22, 26), -1, turn.bind(-1))
+			Ui.arrow(parent, Rect2(x + 208, 117, 22, 26), 1, turn.bind(1))
+	var y := 224.0
+	for line: Array in [["방어구", grade(id) if known else "?"], ["특징", it[1] if known else "?"], ["모습", "%d / %d" % [mine.size(), all]]]:
 		if line[0] == "모습" and all < 2:
 			continue
-		var tall := 32.0 if line[0] in ["약점", "특징"] else 18.0
+		var tall := 32.0 if line[0] == "특징" else 18.0
 		Slab.lay(parent, Rect2(x, y, 232, tall), 0.36)
 		Ui.label(parent, Rect2(x + 8, y, 42, tall), line[0], Ui.DIM, Ui.FONT, Ui.SIZE)
 		Ui.label(parent, Rect2(x + 50, y, 178, tall), line[1], Ui.TEXT if known else Ui.DIM, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_LEFT, true)

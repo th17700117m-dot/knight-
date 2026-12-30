@@ -324,9 +324,6 @@ func _set_level(kind: String, id: String, n: int) -> void:
 			else:
 				g.ranks[id] = n - 1
 				if not g.has_active(id):
-					if g.actives.size() >= 2:  # 두 칸이 다 찼으면 먼저 넣은 것이 빠진다
-						g.ranks.erase(g.actives[0].id)
-						g.actives.pop_front()
 					g.actives.append({"id": id, "cd": 0.0})
 		_:
 			if n <= 0:
@@ -357,9 +354,9 @@ func _foes() -> void:
 	Ui.button(root, Rect2(196, 246, 200, 34), "부르기", _do.bind(_call_foes), Ui.GOLD)
 
 
-## 고를 수 있는 모습의 수. 군체는 그림 줄이 몸에 남은 사람 수까지 나눠 담고 있다
+## 고를 수 있는 모습의 수
 static func kinds(id: String) -> int:
-	return 3 if id == "fused" else Art.rows(id)
+	return Bestiary.rows(id).size()
 
 
 func _ahead() -> float:

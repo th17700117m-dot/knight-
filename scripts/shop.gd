@@ -11,6 +11,8 @@ const PER_PAGE := 4
 var tab := 0
 var page := 0
 var arming := false  ## 생존자에게 무기를 주는 창이 열려 있다
+var picked := -1  ## 자리를 바꾸려고 고른 액티브
+var over_active := -1  ## 마우스가 올라간 액티브
 var peek := -1  ## 성능을 보여 줄 줄. 시프트를 누른 채 마우스를 올린, 이미 산 무기 하나뿐이다
 var scrolled := 0.0  ## 가진 것 목록을 내려 본 만큼
 var found := ""  ## 방금 알아낸 조합
@@ -301,7 +303,8 @@ func _row(y: int, kind: String, id: String, stats := false) -> void:
 		Ui.label(root, Rect2(210, y, 98, 66), "보유 중", Ui.TEXT, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_RIGHT)
 	else:
 		var open := g.unlocked(kind, id)
-		Ui.button(root, Rect2(260, y + 12, 48, 19), ("%d$" if open else "   %d$") % it.price,
+		var early := kind == "pet" and not g.pet_day(id)
+		Ui.button(root, Rect2(260, y + 12, 48, 19), "   %d일째" % Data.PET_DAYS[Data.PET_ORDER.find(id)] if early else ("%d$" if open else "   %d$") % it.price,
 			func(): _try(g.buy_with_cash(kind, id)), Ui.CASH, open and g.dollars >= it.price, true)
 		if not open:
 			_lock(Vector2(264, y + 17))
@@ -393,6 +396,10 @@ func _input(e: InputEvent) -> void:
 		var at := root.get_local_mouse_position()
 		if pointed(at) >= 0 and looked(at, true) < 0:
 			Pointer.nope()
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in [KEY_Q, KEY_E]:
+		var who := over_active if over_active >= 0 else picked
+		if who >= 0:
+			_seat(who, 0 if e.physical_keycode == KEY_Q else 1)
 	if shift or e is InputEventMouseMotion:
 		_look.call_deferred()
 
@@ -448,6 +455,7 @@ func _curse(r: Rect2, i: int, id: String) -> void:
 		splash.burst = true
 		splash.size = Vector2(640, 360)
 		add_child(splash), Color("ff5a50"), true, true)
+	_padlock(i, Rect2(x + 118, y + 48, 18, 18))
 
 
 func _card(i: int) -> void:
@@ -467,20 +475,18 @@ func _card(i: int) -> void:
 	var kind := "스킬" if it.has("tier") else "능력치"
 	var desc := ""
 	var owned := false
-	var sold := false
 	if o.kind == "active":
 		owned = g.has_active(id)
 		kind = "액티브"
-		sold = not owned and g.actives.size() >= 2
 		desc = Data.active_desc(id, tier, g.rank(id) if owned else -1)
 	else:
 		owned = it.has("tier") and g.perk(id) > 0.0
 		desc = Data.perk_desc(id, tier, int(g.perk(id)))
 	# 사면 조합이 완성되는 카드. 아직 모르는 조합이면 물음표만 보인다
-	for s in Data.SYNERGIES:
+	for s in Data.SYNERGIES if g.combos.size() < Data.COMBO_MAX else {}:
 		var need: Array = Data.SYNERGIES[s].need
 		if need.has(id) and not g.synergy(s) and need.all(func(p): return p == id or g.has_part(p)):
-			kind = "조합 " + (Data.SYNERGIES[s].name if Save.codex.has(s) else "???")
+			kind = "조합: " + (Data.SYNERGIES[s].name if Save.codex.has(s) else "???")
 	Ui.panel(root, r, Color(col.darkened(0.84), 0.9), Color(col, 0.75))
 	var x := r.position.x
 	var y := r.position.y
@@ -491,8 +497,67 @@ func _card(i: int) -> void:
 	Ui.label(root, Rect2(x + 82, y + 5, 60, 16), Data.TIERS[tier], col, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_RIGHT)
 	Ui.label(root, Rect2(x + 8, y + 21, 136, 26), desc, Ui.TEXT, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_LEFT, true)
 	Ui.label(root, Rect2(x + 8, y + 49, 74, 18), kind, Ui.GOLD if kind.begins_with("조합") else Ui.DIM, Ui.FONT, Ui.SIZE)
-	Ui.button(root, Rect2(x + 84, y + 48, 60, 19), "칸 없음" if sold else "%d$" % o.price,
-		func(): _try(g.buy_offer(i)), Ui.CASH, not sold and g.dollars >= int(o.price))
+	Ui.button(root, Rect2(x + 88, y + 48, 56, 19), "%d$" % o.price,
+		func(): _try(g.buy_offer(i)), Ui.CASH, g.dollars >= int(o.price))
+	_padlock(i, Rect2(x + 69, y + 48, 18, 19))
+
+
+const LOCK_ON: Array[String] = [
+	"...kkkkk...",
+	"..kabbbck..",
+	".kabkkkbck.",
+	".kbk...kck.",
+	".kbk...kck.",
+	"kkkkkkkkkkk",
+	"kdeeeeeeefk",
+	"kefffkfffgk",
+	"keffkkkffgk",
+	"kfffkkkffgk",
+	"kffffkfffgk",
+	"kfffgkgffgk",
+	"kfggggggghk",
+	".kkkkkkkkk."]
+const LOCK_OFF: Array[String] = [
+	"......kkkkk",
+	".....kabbbc",
+	"....kabkkkb",
+	"....kbk...k",
+	"....kbk....",
+	"....kbk....",
+	"kkkkkkkkk..",
+	"kdeeeeeefk.",
+	"keffkkffgk.",
+	"kfffkkffgk.",
+	"kfffkkffgk.",
+	"kffggggggk.",
+	"kfgggggghk.",
+	".kkkkkkkk.."]
+const LOCK_TONES := {"k": Color("0b0c0f"), "a": Color("e9edf2"), "b": Color("a9b0ba"), "c": Color("6f7680")}
+const LOCK_GOLD := {"d": Color("fff0a8"), "e": Color("ffd257"), "f": Color("d99a2b"), "g": Color("a3661c"), "h": Color("6e4115")}
+const LOCK_IRON := {"d": Color("a4abb4"), "e": Color("858c96"), "f": Color("656c76"), "g": Color("4b515a"), "h": Color("363b43")}
+
+
+## 카드의 자물쇠. 잠그면 노란 자물쇠가 걸리고, 열려 있으면 고리가 벌어진 쇠빛 자물쇠다
+func _padlock(i: int, r: Rect2) -> void:
+	var on: bool = g.offers[i].has("lock")
+	var b := Ui.arrow(root, r, 0, func():
+		if g.toggle_lock(i):
+			Sfx.play("ready" if g.offers[i].has("lock") else "click", 0.9, 0.0)
+			g.save_run()
+		else:
+			Pointer.nope()
+		refresh.call_deferred())
+	for c in b.draw.get_connections():
+		b.draw.disconnect(c.callable)
+	b.draw.connect(func():
+		var art := LOCK_ON if on else LOCK_OFF
+		var tones := LOCK_TONES.merged(LOCK_GOLD if on else LOCK_IRON)
+		var at := ((b.size - Vector2(11, 14)) / 2.0).floor() + Vector2(0, -1 if b.is_hovered() else 0)
+		for y in art.size():
+			for x in art[y].length():
+				if tones.has(art[y][x]):
+					var col: Color = tones[art[y][x]]
+					b.draw_rect(Rect2(at + Vector2(x, y), Vector2.ONE), col.lightened(0.25) if b.is_hovered() and art[y][x] != "k" else col))
 
 
 ## 지금 가진 것: 계약, 스킬, 능력치, 켜진 조합. 없는 줄은 안 나온다
@@ -500,8 +565,6 @@ func _owned() -> void:
 	var back := Slab.lay(root, Rect2(326, 221, 304, 82), 0.68)
 	var skills := []
 	var stats := []
-	for a in g.actives:
-		skills.append(["%s (%s)" % [Data.ACTIVES[a.id].name, Data.TIERS[g.rank(a.id)]], Data.TIER_COLORS[g.rank(a.id)], g.rank(a.id)])
 	for id in g.perks:
 		var it: Dictionary = Data.PERKS[id]
 		if it.has("tier"):
@@ -514,8 +577,10 @@ func _owned() -> void:
 	var y := 1
 	if g.curses.size():
 		y += _contracts(box, y)
+	if g.actives.size():
+		y += _hands(box.inside, y)
 	if skills.size():
-		y += _section(box.inside, y, "스킬", skills)
+		y += _section(box.inside, y, "패시브", skills)
 	if stats.size():
 		y += _section(box.inside, y, "능력치", stats)
 	if y == 1:
@@ -523,9 +588,10 @@ func _owned() -> void:
 		y += 16
 	box.fit(y)
 	back.size.y = minf(82.0, y + 3.0)
-	var on := Data.SYNERGIES.keys().filter(func(s): return g.synergy(s)).map(func(s): return [Data.SYNERGIES[s].name, Ui.GOLD])
+	g.discover()
+	var on: Array = g.combos.map(func(s): return [Data.SYNERGIES[s].name, Ui.GOLD])
 	# 글자만큼만 가려서 쉬는 동료가 보이게 한다
-	var line := "새 조합 발견! " + found if found != "" else "켜진 조합: 없음" if on.is_empty() else "켜진 조합        " + ", ".join(on.map(func(s): return s[0]))
+	var line := "새 조합 발견! " + found if found != "" else "켜진 조합: 없음" if on.is_empty() else "켜진 조합 5 / 5       " + ", ".join(on.map(func(s): return s[0]))
 	Slab.lay(root, Rect2(326, 303, minf(304.0, _width(line) + 14.0), 15), 0.8)
 	if found != "":
 		Ui.label(root, Rect2(332, 303, 292, 14), "새 조합 발견! " + found, Ui.GOLD, Ui.FONT, Ui.SIZE)
@@ -533,7 +599,7 @@ func _owned() -> void:
 		Ui.label(root, Rect2(332, 303, 292, 14), "켜진 조합: 없음", Ui.DIM, Ui.FONT, Ui.SIZE)
 	else:
 		var row := ScrollBox.lay(root, Rect2(326, 303, 302, 14), 0.0, Callable())
-		row.fit(_section(row.inside, 0, "켜진 조합", on, 54) - 2)
+		row.fit(_section(row.inside, 0, "켜진 조합 %d / %d" % [on.size(), Data.COMBO_MAX], on, 82) - 2)
 
 
 ## 위험한 거래로 얻은 것은 핏빛 띠에 따로 적는다. 차지한 높이를 돌려준다
@@ -563,6 +629,56 @@ func _contracts(box: ScrollBox, y: int) -> int:
 
 
 ## 제목과 목록 한 덩이를 그리고 차지한 높이를 돌려준다
+## 가진 액티브. 하나를 누르고 다른 하나를 누르면 자리가 바뀐다. 마우스를 올리고 Q나 E를 눌러도 된다
+func _hands(parent: Node, y: int) -> int:
+	Ui.label(parent, Rect2(6, y, 38, 14), "액티브", Ui.DIM, Ui.FONT, Ui.SIZE)
+	var at := Vector2(44, y)
+	for i in g.actives.size():
+		var id: String = g.actives[i].id
+		var key: String = ["Q", "E", ""][mini(i, 2)]
+		var text := "%s (%s)" % [Data.ACTIVES[id].name, Data.TIERS[g.rank(id)]]
+		var wide := _width(text) + (20.0 if key != "" else 10.0)
+		if at.x + wide > 296.0:
+			at = Vector2(44, at.y + 17)
+		var b := Ui.button(parent, Rect2(at + Vector2(0, 0), Vector2(wide, 15)), "", _pick.bind(i), Data.TIER_COLORS[g.rank(id)], true, true)
+		if picked == i:
+			b.add_theme_stylebox_override("normal", b.get_theme_stylebox("hover"))
+		b.mouse_entered.connect(func(): over_active = i)
+		b.mouse_exited.connect(func(): over_active = -1 if over_active == i else over_active)
+		b.draw.connect(func():
+			var x := 5.0
+			if key != "":  # 글쇠 모양의 작은 칸
+				b.draw_rect(Rect2(3, 2, 11, 11), Color("0d0e11"))
+				b.draw_rect(Rect2(4, 3, 9, 8), Ui.HOT)
+				b.draw_rect(Rect2(4, 11, 9, 1), Color("8a5a24"))
+				b.draw_string(Ui.FONT, Vector2(9.0 - _width(key) / 2.0, 10), key, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.SIZE, Color("1a1410"))
+				x = 16.0
+			b.draw_string(Ui.FONT, Vector2(x, 11), text, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.SIZE, Data.TIER_COLORS[g.rank(id)]))
+		at.x += wide + 4.0
+	return int(at.y) - y + 18
+
+
+func _pick(i: int) -> void:
+	if picked < 0:
+		picked = i
+		Sfx.play("click")
+	elif picked == i:
+		picked = -1
+		Sfx.play("click", 0.6)
+	else:
+		_seat(picked, i)
+		return
+	refresh.call_deferred()
+
+
+func _seat(a: int, b: int) -> void:
+	picked = -1
+	if g.swap_actives(a, b):
+		Sfx.play("ready", 0.9, 0.0)
+		g.save_run()
+	refresh.call_deferred()
+
+
 func _section(parent: Node, y: int, title: String, items: Array, indent := 38) -> int:
 	Ui.label(parent, Rect2(6, y, indent, 14), title, Ui.DIM, Ui.FONT, Ui.SIZE)
 	var lines := pack(items, 288.0 - indent)

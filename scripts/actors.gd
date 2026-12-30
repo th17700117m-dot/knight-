@@ -167,7 +167,11 @@ func _dropped(id: String, feet: Vector2, face: int, t: float) -> void:
 
 func _draw_player() -> void:
 	_shadow(g.player.x, 20, g.player.y, g.player.d)
+	g.fx.draw_mends(self, true)
+	Fight.wash = wash()
 	_player(g.player)
+	Fight.wash = Color.WHITE
+	g.fx.draw_mends(self, false)
 
 
 ## 빨간 레이저 포인터. 총알이 실제로 처음 닿을 곳에 점이 찍힌다
@@ -452,8 +456,13 @@ func gun_tip(p: Player, which: int) -> Vector2:
 
 
 ## 주인공의 몸. 방탄조끼를 샀으면 그 위에 덧그린다
+## 구급상자를 쓴 직후 몸이 초록으로 물들었다가 천천히 돌아온다
+func wash() -> Color:
+	return Color.WHITE.lerp(Color(0.62, 1.55, 0.86), minf(1.0, g.fx.mend_t * 1.6)) if g.fx.mend_t > 0.0 else Color.WHITE
+
+
 func _hero(cell: int, feet: Vector2, face: int, rot := 0.0, white := false) -> void:
-	Art.draw(self, "hero", 0, cell, feet, face, rot, Color.WHITE, white)
+	Art.draw(self, "hero", 0, cell, feet, face, rot, wash(), white)
 	if g.gear.has("vest"):
 		draw_set_transform(feet, rot, Vector2(face, 1))
 		Marks.wear(self, "vest", cell, Vector2.ZERO, Color(Art.WHITE, Art.WHITE, Art.WHITE) if white else Color.WHITE)
@@ -544,6 +553,55 @@ func _sweep(mid: Vector2, turn: float, far: float, face: int, speed: float, back
 	draw_set_transform(Vector2.ZERO)
 
 
+const TURN := preload("res://art/turn.png")  ## tools/gen_turn.py
+
+
+## 흑도 보통 베기: 온몸이 한 바퀴 도는 그림. 칼이 지나간 자국은 몸 너머와 몸 앞으로 나눠 그린다
+func _turn(p: Player, feet: Vector2, t: float, a: float, white: bool) -> void:
+	var row := 0
+	var cell := 0
+	for i in Turns.AIMS.size():
+		if absf(deg_to_rad(Turns.AIMS[i]) - a) < absf(deg_to_rad(Turns.AIMS[row]) - a):
+			row = i
+	for i in Turns.AT.size():
+		if absf(Turns.AT[i] - t) < absf(Turns.AT[cell] - t):
+			cell = i
+	_wake(row, t, feet, p.face, true)
+	draw_set_transform(feet.round(), 0.0, Vector2(p.face, 1))
+	draw_texture_rect_region(TURN, Rect2(-96, -100, 192, 128), Rect2(cell * 192, (row + (5 if g.gear.has("vest") else 0)) * 128, 192, 128), Color(Art.WHITE, Art.WHITE, Art.WHITE) if white else wash())
+	draw_set_transform(Vector2.ZERO)
+	_wake(row, t, feet, p.face, false)
+
+
+func _wake(row: int, t: float, feet: Vector2, face: int, back: bool) -> void:
+	const LAST := 0.6
+	if t < 0.3 or t > LAST + 0.14:
+		return
+	var path: Array = Turns.PATHS[row]
+	var look: Dictionary = Holds.TRAILS.katana2
+	var grow := clampf(g.melee_reach(g.melee()) / _base_reach("katana2"), 1.0, 1.8)
+	var gone := clampf((t - LAST + 0.05) / 0.17, 0.0, 1.0)
+	var end := minf(t, LAST)
+	var outer := PackedVector2Array()
+	var inner := PackedVector2Array()
+	var hidden := []
+	for i in 41:
+		var q := i / 40.0
+		var k := clampf((maxf(0.29, end - 0.16 * (1.0 - q)) - 0.24) / 0.48, 0.0, 1.0) * 60.0
+		var j := mini(59, int(k))
+		var f := k - j
+		j *= 5
+		var hand := Vector2(path[j], path[j + 1]).lerp(Vector2(path[j + 5], path[j + 6]), f)
+		var tip := Vector2(path[j + 2], path[j + 3]).lerp(Vector2(path[j + 7], path[j + 8]), f)
+		var far := hand + (tip - hand) * grow + (tip - hand).normalized() * float(Holds.GAP.katana2)
+		outer.append(far)
+		inner.append(far.lerp(hand, float(look.w) * sin(minf(1.0, q * 1.12) * PI * 0.62)))
+		hidden.append((int(path[j + 4]) == 1) != back)
+	draw_set_transform(feet.round(), 0.0, Vector2(face, 1))
+	Swath.draw(self, "turn%d" % int(back), int(t * 60.0) + row * 1000, outer, inner, hidden, look.c, look.a, gone)
+	draw_set_transform(Vector2.ZERO)
+
+
 const SWEEP := [Color("3c4454"), Color("74829a"), Color("bac6d6"), Color("ffffff")]
 const SWEEP_FAR := [Color("2a303c"), Color("515b6c"), Color("828b98"), Color("b4b8be")]
 
@@ -554,6 +612,9 @@ func _hero_melee(p: Player, feet: Vector2, white: bool) -> void:
 		feet.x += sin(Time.get_ticks_msec() * 0.06)
 	var s := p.stance(g)
 	var a := Holds.local(p.stab(), p.face)
+	if s[0] == "katana2_turn":
+		_turn(p, feet, s[1], a, white)
+		return
 	var line := Fight.row("hero", s[0], a)
 	var legs := p.frame() if p.slam == Vector2.ZERO and (p.moving or not p.on_ground()) else -1
 	var cell := Fight.extra(s[0], s[2]) if s[2] >= 0 else Fight.frame(s[0], s[1])
@@ -645,7 +706,7 @@ func _zombie_body(z: Zombie) -> void:
 	elif z.chill_t > 0.0:
 		tint = Color(0.8, 1.0, 1.4)
 	elif z.poison_t > 0.0:
-		tint = Color(1.1, 1.0, 0.72)
+		tint = Color(0.84, 1.16, 0.6)
 	var windup := z.state in ["windup", "crouch"] or z.fuse > 0.0 or z.state.begins_with("pre_") or z.state == "aim"
 	if z.fuse > 0.0:  # 깜빡임이 점점 빨라진다
 		var k := 1.0 - z.fuse / Data.FUSE
@@ -655,15 +716,15 @@ func _zombie_body(z: Zombie) -> void:
 		tint = Color(1.35, 0.8, 0.76) if z.big() or z.is_boss() else Color(1.7, 0.65, 0.6)
 	var feet := Vector2(z.x + (roundf(sin((z.zap_t + z.jolt_t) * 95.0) * 1.4) if z.zap_t + z.jolt_t > 0.0 else 0.0), z.y + z.d)
 	if z.down > 0.0 and not z.crawl and not z.shy():
-		# 넘어지는 쪽에 맞춰 쓰러졌다가, 일어날 땐 되짚어 선다
-		var hop := maxf(0.0, sin((z.fall_t - 0.45) / 0.16 * PI)) * 3.0 if z.fall_t > 0.45 and z.fall_t < 0.61 else 0.0
+		# 넘어지는 쪽에 맞춰 쓰러졌다가, 손을 짚고 일어선다
+		var hop := maxf(0.0, sin((z.fall_t - 0.45) / 0.16 * PI)) * 3.0 if z.fall_dir != z.face and z.fall_t > 0.45 and z.fall_t < 0.61 else 0.0
 		var low := z.type + "_low"
 		var s: Dictionary = Hitbox.SETS[low]
 		var front := z.fall_dir == z.face
-		var count: int = s.falls if front else s.backs
-		var long := 0.36 if front else 0.48
-		var step := clampi(int(minf(z.fall_t / long, z.down / (long * 1.15)) * count), 0, count - 1)
-		_body(low + ("_a%d" % z.arms if z.arms < 2 else ""), row, (s.fall if front else s.back) + step, feet - Vector2(0, hop), z.face, tint, white)
+		var cell: int = s.fall + z.along(s.falls, z.fall_t / Data.FALL_TIME) if front else s.back + z.along(s.backs, z.fall_t / Data.BACK_TIME)
+		if z.down < Data.RISE_TIME:
+			cell = (s.rise if front else s.wake) + z.along(s.rises, 1.0 - z.down / Data.RISE_TIME)
+		_body(low + ("_a%d" % z.arms if z.arms < 2 else ""), row, cell, feet - Vector2(0, hop), z.face, tint, white)
 		return
 	if z.state == "hurled":  # 몸 한가운데를 축으로 돈다
 		var turn := z.whirl()
@@ -788,11 +849,12 @@ func _turret() -> void:
 	var a := g.turret_aim
 	if absf(cos(a)) > 0.12:
 		drone_face = 1 if cos(a) > 0.0 else -1
-	var kick := 3.0 * clampf(g.turret_flash / 0.05, 0.0, 1.0)
+	var kick := roundf(5.0 * clampf(g.turret_flash / 0.09, 0.0, 1.0))
 	draw_set_transform(p, drone_lean, Vector2(drone_face, 1))
 	for side: int in [-1, 1]:
 		draw_texture_rect_region(DRONE, Rect2(side * 16 - 13, -11, 26, 6), Rect2(80 + posmod(int(now * 34.0) + side, 4) * 26, 0, 26, 6))
 	draw_texture_rect_region(DRONE, Rect2(-24, -18, 48, 36), Rect2(0, 0, 48, 36))
-	draw_set_transform(p + Vector2(0, 8).rotated(drone_lean), a, Vector2(1, drone_face))
-	draw_texture_rect_region(DRONE, Rect2(-6 - kick, -6, 32, 12), Rect2(48, 0, 32, 12))
+	draw_set_transform(p + Vector2(0, 11).rotated(drone_lean), a, Vector2(1, drone_face))
+	draw_texture_rect_region(DRONE, Rect2(9 - kick, -4, 22, 6), Rect2(48, 16, 22, 6))
+	draw_texture_rect_region(DRONE, Rect2(-9 - kick * 0.3, -6, 24, 15), Rect2(48, 0, 24, 15))
 	draw_set_transform(Vector2.ZERO)

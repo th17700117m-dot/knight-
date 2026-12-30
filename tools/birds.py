@@ -179,32 +179,30 @@ def owl_face(c, x, y, look=0.0, lid=0.0, angry=False, k=1.0):
 
 
 def owl_perch(look=0.0, lid=0.0, breath=0.0, ruffle=0.0):
-    """자리에 앉은 모습. 발끝이 (0, 0)"""
+    """자리에 앉은 모습. 발끝이 (0, 0). 머리는 나는 모습과 같은 크기이고, 몸은 나는 몸통을 세운 만큼이다"""
     c = Small(80, 72, 40, 40)
     ink = Ink(*OWL)
-    fat = 0.6 * breath + ruffle
+    fat = 0.5 * breath + ruffle
     for k in (-1, 0, 1):  # 꼬리
-        feather(c, (k * 1.6 - 1, -6), (k * 2.0 - 2, 6.6), 3.2, ink, ink.shade)
+        feather(c, (k * 1.2 - 0.6, -4), (k * 1.5 - 1.2, 5.4), 2.6, ink, ink.shade)
     belly = Ink(OWL[0], "#b08450", CREAM, "#f0d8a8")
-    m = c.part(ring([(-9.4 - fat, -9), (-8.6 - fat, -18), (-4, -22), (4, -22), (8.6 + fat, -18), (9.4 + fat, -9), (5.4, -1.6), (-5.4, -1.6)], 6), belly, 0.3, 0)
-    for v in range(5):  # 가슴의 굵은 세로 줄무늬와 배의 가는 가로결
-        for u in range(5):
-            x, y = -5.6 + u * 2.8 + (v % 2) * 1.2, -19.5 + v * 3.4
-            c.line([(x, y), (x + 0.2, y + (2.4 if v < 2 else 1.4))], STREAK, 1, m)
-            if v < 2:
-                c.dots([(x + 1, y + 0.6)], "#5a3a22", 1, m)
-            else:
+    m = c.part(ring([(-7.0 - fat, -7), (-6.6 - fat, -12.6), (-3.4, -15.4), (3.4, -15.4), (6.6 + fat, -12.6), (7.0 + fat, -7), (4.2, -1.4), (-4.2, -1.4)], 6), belly, 0.3, 0)
+    for v in range(3):  # 가슴의 굵은 세로 줄무늬와 배의 가는 가로결
+        for u in range(4):
+            x, y = -4.2 + u * 2.6 + (v % 2) * 1.2, -12.4 + v * 3.2
+            c.line([(x, y), (x + 0.2, y + (2.0 if v < 1 else 1.2))], STREAK, 1, m)
+            if v:
                 c.line([(x - 1, y + 2), (x + 1, y + 2)], "#b08450", 1, m)
     for d in (-1, 1):  # 접은 날개
-        w = c.part(ring([(d * 5.0, -21.6), (d * (10.0 + fat), -17), (d * (11.6 + fat), -9), (d * 8.0, 0.4), (d * 4.6, 3.6), (d * 6.6, -7), (d * 6.8, -15)], 5), ink, 0.3, 1)
-        for v in range(5):
-            y = -18 + v * 3.6
-            c.line([(d * 5.6, y + 1.6), (d * 7.6, y), (d * 9.8, y + 1.4)], OWL[0], 1, w)
-            c.dots([(d * 7.6, y + 1.4)], CREAM, 1, w)
-    for x in (-3.4, 2.4):  # 발가락과 발톱
-        c.part([(x - 2, -3), (x + 2.6, -3), (x + 2.6, 0.4), (x - 2, 0.4)], Ink("#2a1a10", "#a88454", "#d0aa70", "#ecd09a"), 0.3, 0)
-        c.dots([(x - 1.6, 1), (x + 0.2, 1), (x + 2.0, 1)], "#14100e", 1)
-    owl_face(c, look * 0.8, -24.0 - 0.5 * breath, look, lid)
+        w = c.part(ring([(d * 3.8, -15.0), (d * (7.8 + fat), -12), (d * (9.0 + fat), -6.6), (d * 6.4, 0.2), (d * 3.8, 2.8), (d * 5.2, -5), (d * 5.2, -10.6)], 5), ink, 0.3, 1)
+        for v in range(4):
+            y = -12.4 + v * 3.3
+            c.line([(d * 4.4, y + 1.4), (d * 6.0, y), (d * 7.8, y + 1.2)], OWL[0], 1, w)
+            c.dots([(d * 6.0, y + 1.2)], CREAM, 1, w)
+    for x in (-2.8, 1.8):  # 발가락과 발톱
+        c.part([(x - 1.6, -2.6), (x + 2.2, -2.6), (x + 2.2, 0.4), (x - 1.6, 0.4)], Ink("#2a1a10", "#a88454", "#d0aa70", "#ecd09a"), 0.3, 0)
+        c.dots([(x - 1.2, 1), (x + 0.4, 1), (x + 2.0, 1)], "#14100e", 1)
+    owl_face(c, look * 0.8, -17.6 - 0.5 * breath, look, lid)
     return c.image()
 
 

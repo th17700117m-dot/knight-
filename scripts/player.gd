@@ -307,7 +307,7 @@ func tick(dt: float, g: Game) -> void:
 			_act(g.melee_id + "_cut", 9.0)
 			g.melee_hit()
 		else:
-			var move := g.melee_id + ("_sweep" if swept else "")
+			var move := g.melee_id + ("_sweep" if swept else "_turn" if Moves.LIST.has(g.melee_id + "_turn") else "")
 			_act(move, float(g.melee().cd) / g.melee_rate())
 			strike = []
 			strike_t = Fight.wait(move, pace)
@@ -459,7 +459,7 @@ func stance(g: Game) -> Array:
 		return [id, 0.0, 1.0]
 	if charge > 0.0:
 		var c: Dictionary = g.melee().charge
-		var move := id + ("_throw" if c.kind == "throw" else "")
+		var move := id + ("_throw" if c.kind == "throw" else "_coil" if c.kind == "spin" else "")
 		return [move, float(Moves.LIST[move].charge) * minf(1.0, charge * (1.6 if c.kind == "wave" else 3.0)), -1]
 	if id == "knife2" and not g.blade.is_empty():
 		return ["knife2_bare", 0.0, -1]
