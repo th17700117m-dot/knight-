@@ -70,7 +70,7 @@ def car(s, x, w, lit, seed):
     s.rect(x, y + 88, w, 2, "#b4a878")
     s.rect(x, y, 3, 150, "#2a3034")
     s.rect(x + w - 3, y, 3, 150, "#20262a")
-    inside = "#b9b387" if lit else "#1a2226"
+    inside = "#dcae62" if lit else "#1a2226"
     dark = "#1e1c16" if lit else "#080b0d"
 
     def window(a, b, ww, hh, q):
@@ -92,6 +92,16 @@ def car(s, x, w, lit, seed):
                 u = a + r.randint(3, ww - 14)
                 s.rect(u, b + 10, 10, 5, shade(r.choice(["#7a4a3a", "#4a5a6a", "#5c5a3c"]), 0.9 if lit else 0.35))
                 s.rect(u + 3, b + 9, 4, 1, shade(inside, 0.4))
+        if lit and ww > 30:  # 천장 등, 봉, 의자 등받이
+            s.rect(a + 4, b + 1, ww - 8, 2, "#fff0c0")
+            s.rect(a + 3, b, 1, hh, "#f0d49c")
+            s.rect(a + ww - 5, b, 1, hh, "#8c6c3c")
+            for u in range(a + 6, a + ww - 10, 10):
+                s.rect(u, b + hh - 9, 9, 9, "#8c3c34")
+                s.rect(u, b + hh - 9, 9, 1, "#d07058")
+                s.rect(u + 8, b + hh - 9, 1, 9, "#4c1c1c")
+            for _ in range(5):
+                s.rect(a + r.randint(4, ww - 8), b + r.randint(6, hh - 12), r.randint(2, 5), 1, "#7c2824")
         if q > 0.72:  # 깨진 창
             s.poly(blob(r, a + ww * 0.55, b + hh * 0.5, ww * 0.3, hh * 0.36, 11), "#05070a")
             for k in range(7):
@@ -203,7 +213,7 @@ def train():
         s.bars(a, 186, 3)
     xx, yy = grid(w, h)
     L = np.zeros((h, w, 3)) + np.array([0.4, 0.47, 0.5])
-    for x, y0, rr, p, col in ((570, 100, 300, 0.85, (1.0, 0.92, 0.66)), (1360, 160, 170, 1.2, WARM), (140, 110, 170, 0.25, COLD), (1040, 110, 180, 0.3, COLD)):
+    for x, y0, rr, p, col in ((570, 100, 300, 1.15, (1.0, 0.86, 0.62)), (1360, 160, 170, 1.2, WARM), (140, 110, 170, 0.25, COLD), (1040, 110, 180, 0.3, COLD)):
         d = np.hypot(xx - x, (yy - TOP - y0) * 1.2) / rr
         L += (p * np.clip(1 - d, 0, 1) ** 1.4)[..., None] * np.array(col)
     save_alpha(s, "subway_mid.png", light=L)
@@ -335,7 +345,28 @@ def wall(s, x, w, seed, band=True, lost=0.03):
         s.rect(x, 88, w, 1, "#a8a48c")
         for _ in range(w // 14):
             s.rect(x + s.r.randint(0, w - 9), 82, s.r.randint(2, 9), 7, shade(TILE, 0.6))
-    s.rect(x, G - 9, w, 9, "#3a4442")
+    r = s.r
+    s.im.paste(surface(w, 40, "#3f6f70", 12, 8, seed + 60, lost=lost * 1.4, dirt=1.3), (x + OFF, TOP + G - 49))  # 허리 아래 옥색 타일
+    s.rect(x, G - 51, w, 2, "#23302f")
+    s.rect(x, G - 52, w, 1, "#9caaa0")
+    xx, yy = grid(w, G - 45)
+    a = np.array(s.im)
+    part = a[TOP + 36:TOP + G - 9, x + OFF:x + OFF + w].astype(float)
+    tile = part[..., :3].mean(-1) > 60
+    gloss = tile & (yy % 8 == 1) & (noise((xx + yy // 8 % 2 * 6) // 12, yy // 8, seed + 5) > 0.72) & ((xx + yy // 8 % 2 * 6) % 12 > 1) & ((xx + yy // 8 % 2 * 6) % 12 < 6)
+    part[gloss, :3] = part[gloss, :3] * 1.45 + 8  # 유약이 남은 타일
+    v = blotch(xx, yy, 34, seed + 91) * 0.62 + blotch(xx, yy, 7, seed + 92) * 0.38 - np.minimum(yy, 150 - np.clip(yy - 90, 0, 60)) / 210
+    for lim, k in ((0.36, 0.84), (0.45, 0.7), (0.54, 0.56)):
+        part[v > lim, :3] = part[v > lim, :3] * k + np.array([8, 12, 9]) * (1 - k)
+    a[TOP + 36:TOP + G - 9, x + OFF:x + OFF + w] = np.clip(part, 0, 255).astype(np.uint8)
+    s.im.paste(Image.fromarray(a, "RGBA"), (0, 0))
+    for _ in range(w // 9):  # 흘러내린 녹물과 석회
+        u, y0, n = x + r.randint(0, w - 3), r.randint(38, 110), r.randint(14, 64)
+        c = r.choice(["#5c4430", "#4a5450", "#7c867c", "#4c3a2c"])
+        for k in range(n):
+            if r.random() < 0.92 - k / n * 0.7:
+                s.rect(u + (k % 17 == 0), y0 + k, 1 + (k < n * 0.35), 1, c)
+    s.rect(x, G - 9, w, 9, "#2c3634")
     s.rect(x, G - 9, w, 1, "#74807c")
 
 
@@ -485,6 +516,26 @@ def kiosk(s, em, x):
             b.line(x + 98, 120 + k, x + 133, 126 + k, "#7c8488")
         b.poly([(x + 108, 134), (x + 125, 137), (x + 124, 152), (x + 107, 149)], "#a8a48c")  # 셔터에 붙인 종이
         b.text(x + 109, 138, "휴업", "#6a2420", TINY)
+    e = em()
+    e.rect(x + 8, 125, 56, 1, "#ffd890")
+    for k in (20, 52):  # 알전구
+        e.rect(x + k, 122, 1, 5, "#3c3020")
+        e.rect(x + k - 1, 127, 4, 4, "#ffcf70")
+        e.rect(x + k, 128, 2, 2, "#fff6d0")
+    e.rect(x + 71, 128, 23, 2, "#d8f8ff")  # 냉장고 안쪽 등
+    for j in range(4):
+        for q in range(23):
+            if (q + j) % 2 and r.random() < 0.4:
+                e.rect(x + 71 + q, 130 + j * 10, 1, 1, "#4c7c8c")
+    e.text(x + 14, 101, "HJ 매점", "#ffe8b0")
+    for k in range(5):  # 컵라면 탑과 매단 과자
+        a = x + 6 + k * 11
+        with s.bit(a, 150, a + 9, 170, None) as b:
+            if k % 2 == 0:
+                for q in range(2):
+                    b.poly([(a, 157 + q * 7 - 7), (a + 8, 157 + q * 7 - 7), (a + 7, 163 + q * 7 - 7), (a + 1, 163 + q * 7 - 7)], ["#c84c34", "#d8a03c", "#4c8c70"][(k + q) % 3])
+                    b.rect(a, 156 + q * 7 - 7, 9, 1, "#f0e8d0")
+                    b.rect(a + 2, 159 + q * 7 - 7, 4, 2, "#f0dca0")
     s.splat(x + 28, 190, 9, "#5a1519")
     for k in range(20):  # 쏟아진 물건
         c = r.choice(["#8c4436", "#4c7c68", "#a4904c", "#546c94", "#a8a898"])
@@ -533,6 +584,17 @@ def route_map(s, x, y):
     s.splat(x + 70, y + 40, 7, "#5c1418")
 
 
+def lightbox(s, e, x, y, w, h, k=1.18, tint=(0.94, 1.04, 1.0)):
+    """이미 그린 판을 뒤에서 비춘다. 가장자리로 갈수록 어둡고 등 하나는 나갔다"""
+    x0, y0 = int(x + s.off), int(y - s.y0)
+    a = np.array(s.im.crop((x0, y0, x0 + w, y0 + h))).astype(float)
+    xx, yy = grid(w, h)
+    v = k * (0.74 + 0.3 * np.sin(np.clip(yy / h, 0, 1) * math.pi)) * (1 - 0.3 * np.clip(1 - np.abs(xx - w * 0.78) / (w * 0.13), 0, 1))
+    v = np.floor(v * 12 + ((xx + yy) % 2) * 0.5) / 12
+    a[..., :3] = np.clip(a[..., :3] * v[..., None] * np.array(tint), 0, 255)
+    e.paste(Image.fromarray(a.astype(np.uint8), "RGBA"), x, y)
+
+
 def vending(s, em, x, c, lit, on=None):
     r = s.r
     with s.bit(x, 124, x + 46, 212, (5, 1)) as b:
@@ -560,7 +622,23 @@ def vending(s, em, x, c, lit, on=None):
                 t = k / 7 * math.tau
                 b.line(x + 20 + math.cos(t) * 9, 158 + math.sin(t) * 12, x + 20 + math.cos(t) * 14, 158 + math.sin(t) * 19, "#8aa4a8")
     if lit:
-        em(on).rect(x + 4, 129, 30, 2, "#d8f4ea")
+        e = em(on)
+        for q in range(48):
+            e.rect(x + 4, 130 + q, 30, 1, shade("#5c9cc0", 1.25 - q * 0.013))
+        e.rect(x + 4, 129, 30, 2, "#f0ffff")
+        for j in range(4):
+            e.rect(x + 4, 142 + j * 12, 30, 1, "#d0e8f0")
+            e.rect(x + 4, 143 + j * 12, 30, 1, "#24445c")
+            for k in range(6):
+                if (k * 5 + j * 3) % 7 != 2:
+                    q = ["#e04c38", "#3ca878", "#f0b83c", "#4c70d0", "#f0f0e0", "#c84c94"][(k * 2 + j) % 6]
+                    e.rect(x + 5 + k * 5, 134 + j * 12, 4, 8, shade(q, 0.62))
+                    e.rect(x + 5 + k * 5, 134 + j * 12, 3, 8, q)
+                    e.rect(x + 5 + k * 5, 134 + j * 12, 1, 8, shade(q, 1.4))
+                    e.rect(x + 5 + k * 5, 137 + j * 12, 3, 2, "#fff8e0")
+                    e.rect(x + 6 + k * 5, 144 + j * 12, 2, 1, "#ff4838" if (k + j) % 5 == 0 else "#58e8a0")
+        e.line(x + 6, 176, x + 24, 131, "#b0dcec")
+        e.line(x + 9, 176, x + 27, 131, "#84b8d0")
 
 
 def poster(s, x, y, kind):
@@ -609,7 +687,7 @@ def sign(s, em, x, y, w, label, arrow="", lit=False, on=None, sub=""):
             b.rect(x + k, y - 12, 2, 12, "#48545a")
         b.box(x, y, w, 20, "#1f4a54" if not arrow else "#8a7428")
         b.rect(x + 2, y + 16, w - 4, 2, "#c8c4a8" if not arrow else "#2a2618")
-        if not lit:
+        if not lit or lit:
             b.text(x + 7, y + 3, label, "#c4c8b8" if not arrow else "#1e1c16")
             b.text(x + 9 + BIG.getlength(label), y + 6, sub, "#8c988c", TINY)
         if arrow:
@@ -1015,11 +1093,16 @@ def platform():
     # 매점, 노선도, 의자
     kiosk(s, em, 58)
     route_map(s, 214, 104)
+    lightbox(s, em(), 217, 107, 90, 46, 1.0)
     bench(s, 214, 90)
     bins(s, 306)
     em().rect(180, 121, 5, 3, "#ffe0a0")
-    st.light(150, 140, 74, 0.8, WARM)
+    st.light(100, 146, 96, 1.5, WARM)
+    st.light(142, 146, 40, 0.8, (0.6, 0.94, 1.0))
+    st.light(262, 128, 66, 0.5, (0.6, 0.96, 1.0))
     sign(s, em, 208, 56, 104, "희주역", sub="승강장")
+    lightbox(s, em(), 209, 57, 102, 18, 1.5)
+    st.light(260, 66, 70, 0.4, (0.5, 0.95, 1.0))
 
     doors(s, em, 345, 690)
 
@@ -1040,10 +1123,14 @@ def platform():
         b.poly([(922, 129), (931, 129), (931, 119), (926, 123)], "#4a4c44")
     s.splat(800, 116, 10, "#64161a")
     s.hand(882, 126, "#64161a")
+    lightbox(s, em(), 773, 101, 158, 28, 1.3)
+    st.light(852, 118, 120, 0.7, (0.7, 1.0, 0.94))
     vending(s, em, 722, "#7c3430", True)
     vending(s, em, 772, "#34566c", False)
     poster(s, 836, 140, 0)
     poster(s, 890, 138, 2)
+    lightbox(s, em(), 839, 143, 40, 62, 1.35, (1.1, 0.98, 0.84))
+    st.light(859, 172, 58, 0.7, (1.0, 0.62, 0.42))
     with s.bit(946, 150, 990, 212, (4, 1)) as b:  # 소화전
         b.box(948, 152, 40, 58, "#8a2c28")
         b.rect(952, 156, 32, 34, "#2a1816")
@@ -1060,21 +1147,25 @@ def platform():
     edge(s, em, 1366, 1690)
     stairs(s, em, 1706, 2100)
     sign(s, em, 1738, 34, 118, "나가는 곳 2", ">")
+    lightbox(s, em(), 1739, 35, 116, 18, 1.7, (1.1, 1.0, 0.7))
     st.light(1797, 44, 84, 0.7, (1.0, 0.86, 0.4))
 
     for x, no in ((340, 3), (697, 4), (1022, 5), (1356, 6), (1698, 7)):
         pillar(s, x, no)
     # 등
-    for x, state, on in ((140, "on", None), (390, "on", None), (640, "on", "a"), (890, "on", None), (1140, "broken", None), (1390, "off", None), (1640, "on", "b"), (1890, "on", None)):
+    for x, state, on in ((140, "off", None), (390, "on", None), (640, "on", "a"), (890, "on", None), (1140, "broken", None), (1390, "off", None), (1640, "on", "b"), (1890, "on", None)):
         tube(s, em, x, state, on)
         if state == "on":
-            st.light(x, 54, 158, 1.0 if not on else 1.05, COLD, on)
-    st.light(745, 150, 70, 0.6, COLD)
+            st.light(x, 54, 160, 0.92 if x != 890 else 0.6, COLD, on)
+    st.light(742, 152, 90, 1.0, (0.55, 0.86, 1.0))
     st.light(1200, 30, 150, 1.1, (0.62, 0.74, 1.0))
     st.light(1190, 150, 130, 0.55, (0.62, 0.74, 1.0), floor=False)
     st.light(1652, 98, 80, 1.0, RED, "sig")
-    st.light(520, 120, 150, 0.35, (1.0, 0.92, 0.66))  # 전동차 안의 불빛
-    st.light(1420, 160, 120, 0.4, WARM)
+    st.light(540, 116, 190, 0.8, (1.0, 0.74, 0.4))  # 전동차 안의 불빛
+    st.light(1440, 164, 130, 1.0, WARM)
+    st.light(1560, 150, 110, 0.45, (1.0, 0.7, 0.4))
+    st.light(2030, 40, 230, 0.9, (0.6, 0.76, 1.0))  # 계단 위로 새어 드는 달빛
+    st.light(1750, 78, 60, 0.6, (1.0, 0.84, 0.4))
 
     # 앞에 놓인 것
     with s.bit(560, 176, 700, 222) as b:
@@ -1153,7 +1244,10 @@ def platform():
     d = np.hypot((xx - OFF - 1200) / 190, (yy - 62) / 34) + 0.35 * (blotch(xx, yy * 3, 30, 4) - 0.5)
     st.wet = np.clip((1.0 - d) * 5, 0, 1)
     left_wall(s, "#4c5856", "#5a5a4c", "폐쇄")
-    st.save("subway", (0.34, 0.4, 0.44), {"a": (480, 320), "b": (1480, 320)}, wet=(0.56, 74, 23))
+    back = np.array(Image.new("RGB", (W, 460), "#0e1418")).astype(float)  # 문 너머 불 켜진 전동차가 바닥에 비친다
+    back[TOP + 88:TOP + 128, 396 + OFF:690 + OFF] = (190, 140, 72)
+    st.behind = back
+    st.save("subway", (0.28, 0.33, 0.38), {"a": (480, 320), "b": (1480, 320)}, wet=(0.52, 74, 23), mirror_k=0.74, calm=1.0)
 
 
 def build():

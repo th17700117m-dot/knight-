@@ -17,7 +17,7 @@ const TOP := 100.0  ## 실내 그림이 y=0 위로 더 그려진 높이
 ## 켜졌다 꺼지는 등. 켜진 모습을 따로 그린 그림과 [가로 자리, 너비]
 const LITS := [null, preload("res://art/subway_lit.png"), preload("res://art/hospital_lit.png"), preload("res://art/lab_lit.png")]
 const LIT_AT := [[], [[480, 320], [1480, 320]], [[480, 320], [1480, 320]], [[556, 220], [1485, 310]]]
-const DEAD := [[], [1140, 1390], [390, 1140, 1390, 1890], LAMPS]  ## 꺼지거나 부서진 등
+const DEAD := [[], [140, 1140, 1390], [390, 1140, 1390, 1890], LAMPS]  ## 꺼지거나 부서진 등
 const BITS := preload("res://art/scene_bits.png")  ## 흔들리는 조각들 (tools/scene_kit.py 의 hanging)
 const VEILS := [Rect2(0, 0, 72, 164), Rect2(76, 0, 72, 164)]
 const DRIP := Rect2(156, 0, 16, 62)
@@ -115,7 +115,7 @@ func _ready() -> void:
 
 
 func set_stage(n: int) -> void:
-	vat.visible = n >= 2
+	vat.visible = n >= 1
 	stage = n
 	rain.visible = n == 0
 	flame.visible = n == 0
@@ -369,8 +369,32 @@ func _watch() -> int:
 	return 0 if t < 4.0 else 1 if t < 9.5 else 2 if t < 12.5 else 3 if t < 14.6 else 0
 
 
+## 전동차 창 안에 서 있는 승객들. 흔들흔들하다가 하나씩 이쪽을 돌아본다. 창 자리는 tools/scene_subway.py 의 car
+func _riders() -> void:
+	var off := layers[2].position.x
+	for i in 4:
+		var x := 396.0 + i * 108.0 + off
+		if i == 3 or not _seen(x, 48.0):
+			continue
+		for k in [[13.0, 25.0], [31.0, 28.0]]:
+			if i == 1 and k[0] < 20.0:
+				continue
+			var at := Vector2(x + k[0] + roundf(sin(time * 0.9 + i * 2.0 + k[0]) * 2.0), 126.0)
+			var h: float = k[1]
+			var ink := Color("120c0a")
+			vat.draw_colored_polygon(PackedVector2Array([at + Vector2(-8, 0), at + Vector2(-9, -h * 0.5), at + Vector2(-5, -h * 0.66), at + Vector2(5, -h * 0.66), at + Vector2(9, -h * 0.48), at + Vector2(8, 0)]), ink)
+			var nod := roundf(sin(time * 0.9 + i * 2.0 + k[0] - 0.5) * 1.5)
+			vat.draw_colored_polygon(PackedVector2Array([at + Vector2(-4 + nod, -h * 0.62), at + Vector2(-5 + nod, -h * 0.84), at + Vector2(-2 + nod, -h), at + Vector2(3 + nod, -h), at + Vector2(5 + nod, -h * 0.82), at + Vector2(3 + nod, -h * 0.62)]), ink)
+			var t := fmod(time + i * 3.1 + k[0] * 0.2, 9.0)
+			if t > 5.0 and not (t > 6.4 and t < 6.5):
+				vat.draw_rect(Rect2((at + Vector2(-3 + nod, -h * 0.84)).round(), Vector2(2, 1)), Color("ffe8a0"))
+				vat.draw_rect(Rect2((at + Vector2(1 + nod, -h * 0.84)).round(), Vector2(2, 1)), Color("ffe8a0"))
+
+
 ## 유리 안쪽: 액체, 떠 있는 실험체, 거품, 관찰실
 func _paint_vat() -> void:
+	if stage == 1:
+		_riders()
 	if stage == 2 and _seen(WARD_AT.position.x, WARD_AT.size.x):
 		var t := fmod(time, 15.0)
 		var n := 0 if t < 5.0 else 1 if t < 10.0 else 2 if t < 13.4 else 0
