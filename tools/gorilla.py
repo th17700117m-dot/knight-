@@ -48,12 +48,13 @@ def cell(pose):
         knee, foot = joint(at, foot, *LEG, -1)
         fx, fy = foot
         # 발: 발가락 넷이 갈라진 평평한 발
-        sole = ring([(fx - 6, fy - 5), (fx - 8.5, fy - 1), (fx - 8, -0.6), (fx, 0), (fx + 9, 0), (fx + 9.5, -3.4), (fx + 5, fy - 3)], 4)
+        g = min(0.0, fy + 4)  # 발바닥. 든 발은 발째로 뜬다
+        sole = ring([(fx - 6, fy - 5), (fx - 8.5, fy - 1), (fx - 8, g - 0.6), (fx, g), (fx + 9, g), (fx + 9.5, g - 3.4), (fx + 5, fy - 3)], 4)
         m = c.part(sole, skin, 0.3, 1)
         for k in range(3):  # 발가락 하나하나
             x = fx + 13 - k * 3.6
-            o = c.part(ring([(x - 3, -4.8 - k * 0.3), (x + 0.8, -4.2 - k * 0.3), (x + 2.2, -2.2), (x + 1.6, 0), (x - 2.6, 0)], 4), skin, 0.35, 1)
-            c.fill([(x + 0.7, -3.0), (x + 2.2, -2.2), (x + 1.8, -1)], "#1a161a", o)
+            o = c.part(ring([(x - 3, g - 4.8 - k * 0.3), (x + 0.8, g - 4.2 - k * 0.3), (x + 2.2, g - 2.2), (x + 1.6, g), (x - 2.6, g)], 4), skin, 0.35, 1)
+            c.fill([(x + 0.7, g - 3.0), (x + 2.2, g - 2.2), (x + 1.8, g - 1)], "#1a161a", o)
         t = tube([(at[0] - 2, at[1] - 8), at, lerp(at, knee, 0.6), knee, lerp(knee, foot, 0.55), (fx, fy - 1)], [(9, 8), (15, 13), (13, 12), (9.5, 9), (8, 6.5), (5.5, 5)], cap=True)
         m = c.part(t, ink, 0.32, 2 if s > 0 else 0, tuft=9, seed=5 + s)
         if s > 0:

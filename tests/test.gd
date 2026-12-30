@@ -2205,6 +2205,21 @@ func _beast_rules() -> void:
 	for s in ["pre_charge", "charge", "pre_throw", "pre_stomp", "pre_call", "car", "wave"]:
 		check(seen.has(s), "고릴라가 %s 를 쓴다" % s)
 	check(g.zombies.any(func(z): return z.type == "monkey"), "울부짖으면 원숭이가 온다")
+	# 돌진은 바닥에 그린 길의 끝까지만 가고, 늦게 출발해 빨라졌다가 미끄러져 멎는다
+	check(Zombie.charged(0.0) == 0.0 and absf(Zombie.charged(Zombie.CHARGE_TIME) - Zombie.CHARGE_FAR) < 0.01, "돌진 거리")
+	check(Zombie.charged(0.1) < Zombie.charged(0.6) - Zombie.charged(0.5), "돌진은 점점 빨라진다")
+	boss.x = 1200.0
+	boss.d = 90.0
+	boss.face = -1
+	g.player.x = 300.0
+	g.player.d = 5.0
+	boss.set_state("charge", Zombie.CHARGE_TIME)
+	var goal: float = boss.charge_path()[0] + boss.w / 2.0 + 14.0
+	for i in 200:
+		if boss.state != "charge":
+			break
+		g.tick(1.0 / 60.0)
+	check(absf(boss.x - goal) < 6.0, "그린 길 끝에서 멎는다: %.1f, %.1f" % [boss.x, goal])
 	g.free()
 	# 모든 그림 칸이 자리표 안에 있다
 	for id in ["monkey", "brute", "fused", "boss10"]:

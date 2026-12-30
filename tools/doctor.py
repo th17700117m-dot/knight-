@@ -32,6 +32,25 @@ BLOOD, WET = "#7c141c", "#a8222a"
 
 class Page(Clay):
     """작은 몸에 맞춘 종이. 안쪽 선은 이미 그린 몸과 겹치는 가장자리에만 긋는다"""
+    turned = None
+
+    def turn(self, a, about):
+        """이 뒤로 그리는 것을 about을 중심으로 시계 방향으로 돌린다"""
+        self.turned = (math.cos(a), math.sin(a), *about)
+
+    def p(self, q):
+        if self.turned:
+            c, s, ax, ay = self.turned
+            x, y = q[0] - ax, q[1] - ay
+            q = (x * c - y * s + ax, x * s + y * c + ay)
+        return super().p(q)
+
+    def local(self, x, y):
+        if not self.turned:
+            return x, y
+        c, s, ax, ay = self.turned
+        x, y = x - ax, y - ay
+        return x * c + y * s + ax, -x * s + y * c + ay
 
     def mask(self, *polys):
         k = 4
@@ -77,6 +96,18 @@ class Page(Clay):
 
     def stamp(self, rows, colors, at):
         """글자로 찍은 도트 그림. at: 왼쪽 위 도트의 자리"""
+        if self.turned:  # 돌린 자리의 도트마다 원래 그림의 어느 칸인지 거꾸로 찾는다
+            c, s, *_ = self.turned
+            w, h = len(rows[0]), len(rows)
+            mx, my = self.p((at[0] + w / 2, at[1] + h / 2))
+            for y in range(max(0, int(my) - 14), min(self.h, int(my) + 15)):
+                for x in range(max(0, int(mx) - 14), min(self.w, int(mx) + 15)):
+                    dx, dy = x + 0.5 - mx, y + 0.5 - my
+                    i, j = math.floor(dx * c + dy * s + w / 2), math.floor(-dx * s + dy * c + h / 2)
+                    if 0 <= i < w and 0 <= j < h and rows[j][i] != ".":
+                        self.px[y, x] = rgb(colors[rows[j][i]])
+                        self.a[y, x] = True
+            return
         x0, y0 = [int(math.floor(v)) for v in self.p(at)]
         for j, row in enumerate(rows):
             for i, k in enumerate(row):
@@ -187,10 +218,23 @@ def coat(c, m, back, sway):
     return k
 
 
-def doctor_cell(G, legs, lean, back, sway, turn=None, jolt=0.0):
-    """turn 이 있으면 반쪽으로 변하는 중이다 (0~1). jolt: 경련으로 튀는 정도"""
-    c = Page(72, 72, 36, 69)
-    m = G.Man(None, G.plan(), legs, lean, 0)
+def sleeve(c, s, a, b, ink, near):
+    """빈손인 팔. a, b: 위팔과 아래팔 각도 (0 아래, 양수 앞)"""
+    e = polar(s, a, 8.6)
+    w = polar(e, b, 7.6)
+    c.limb([(s[0], s[1] + 0.6), e, mid(e, w, 0.86)], [3.1, 2.6, 2.1], ink, 0.36, 1 if near else 0)
+    c.shape(disc(*polar(e, b, 8.6), 2.1), GLOVE if near else SCRUB)
+
+
+def doctor_cell(G, legs, lean, back, sway, turn=None, jolt=0.0, roll=None):
+    """turn 이 있으면 반쪽으로 변하는 중이다 (0~1). jolt: 경련으로 튀는 정도. roll: 구르는 중 (돈 각도, 고개, 두 팔)"""
+    c = Page(72, 72, 36, 69) if roll is None else Page(130, 130, 65, 65)
+    m = G.Man(None, G.plan(), legs, lean, roll[1] if roll else 0)
+    if roll:
+        o = ((m.hip[0] * 1.2 + m.neck[0] * 0.8) / 2, (m.hip[1] * 1.2 + m.neck[1] * 0.8) / 2)
+        c.ox, c.oy = 65 - o[0], 65 - o[1]
+        c.turn(math.radians(roll[0]), o)
+        sleeve(c, (m.shoulder[0] + 1.5, m.shoulder[1]), *roll[2][1], COAT2, False)
     if turn is not None:
         swell_back(c, m, turn, jolt)
     (x, y), s, n = m.hip, m.shoulder, m.neck
@@ -223,6 +267,8 @@ def doctor_cell(G, legs, lean, back, sway, turn=None, jolt=0.0):
         c.stamp(HEAD1, FACE, (k[0] - 5.6, k[1] - 6.8))
     else:
         clutch(c, m, turn, jolt)
+    if roll:
+        sleeve(c, (m.shoulder[0] - 0.8, m.shoulder[1] + 1.0), *roll[2][0], COAT, True)
     return c.image(), m.hit()
 
 
@@ -289,30 +335,23 @@ def turning(G, i, n):
 
 
 TURNS = 20
+IDLES = 16  # 총을 겨누고 서서 숨 쉬는 칸
 
 
-def ball_cell(k):
-    """몸을 말고 구르는 칸. k는 네 번에 한 바퀴"""
-    c = Page(72, 72, 36, 69)
-    a = k * math.pi / 2
-
-    def at(x, y):
-        return (x * math.cos(a) - y * math.sin(a), -13 + x * math.sin(a) + y * math.cos(a))
-
-    def ats(*p):
-        return [at(*q) for q in p]
-    c.shape(ats((-7, -7), (-3, 8), (-8, 10), (-11.5, 4), (-11, -3)), COAT2)  # 따라 감기는 자락
-    c.shape(ats((-2, 7.6), (3, 8.2), (6.4, 9.6), (6.4, 12), (-2.4, 12)), BOOT)
-    c.limb(ats((-6, 3), (6, 6), (1, 9.4)), [4.2, 3.6, 2.6], SLACKS, 0.36, 1)
-    c.shape(ring(ats((5, -8.6), (9.4, -8.6), (12, -5), (11.6, -1), (8, 1), (4.6, -1.6)), 4), Ink("#4a2c2a", "#936655", "#c79b82", "#e2bfa4"))
-    c.shape(ats((3.6, -5), (4, -9), (8, -10.4), (11, -8.4), (8, -6.4), (6.6, -1.6), (4.6, -1.6)), Ink("#2c2d36", "#5e5f69", "#94949a", "#c4c4c6"), light=[ats((5, -11), (11, -10), (10, -8.4), (5, -8.8))])
-    c.dots(ats((10.4, -4.4), (11, -4.4)), "#f4fbfa")
-    c.dots(ats((9.4, -4.4), (10.4, -3.2)), "#14141a")
-    m = c.shape(ring(ats((-11, 1), (-10.4, -6), (-5, -11), (2, -13), (6, -9), (5, -4), (0, 1), (-5, 5), (-9, 5)), 4), COAT, dark=[ats((-12, 3), (-6, -1), (0, -3), (6, -6), (6, 1), (-6, 7))])
-    c.spatter(m, [(*at(-5, -4), 1.8), (*at(0, -9), 1.0)], 3)
-    c.limb(ats((1, -7), (5, 1), (9, 4)), [2.7, 2.4, 1.9], COAT, 0.36, 1)
-    c.shape(disc(*at(9.6, 4.6), 2.0), GLOVE)
-    return c.image()
+def roll_cell(G, k):
+    """구르기: 주인공과 같은 자세로 손을 짚고, 어깨와 등으로 구르고, 한쪽 무릎으로 받쳐 일어선다. k: 구른 정도(0~1)"""
+    for a, b in zip(G.ROLL, G.ROLL[1:]):
+        if k <= b[0]:
+            _, turn, lean, nod, legs, arms = G.mix(a, b, (k - a[0]) / (b[0] - a[0]))
+            break
+    # 가운은 곧게 선 몸에 맞춰 그린다. 숙인 만큼은 몸 전체를 돌리고 팔다리는 그만큼 더 굽힌다
+    turn += math.degrees(lean) * (1 - 0.5 * math.sin(math.radians(turn) / 2))
+    legs, arms = [(a + lean, q) for a, q in legs], [(a + lean, q + lean) for a, q in arms]
+    im, _ = doctor_cell(G, legs, 0.0, 0.35 + 0.5 * math.sin(k * math.pi), 0.0, roll=(turn, nod, arms))
+    x0, _, x1, y1 = im.getbbox()
+    out = Image.new("RGBA", (72, 72))
+    out.paste(im, (36 - round((x0 + x1) / 2), 70 - y1))
+    return out
 
 
 def doctor(G):
@@ -324,8 +363,9 @@ def doctor(G):
         cells.append((G.STAND, 0.04, 0.12, 0.9 * math.sin(-0.9)) if still else (G.walk(i * 8 / W, 0.6, 0.9), 0.1, 0.35, sway))
     made = [doctor_cell(G, *q) for q in cells]
     G.HIT["final1"] = [[h for _, h in made]]
-    G.SETS["final1"] = {"walk": W, "gaits": 1, "cycles": [58.0], "stand": W, "roll": W + 1, "rolls": 16, "lie": W, "turn": W + 17, "turns": TURNS}
-    G.sheet([[im for im, _ in made] + [ball_cell(k / 4) for k in range(16)] + [im for im, _ in (turning(G, i, TURNS) for i in range(TURNS))]], "final1.png")
+    G.SETS["final1"] = {"walk": W, "gaits": 1, "cycles": [58.0], "stand": W, "roll": W + 1, "rolls": 16, "lie": W, "turn": W + 17, "turns": TURNS, "idle": W + 17 + TURNS, "idles": IDLES}
+    calm = [doctor_cell(G, G.STAND, 0.045 + 0.022 * math.sin(i / IDLES * math.tau), 0.12, 0.9 * math.sin(i / IDLES * math.tau - 0.9))[0] for i in range(IDLES)]
+    G.sheet([[im for im, _ in made] + [roll_cell(G, k / 15) for k in range(16)] + [im for im, _ in (turning(G, i, TURNS) for i in range(TURNS))] + calm], "final1.png")
 
 
 def sleeves(steps):

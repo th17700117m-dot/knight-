@@ -184,7 +184,7 @@ static func voice_of(z: Zombie) -> String:
 		"dog": return "bark" if BARKERS.has(z.row()) else "growl"
 		"bird": return "beep" if z.bomb else ["crow", "pigeon", "eagle"][z.row()] if z.row() < Data.BIRD_LOOKS else "crow"
 		"armor": return "firemask" if z.row() == 1 else "armor"
-		"boss": return {"pre_charge": "beat", "charge": "apehuff", "pre_throw": "apehuff", "pre_stomp": "apehuff"}.get(z.state, "ape") if z.sheet() == "boss10" else ""
+		"boss": return {"pre_charge": "apehuff", "charge": "apehuff", "pre_throw": "apehuff", "pre_stomp": "apehuff"}.get(z.state, "ape") if z.sheet() == "boss10" else ""
 	return z.type if VOICES.has(z.type) else ""
 
 

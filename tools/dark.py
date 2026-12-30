@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from apes import joint, lerp
+from apes import bound, joint, lerp
 from flat import Ink, curve, ring, tube
 from giants import HOLE, Plate, dye, polar
 from pixel import ramp
@@ -171,14 +171,9 @@ def drill(c, a, b, turn):
         c.part(tube([at(-0.04, -8 + k * 5), at(0.07, -10 + k * 6), at(0.17, -7 + k * 5.4)], [1.8, 1.8, 0.5], 5), OSSA)
 
 
-def draw(q):
-    c = Plate(*SIZE, *FOOT)
-    q = P(q)
-    dx, dy = q["shift"]
-    q["hip"] = (q["hip"][0] + dx, q["hip"][1] + dy)
-    q["feet"] = [(x + dx, y + dy) for x, y in q["feet"]]
-    hip, lean, bend, beat = q["hip"], q["lean"], q["bend"], q["beat"]
-    up = math.pi - lean
+def trunk_(q):
+    """등뼈를 따라 k(0 골반, 1 목), 앞으로 f인 자리"""
+    hip, lean, bend = q["hip"], q["lean"], q["bend"]
     waist = polar(hip, math.pi - lean + bend * 0.9, 26)
     chest = polar(waist, math.pi - lean - bend * 0.2, 24)
     top = polar(chest, math.pi - lean - bend * 1.1, 20)
@@ -193,6 +188,28 @@ def draw(q):
         x, y = lerp(a, b, t - i)
         o = (k - max(0.0, min(1.0, k))) * 62
         return (x + ux * o - uy * f, y + uy * o + ux * f)
+    return on
+
+
+def grab(q, near, far):
+    """두 손목을 정한 자리에 놓는다. 팔꿈치는 늘 뒤로 접힌다"""
+    on, out = trunk_(q), {}
+    for key, s, hand in (("arm", on(0.93, 3), near), ("arm2", on(0.95, 4), far)):
+        e, w = joint(s, hand, 54, 60, 1)
+        a, b = math.atan2(e[0] - s[0], e[1] - s[1]), math.atan2(w[0] - e[0], w[1] - e[1])
+        out[key] = (a, b if b > a - 0.01 else b + math.tau)
+    return P(q, **out)
+
+
+def draw(q):
+    c = Plate(*SIZE, *FOOT)
+    q = P(q)
+    dx, dy = q["shift"]
+    q["hip"] = (q["hip"][0] + dx, q["hip"][1] + dy)
+    q["feet"] = [(x + dx, y + dy) for x, y in q["feet"]]
+    hip, lean, beat = q["hip"], q["lean"], q["beat"]
+    up = math.pi - lean
+    on = trunk_(q)
     g = q["open"] * 6 + math.sin(beat) * 0.8
     sh, sh2 = on(0.93, 3), on(0.95, 4)
     joined = q["drill"] > 0.5
@@ -418,10 +435,24 @@ def poses():
         out.extend(at(i) if callable(at) else at[i] for i in range(n))
     out += stride(24, 58, 13, 0.5, REST, 2.4, 0.07, REST["arm"], REST["arm2"])
     sets["walk"] = 24
-    low = P(hip=(-20.0, -82.0), lean=1.05, bend=0.35, neck=1.5, nod=-0.05, jaw=1.1, arm=(0.6, 1.4), arm2=(-1.35, 0.55), grip=0.2, grip2=0.2, open=0.6)
-    add("run", "step", 16, stride(16, 104, 26, 0.45, low, 6.0, 0.15, low["arm"], low["arm2"], 0.5))
-    coil = P(hip=(-30.0, -64.0), lean=0.95, bend=0.5, neck=1.35, nod=0.05, jaw=0.4, arm=(-1.35, 0.75), arm2=(-1.0, 1.0), grip=1.0, grip2=1.0)
-    add("ready", "readies", 12, way((0, REST), (5, coil), (8, P(coil, hip=(-33.0, -61.0), jaw=1.1)), (11, P(coil, hip=(-36.0, -60.0), jaw=1.2, lean=1.05))))
+    # 네 발 질주: 긴 팔로 앞을 찍어 몸을 끌어당기고, 뒷발이 손 밑까지 따라와 찬다
+    low = P(hip=(-38.0, -74.0), lean=1.12, bend=0.3, neck=1.5, nod=0.0, jaw=1.1, grip=0.3, grip2=0.3, open=0.7)
+    run = []
+    for i in range(24):
+        t = i / 24
+        w, z, v = (math.cos((t - k) * math.tau) for k in (0.2, 0.93, 0.32))  # w 손에 실린다, z 길게 편다, v 머리가 늦게 따라온다
+        air = 10.0 * max(0.0, z) ** 2
+        feet = [bound(t, k, 0.32, x, 40, 30, 0.0) for k, x in ((0.47, -26), (0.58, -20))]
+        q = P(low, hip=(-38.0 - 9 * z, -74.0 - 11 * w - air), lean=1.12 + 0.3 * w, bend=0.34 - 0.26 * z, neck=1.5 - 0.1 * w, nod=0.02 + 0.16 * v, jaw=1.0 + 0.3 * z, beat=t * math.tau, open=0.7 + 0.4 * z,
+              feet=feet, lift=tuple(0.9 if y < -1 else 0.0 for _, y in feet))
+        run.append(grab(q, bound(t, 0.0, 0.3, 66, 34, 40, -10.0), bound(t, 0.12, 0.3, 74, 34, 34, -10.0)))
+    add("run", "step", 24, run)
+    # 바닥에 바싹 엎드려 긴 팔을 멀리 뻗어 땅을 움켜쥐고, 엉덩이를 들어 뒤로 잔뜩 당긴다
+    flat_ = P(hip=(-32.0, -60.0), lean=1.35, bend=0.4, neck=1.5, nod=0.1, jaw=0.5, feet=[(-14.0, 0.0), (-52.0, 0.0)])
+    reach_ = grab(P(flat_, hip=(-34.0, -76.0), lean=0.9), (78.0, -78.0), (90.0, -30.0))
+    claw_ = grab(P(flat_, lean=1.2), (92.0, -10.0), (98.0, -10.0))
+    pull = grab(P(flat_, hip=(-58.0, -78.0), lean=1.5, bend=0.35, neck=1.45, nod=-0.1, jaw=1.2, open=0.8, feet=[(-24.0, 0.0), (-60.0, 0.0)]), (76.0, -10.0), (84.0, -10.0))
+    add("ready", "readies", 16, way((0, REST), (4, reach_), (6, claw_), (12, pull), (15, P(pull, hip=(-62.0, -76.0), jaw=1.3))))
     # 뛰어올라 두 팔을 모은다. 마지막엔 머리를 아래로 하고 드릴 끝이 발밑(원점)에 온다
     clasp = dict(arm=(0.7, 1.15), arm2=(0.65, 1.2))
     crouch = P(hip=(-24.0, -52.0), lean=0.85, bend=0.6, neck=1.4, nod=0.2, jaw=0.4, arm=(-1.0, 1.05), arm2=(-0.7, 1.15), grip=0.9, grip2=0.9)
@@ -485,7 +516,12 @@ def poses():
     down = P(hip=(-34.0, -13.0), lean=1.62, bend=0.12, neck=1.62, nod=0.16, jaw=0.55, arm=(1.35, 1.52), arm2=(1.45, 1.56), grip=0.2, grip2=0.2, open=0.4, feet=[(-112.0, 0.0), (-126.0, 0.0)])
     add("die", "dies", 28, way((0, REST), (3, shock), (7, P(shock, nod=-0.8, lean=-0.2)), (10, snap), (13, dangle), (15, P(dangle, hip=(-25.0, -90.0))), (20, kneel), (23, down), (25, P(down, hip=(-34.0, -16.0), nod=0.0)), (27, down)))
     sets["lie"] = len(out) - 1
-    sets.update(attack=sets["slash"], kinds=1, wind=5, hit=9, cycles=[58 / 0.64, 104 / 0.5])
+    # 멈추기: 두 손톱을 바닥에 박아 긁으며 몸이 앞으로 쏠리고, 뒷발이 따라붙어 다시 일어선다
+    dig_ = grab(P(flat_, hip=(-34.0, -78.0), lean=1.1, bend=0.5, nod=0.2, jaw=1.1, feet=[(-20.0, -14.0), (-46.0, -8.0)], lift=(0.7, 0.5)), (92.0, -10.0), (100.0, -10.0))
+    over = grab(P(flat_, hip=(-22.0, -92.0), lean=1.4, bend=0.55, nod=0.25, jaw=1.2, feet=[(0.0, -20.0), (-30.0, -14.0)], lift=(0.8, 0.7)), (88.0, -10.0), (96.0, -10.0))
+    sit = grab(P(flat_, hip=(-28.0, -64.0), lean=0.8, bend=0.5, nod=0.0, jaw=1.0, feet=[(6.0, 0.0), (-40.0, 0.0)]), (56.0, -10.0), (64.0, -10.0))
+    add("skid", "skids", 16, way((0, dig_), (3, over), (7, sit), (9, sit), (15, REST)))
+    sets.update(attack=sets["slash"], kinds=1, wind=5, hit=9, cycles=[58 / 0.64, 196.0])
     SETS.update(sets)
     return out
 

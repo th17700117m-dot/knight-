@@ -210,7 +210,7 @@ func row() -> int:
 ## 지금 보여 줄 그림 칸. 동작마다 몇 번째 칸부터인지는 Hitbox.SETS 에 있다
 func frame() -> int:
 	var s: Dictionary = Hitbox.SETS[sheet()]
-	var step := posmod(int(anim / TAU * s.walk), s.walk)
+	var step := posmod(int(anim / TAU * s.walk), maxi(1, s.walk))
 	if type == "dog":
 		return _dog_frame(s, step)
 	if type == "bird":
@@ -230,7 +230,9 @@ func frame() -> int:
 	if turning():
 		return s.turn + _along(s.turns, (state_len - timer) / (state_len - MORPH_CRY))
 	if type == "final" and stage == 1:
-		return s.roll + posmod(int(anim / TAU * s.rolls), s.rolls) if state == "roll" else step if state == "walk" else int(s.stand)
+		if state == "roll":
+			return s.roll + _along(s.rolls, 1.0 - timer / maxf(state_len, 0.01))
+		return step if state == "walk" and still_t < 0.08 else s.idle + int(idle_t * 0.5 * s.idles) % int(s.idles)
 	if crawl and down > 0.0:
 		return s.fall + mini(int(fall_t / 0.42 * s.falls), s.falls - 1)
 	if knee_t > 0.0 and fuse <= 0.0 and s.has("kneel"):
@@ -274,17 +276,25 @@ func _gorilla_frame(s: Dictionary) -> int:
 			return s.swipe + 3 + _along(s.swipes - 3, t)  # 닿는 순간부터 보인다
 		return s.smash + 2 + _along(s.smashes - 2, t)  # 주먹은 이미 땅에 박혔다
 	match state:
-		"pre_charge": return s.beat + _along(s.beats, k)
+		"pre_charge": return s.paw + _along(s.paws, k)
 		"pre_throw": return s.lift + _along(s.lifts, k)
 		"pre_stomp":  # 번쩍 들고, 잠깐 버티다가, 내리찍는다
 			return s.raise + _along(8, k / 0.5) if k < 0.5 else s.raise + 8 + _along(4, (k - 0.5) / 0.34) if k < 0.86 else s.smash + _along(2, (k - 0.86) / 0.14)
 		"pre_call", "howl": return s.roar + _along(s.roars, k)
-		"charge": return s.run + posmod(int(anim / TAU * s.step), s.step)
+		"charge": return _run_frame(s)
 	if hurt_t > 0.0:
 		return s.hurt + _along(s.hurts, 1.0 - hurt_t / HURT_TIME)
 	if still_t > 0.12 or stun_t > 0.0:
 		return s.idle + int(idle_t * 0.42 * s.idles) % int(s.idles)
 	return posmod(int(anim / TAU * s.step), s.step)
+
+
+## 돌진: 땅을 박차고 달리다가, 끝에서는 앞발을 박고 미끄러진다
+func _run_frame(s: Dictionary) -> int:
+	var t := state_len - timer
+	if t >= CHARGE_BRAKE:
+		return s.skid + _along(s.skids, (t - CHARGE_BRAKE) / (CHARGE_TIME - CHARGE_BRAKE))
+	return s.run + posmod(int(anim / TAU * s.step), s.step)
 
 
 ## 어둠: 긴 팔을 드릴로 꼬아 내리꽂거나 땅을 판다
@@ -294,7 +304,7 @@ func _dark_frame(s: Dictionary) -> int:
 		return s.slash + 5 + _along(s.slashes - 5, 1.0 - strike / strike_len)
 	match state:
 		"pre_charge": return s.ready + _along(s.readies, k)
-		"charge": return s.run + posmod(int(anim / TAU * s.step), s.step)
+		"charge": return _run_frame(s)
 		"pre_leap": return s.leap + _along(5, k)
 		"pounce": return s.leap + 5 + _along(s.leaps - 5, k / 0.8) if k < 0.8 else s.dive + posmod(int((state_len - timer) * 26.0), s.dives)
 		"dive": return s.dive + posmod(int((state_len - timer) * 40.0), s.dives)
@@ -926,7 +936,7 @@ func tick(dt: float, g: Game) -> void:
 		x = clampf(x, Data.WALL_X + w / 2.0, Data.WORLD_W - w / 2.0)
 	if type != "bird":
 		var cycles: Array = Hitbox.SETS[sheet()].cycles
-		anim += move * face * slow * dt * TAU / float(cycles[int(prowl) if type == "dog" else gait])
+		anim += move * face * slow * dt * TAU / float(cycles[int(prowl) if type == "dog" else 1 if state == "charge" and cycles.size() > 1 and is_boss() else gait])
 
 
 ## 앞을 막은 바리케이드부터 때린다
@@ -1539,9 +1549,12 @@ func _dodge(dt: float, g: Game, chance: float, wait: float) -> bool:
 	return true
 
 
-func _rolling(dt: float) -> float:
-	anim += dt * 10.0
+func _rolling(dt: float, g: Game) -> float:
+	if absf(roll_dir.x) > 0.1:
+		face = 1 if roll_dir.x > 0.0 else -1  # 구르는 쪽을 보고 구른다
 	d = clampf(d + roll_dir.y * 130.0 * dt, 0.0, Data.DEPTH)
+	if randf() < dt * 26.0:
+		g.fx.dust(Vector2(x - face * 8.0, Data.GROUND + d), 1)
 	if timer <= 0.0:
 		set_state("walk", 0.0)
 	return roll_dir.x * 300.0
@@ -1555,7 +1568,7 @@ func _human(dist: float, dt: float, g: Game) -> float:
 		return 0.0
 	match state:
 		"roll":
-			return _rolling(dt)
+			return _rolling(dt, g)
 		"walk":
 			aim = (p.pivot() - gun_at()).angle()
 			if absf(goal_d - d) < 2.0 or randf() < dt * 0.6:
@@ -1922,16 +1935,78 @@ func scream_t() -> float:
 	return state_len - timer - state_len * 0.46 if state == "pre_dark" else -1.0
 
 
-const CHARGE_TIME := 1.0
-const CHARGE_SPEED := 310.0
+const CHARGE_TIME := 1.4  ## 돌진: 박차고 나가 빨라지고(CHARGE_UP까지), 달리다가, CHARGE_BRAKE부터 미끄러져 CHARGE_STOP에 멎는다
+const CHARGE_UP := 0.3
+const CHARGE_BRAKE := 0.92
+const CHARGE_STOP := 1.22
+const CHARGE_FAR := 310.0  ## 달리는 거리
+const RAGE_TIME := 1.0  ## 30일의 괴물은 처음부터 끝까지 한 빠르기로 달린다
+const RAGE_SPEED := 370.0
+## 발이 땅을 찍는 때(한 바퀴에서의 자리)와 몸에서 앞으로 떨어진 거리. 손 둘, 발 둘
+const HOOVES := {"boss10": [[0.02, 64.0], [0.12, 70.0], [0.5, 4.0], [0.6, 10.0]], "boss20": [[0.0, 98.0], [0.12, 106.0], [0.47, 14.0], [0.58, 20.0]]}
+var stride := 0.0  ## 지난번에 본 발걸음의 자리
+
+
+## 돌진을 시작하고 t초 동안 나아간 거리
+static func charged(t: float) -> float:
+	var top := CHARGE_FAR / (CHARGE_UP * 0.625 + CHARGE_BRAKE - CHARGE_UP + (CHARGE_STOP - CHARGE_BRAKE) / 3.0)
+	var a := clampf(t, 0.0, CHARGE_UP)
+	var u := clampf((t - CHARGE_BRAKE) / (CHARGE_STOP - CHARGE_BRAKE), 0.0, 1.0)
+	return top * (0.25 * a + 0.375 * a * a / CHARGE_UP + clampf(t, CHARGE_UP, CHARGE_BRAKE) - CHARGE_UP + (CHARGE_STOP - CHARGE_BRAKE) / 3.0 * (1.0 - pow(1.0 - u, 3.0)))
 
 
 ## 돌진이 지나갈 바닥 [왼쪽 끝, 오른쪽 끝, 깊이, 위아래 폭]. 맞는 자리와 같다
 func charge_path() -> Array:
 	var reach := w / 2.0 + 14.0
-	var left: float = timer if state == "charge" else CHARGE_TIME
-	var to := clampf(x + face * CHARGE_SPEED * left, Data.WALL_X + w / 2.0, Data.WORLD_W - w / 2.0)
+	var gone := state_len - timer if state == "charge" else 0.0
+	var left := RAGE_SPEED * (RAGE_TIME - gone) if enraged() else CHARGE_FAR - charged(gone)
+	var to := clampf(x + face * left, Data.WALL_X + w / 2.0, Data.WORLD_W - w / 2.0)
 	return [minf(x, to) - (reach if face < 0 else 0.0), maxf(x, to) + (reach if face > 0 else 0.0), d, Data.LANE + 8.0]
+
+
+## 돌진 준비: 고릴라는 한 주먹으로 흙을 두 번 긁어 뒤로 뿌리고, 어둠은 손톱을 바닥에 박고 몸을 당긴다
+func _paw(dt: float, g: Game) -> void:
+	var k := 1.0 - timer / state_len
+	var was := k - dt / state_len
+	if sheet() == "boss10":
+		for at: float in [0.2, 0.58]:
+			if k >= at and was < at:
+				g.shake(3.0)
+				Sfx.play("stomp", 0.45)
+				g.fx.clods(Vector2(x + face * 58.0, d), -face, 5, 0.7)
+			if k >= at and k < at + 0.17 and randf() < dt * 60.0:  # 긁는 주먹을 따라 흙이 튄다
+				g.fx.clods(Vector2(x + face * lerpf(52.0, -14.0, (k - at) / 0.17), d), -face, 2, 1.0)
+	elif sheet() == "boss20":
+		if k >= 0.38 and was < 0.38:
+			g.shake(3.0)
+			Sfx.play("clank", 0.6)
+			g.fx.claws(Vector2(x + face * 98.0, d), face, 26.0)
+
+
+## 달리는 발이 땅을 찍을 때마다 흙이 튀고 땅이 울린다
+func _gallop(g: Game) -> void:
+	var t := state_len - timer
+	var now := fposmod(anim / TAU, 1.0)
+	for h: Array in HOOVES.get(sheet(), []):
+		if t < CHARGE_BRAKE and fposmod(h[0] - stride, 1.0) < fposmod(now - stride, 1.0):
+			var hand: bool = h[1] > 40.0
+			var at := Vector2(x + face * h[1], d)
+			g.fx.clods(at, -face, 7 if hand else 5, 1.0 if hand else 0.8)
+			if sheet() == "boss10":
+				g.shake(5.0 if hand else 3.0)
+				Sfx.play("stomp", 0.55 if hand else 0.35)
+			else:
+				g.shake(2.6)
+				Sfx.play("stomp", 0.3)
+				if hand:
+					g.fx.claws(at, face, 34.0)
+	stride = now
+	if t >= CHARGE_BRAKE and t < CHARGE_STOP:  # 앞발을 박고 미끄러진다
+		var hard := 1.0 - (t - CHARGE_BRAKE) / (CHARGE_STOP - CHARGE_BRAKE)
+		if randf() < 0.75:
+			g.fx.clods(Vector2(x + face * (56.0 if sheet() == "boss10" else 92.0), d), face, 2, 0.5 + 0.5 * hard)
+		if sheet() == "boss20" and randf() < 0.4:
+			g.fx.claws(Vector2(x + face * 92.0, d), face, 18.0)
 
 
 ## 차를 끌어내 드는 동안: 바닥을 긁는 불꽃, 떨어지는 유리
@@ -2015,20 +2090,28 @@ func _boss(dist: float, dt: float, g: Game) -> float:
 				cooldown = maxf(cooldown, 0.5)
 				set_state("walk", 0.0)
 		"pre_charge":
+			_paw(dt, g)
 			if timer <= 0.0:
-				set_state("charge", CHARGE_TIME)
+				set_state("charge", RAGE_TIME if enraged() else CHARGE_TIME)
+				anim = TAU * 0.66  # 뒷발로 박차며 나간다
+				stride = 0.66
 				if ape:
 					Sfx.cry(self)
 		"charge":
-			g.shake(1.2)
-			if randf() < dt * 30.0:
-				g.fx.dust(Vector2(x, Data.GROUND + d), 2)
-			if dist < w / 2.0 + 14.0 and same_lane and g.player.y > Data.GROUND - 40.0:
+			var gone := state_len - timer
+			var pace := RAGE_SPEED if enraged() else (charged(gone) - charged(gone - dt)) / dt
+			if enraged():
+				g.shake(1.2)
+				if randf() < dt * 30.0:
+					g.fx.dust(Vector2(x, Data.GROUND + d), 2)
+			else:
+				_gallop(g)
+			if pace > 60.0 and dist < w / 2.0 + 14.0 and same_lane and g.player.y > Data.GROUND - 40.0:
 				g.hurt_player(dmg, x, self)
 			if timer <= 0.0:
-				cooldown = 2.2 * rest
+				cooldown = (2.2 if enraged() else 1.9) * rest
 				set_state("walk", 0.0)
-			return face * (370.0 if enraged() else CHARGE_SPEED)
+			return face * pace
 		"pre_stomp":
 			if timer <= 0.0:
 				g.shake(12.0 if ape else 9.0)

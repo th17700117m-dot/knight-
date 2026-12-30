@@ -67,7 +67,7 @@ func part(p: Vector2, v: Vector2, col: Color, size: float, life: float, opt := {
 
 ## 새 밤: 전날의 흔적을 모두 지운다
 func reset() -> void:
-	for list: Array in [parts, bursts, splats, strikes, goos, drips, quakes, heaves, puffs, stomps, stones, brands, frosts, flakes, stains, scorches, gashes, coils, balls, hits, lights, rings, nums, ghosts, corpses, arrows, pieces, cracks, junk, flashes, brass]:
+	for list: Array in [parts, bursts, splats, strikes, goos, drips, quakes, heaves, puffs, stomps, gouges, stones, brands, frosts, flakes, stains, scorches, gashes, coils, balls, hits, lights, rings, nums, ghosts, corpses, arrows, pieces, cracks, junk, flashes, brass]:
 		list.clear()
 	aids.clear()
 	flare = {}
@@ -1636,6 +1636,7 @@ func _draw_ground() -> void:
 	_draw_frosts()
 	_draw_quakes()
 	_draw_craters()
+	_draw_gouges()
 	_draw_pools()
 	_draw_brands()
 	_draw_gashes()
@@ -2073,6 +2074,56 @@ func dig(at: Vector2) -> void:
 		part(p + Vector2(side * 7.0, randf_range(-3, 1)), Vector2(side * randf_range(18, 62), -randf_range(40, 135)), DIRT[i % 5], 1.0 if i % 4 else 2.0, randf_range(0.35, 0.8), {"grav": 460.0, "floor": p.y + randf_range(-5, 6)})
 
 
+const GRIT := [Color("1f2526"), Color("39423f"), Color("57625d"), Color("7b8780"), Color("a4aea4")]  ## 실내 바닥의 부스러기
+
+
+## 큰 발이 땅을 박찬 자리: 흙덩이가 한쪽으로 튀고 먼지가 낮게 밀린다
+func clods(at: Vector2, side: int, n: int, hard: float) -> void:
+	var p := Vector2(at.x, Data.GROUND + at.y)
+	for i in n:
+		part(p + Vector2(randf_range(-7, 7), randf_range(-4, 2)), Vector2(side * randf_range(20, 150), -randf_range(50, 170)) * hard, (DIRT if g.backdrop.stage == 0 else GRIT)[1 + i % 4], [2.0, 1.0, 3.0, 1.0, 2.0][i % 5], randf_range(0.35, 0.7), {"grav": 520.0, "bounce": true, "floor": p.y + randf_range(-6, 7)})
+	for i in 1 + n / 3:
+		puffs.append({"p": p + Vector2(randf_range(-9, 9), randf_range(-4, 5)), "v": Vector2(side * randf_range(20, 130), randf_range(-12, 4)) * hard, "t": 0.0, "life": randf_range(0.4, 0.75), "r": randf_range(4.0, 7.0) * hard})
+	if n > 4:
+		scatter(p, 2, 8.0, 0.55 * hard)
+
+
+const GOUGE_TIME := 6.0
+const GOUGE := [Color("14100f"), Color("241d1a"), Color("7d705f")]  ## 파인 속, 가장자리, 일어난 턱
+const EMBER := [Color("fff6d0"), Color("ffd070"), Color("ff9a30"), Color("c8501c")]
+var gouges: Array[Dictionary] = []  ## 뼈 손톱이 할퀸 바닥 {at, face, long, t, seed}
+
+
+## 뼈 손톱이 바닥을 찍고 끌린다: 불꽃이 튀고 세 줄로 파인다
+func claws(at: Vector2, face: int, long: float) -> void:
+	var p := Vector2(at.x, Data.GROUND + at.y).round()
+	if gouges.size() > 24:
+		gouges.pop_front()
+	gouges.append({"at": p, "face": face, "long": long, "t": 0.0, "seed": randi() % 97})
+	for i in 11:
+		var hot := i % 4
+		part(p + Vector2(randf_range(-6, 6), randf_range(-5, 3)), Vector2(-face * randf_range(30, 190), -randf_range(20, 150)), EMBER[hot], 2.0 if hot < 2 else 1.0, randf_range(0.16, 0.42), {"grav": 420.0, "bounce": true, "floor": p.y + randf_range(-4, 6)})
+	light(p + Vector2(0, -6), 34.0, Color(1.0, 0.7, 0.35, 0.5), 0.1)
+
+
+## 손톱 셋이 판 홈. 가운데가 두껍고 끝이 뾰족하며 군데군데 끊긴다
+func _draw_gouges() -> void:
+	for s in gouges:
+		var a := clampf((GOUGE_TIME - s.t) / 1.5, 0.0, 1.0)
+		var long: float = minf(s.long, 6.0 + s.t * 300.0)
+		for k in 3:
+			var reach := int(long * [0.8, 1.0, 0.68][k])
+			for i in reach:
+				if (i * 7 + k * 5 + s.seed) % 13 == 0:
+					continue
+				var u := float(i) / reach
+				var thick := 1 + int(2.4 * sin(pow(u, 0.7) * PI))
+				var q := Vector2(s.at.x - s.face * i, s.at.y - 5 + k * 4 + int(u * (k - 1) * 2.0))
+				ground.draw_rect(Rect2(q, Vector2(1, thick)), Color(GOUGE[0 if u < 0.7 else 1], a))
+				if thick > 1 and (i + k) % 3 != 0:
+					ground.draw_rect(Rect2(q + Vector2(0, thick), Vector2.ONE), Color(GOUGE[2], a * 0.7))
+
+
 ## 땅속에서 터졌다: 흙기둥이 곧게 솟고 바닥이 패인다
 func erupt(at: Vector2) -> void:
 	var p := Vector2(at.x, Data.GROUND + at.y)
@@ -2108,6 +2159,9 @@ func scatter(at: Vector2, n: int, wide: float, hard: float) -> void:
 func _stones(dt: float) -> void:
 	for q in stomps:
 		q.t += dt
+	for q in gouges:
+		q.t += dt
+	gouges = gouges.filter(func(q): return q.t < GOUGE_TIME)
 	stomps = stomps.filter(func(q): return q.t < (STOMP_TIME if q.look >= 0 else 1.0))
 	for s in stones:
 		s.t += dt
