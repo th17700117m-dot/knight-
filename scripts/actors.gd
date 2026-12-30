@@ -771,6 +771,8 @@ func _zombie_body(z: Zombie) -> void:
 		_car_in_hands(z)  # 아직 뒤쪽 길가에 있다
 		car = false
 	_body(skin, row, z.frame(), feet, z.face, tint, white, size)
+	if id == "final2":
+		_rake(z, feet)
 	if car:
 		_car_in_hands(z)
 	if z.loot > 0:  # 훔친 돈다발을 꼭 쥐고 뛴다
@@ -782,6 +784,43 @@ func _zombie_body(z: Zombie) -> void:
 		Holds.draw(self, Zombie.RIFLE, z.rifle_pose(), z.gun_at(), z.face, white, 2)
 	if windup and z.state != "pre_leap":
 		Ui.outlined(self, Vector2(z.x, z.y + z.d - z.h - 8), "!", Color("ff5040"), Ui.FONT, Ui.SIZE)
+
+
+const SAWED := [Color("4a1018"), Color("8c8f98"), Color("c4ccd4"), Color("ffffff")]
+const RAKED := [Color("3a0c14"), Color("7e1c26"), Color("c08870"), Color("f8ecd0")]
+
+
+## 반반 좀비의 톱날과 손톱이 지나간 자국. 길은 tools/half.py 가 자세에서 그대로 잰 것이다
+func _rake(z: Zombie, feet: Vector2) -> void:
+	var now := z.half_beat()
+	if not HalfTrail.PATHS.has(now[0]):
+		return
+	var way: Dictionary = HalfTrail.PATHS[now[0]]
+	var at: float = now[1]
+	var rate: float = now[2]  # 1초에 지나는 칸 수
+	var last: float = way.to
+	if at < way.from or at > last + 0.13 * rate:
+		return
+	var gone := clampf((at - last) / (0.13 * rate), 0.0, 1.0)
+	var end := minf(floorf(at) + 0.2, last)  # 몸 그림은 칸마다 끊어 움직이므로 자국도 손보다 앞서지 않는다
+	draw_set_transform(feet.round(), 0.0, Vector2(z.face, 1))
+	for n in way.paths.size():
+		var path: Array = way.paths[n]
+		var outer := PackedVector2Array()
+		var inner := PackedVector2Array()
+		var hidden := []
+		for i in 41:
+			var q := i / 40.0
+			var k := clampf((maxf(way.from, end - (0.1 if now[0] == "whip" else 0.085) * rate * (1.0 - q)) - way.from) / (last - way.from), 0.0, 1.0) * 48.0
+			var j := mini(47, int(k))
+			var a := Vector2(path[j * 4], path[j * 4 + 1]).lerp(Vector2(path[j * 4 + 4], path[j * 4 + 5]), k - j)
+			var b := Vector2(path[j * 4 + 2], path[j * 4 + 3]).lerp(Vector2(path[j * 4 + 6], path[j * 4 + 7]), k - j)
+			outer.append(Vector2(b.x, minf(b.y, 3.0)))
+			inner.append(b.lerp(a, (1.0 if way.paths.size() == 1 else 0.8) * sin(minf(1.0, q * 1.12) * PI * 0.62)))
+			inner[-1].y = minf(inner[-1].y, 3.0)
+			hidden.append(b.y > 1.0 and a.y > -8.0)  # 바닥에 눌린 토막은 긁힌 자국이 대신한다
+		Swath.draw(self, "half%d" % n, int(at * 8.0) + n * 997, outer, inner, hidden, SAWED if way.paths.size() == 1 else RAKED, 0.7, gone)
+	draw_set_transform(Vector2.ZERO)
 
 
 ## 보호막: 몸을 감싸는 얇은 막. 두 번 남으면 노랑, 한 번 남으면 파랑

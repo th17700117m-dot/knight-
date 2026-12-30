@@ -1,9 +1,9 @@
 class_name Swath
 ## 휘두른 자국을 도트로 찍는다. 날 쪽은 밝고 또렷하고, 뒤로 갈수록 결을 따라 찢어지며 가늘어진다
 
-const W := 320  ## 몸을 가운데 둔 판의 크기
+const W := 440  ## 몸을 가운데 둔 판의 크기
 const H := 260
-const MID := Vector2(160, 170)
+const MID := Vector2(220, 170)
 
 static var kept := {}  ## 그리는 이마다 마지막으로 찍은 판 {step, runs}
 

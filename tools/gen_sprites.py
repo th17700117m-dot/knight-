@@ -17,6 +17,7 @@ import numpy as np
 import apes
 import armory
 import doctor
+import half
 from sculpt import Beast, tinted
 import giants
 import birds
@@ -2450,7 +2451,7 @@ if __name__ == "__main__":
     import dark
     dark.bake(me)
     doctor.doctor(me)
-    doctor.half(me)
+    half.bake(me)
     import monster
     monster.bake(me)
     items()

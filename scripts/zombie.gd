@@ -173,11 +173,16 @@ func turning() -> bool:
 	return stage == 2 and state == "morph" and not cried
 
 
+## 반반 좀비의 등이 터져 괴물이 기어 나오기 직전까지
+func splitting() -> bool:
+	return stage == 3 and state == "morph" and state_len - timer < MORPH_SPLIT
+
+
 func sheet() -> String:
 	if type == "boss":
 		return "boss20" if kind == 20 else "boss10"
 	if type == "final":
-		return "final1" if turning() else "final%d" % stage
+		return "final1" if turning() else "final2" if splitting() else "final%d" % stage
 	return type + "_low" if crawl else type
 
 
@@ -239,7 +244,7 @@ func frame() -> int:
 	if big() and state in ["slam", "tremble", "hurl"] or big() and strike > 0.0 and (att == 9 or type == "fused"):
 		return _big_frame(s)
 	if turning():
-		return s.turn + along(s.turns, (state_len - timer) / (state_len - MORPH_CRY))
+		return s.turn + along(s.turns, (state_len - timer) / (state_len - MORPH_RISE))
 	if type == "final" and stage == 1:
 		if state == "roll":
 			return s.roll + along(s.rolls, 1.0 - timer / maxf(state_len, 0.01))
@@ -339,7 +344,7 @@ func _monster_frame(s: Dictionary) -> int:
 			return s.smash + 2 + along(s.smashes - 2, 1.0 - strike / strike_len)
 		return (s.claw if att == 3 else s.slash) + 5 + along(s.slashes - 5, 1.0 - strike / strike_len)
 	match state:
-		"morph": return s.rise + along(s.rises, k)
+		"morph": return s.rise + along(s.rises, (state_len - timer - MORPH_SPLIT) / (state_len - MORPH_SPLIT))
 		"pre_charge": return s.ready + along(s.readies, k)
 		"charge": return s.run + posmod(int(anim / TAU * s.step), s.step)
 		"pre_stomp": return s.raise + along(s.raises, k / 0.86) if k < 0.86 else s.smash + along(2, (k - 0.86) / 0.14)
@@ -937,7 +942,7 @@ func tick(dt: float, g: Game) -> void:
 		"final":
 			dodge_cd = maxf(0.0, dodge_cd - dt)
 			match "morph" if state == "morph" else str(stage):
-				"morph": _morphing(g)
+				"morph": _morphing(dt, g)
 				"1": move = _human(dist, dt, g)
 				"2": move = _half(dist, dt, g)
 				"3": move = _boss(dist, dt, g)
@@ -1534,6 +1539,8 @@ func _hover() -> void:
 
 
 const MORPH_CRY := 0.5  ## 변신이 끝나기 이만큼 전에 울부짖는다
+const MORPH_RISE := 1.3  ## 의사의 껍질을 찢고 반반 좀비가 일어서는 시간
+const MORPH_SPLIT := 1.2  ## 반반 좀비의 등이 부풀다 터지기까지
 
 
 ## 체력이 1/3 줄 때마다 다음 단계로 변한다
@@ -1542,25 +1549,34 @@ func morph(g: Game) -> void:
 	burn = 0.0
 	y = Data.GROUND
 	vy = 0.0
-	set_state("morph", 2.0)
+	strike = 0.0
+	rush_t = 0.0
+	set_state("morph", 2.8 if stage == 2 else 3.0)
 	cried = false
-	if stage == 3:
-		g.fx.burst(Vector2(x, d), 70.0)  # 반쪽의 몸이 터져 안에서 기어 나온다
-		Sfx.play("burst")
+	_fit()
 	g.hud.radio(Data.FINAL_LINES[stage - 2])
 	g.shake(10.0)
 	g.shots.clear()
 	Sfx.play("roar")
 
 
-func _morphing(g: Game) -> void:
+func _morphing(dt: float, g: Game) -> void:
+	var t := state_len - timer
 	g.shake(2.0)
 	if randf() < 0.4:
 		g.fx.blood(center(), Vector2.UP.rotated(randf_range(-1.2, 1.2)), 3, d)
-	if timer <= MORPH_CRY and not cried:  # 껍질이 터져 나가며 울부짖는다
+	if stage == 2 and not cried and timer <= MORPH_RISE:  # 의사의 껍질이 터져 나간다
 		cried = true
 		_fit()
 		g.explode(Vector2(x, d), 80.0, 40.0, 0.0, {"gore": true})
+		Sfx.play("burst")
+	elif stage == 3 and not cried and t >= MORPH_SPLIT:  # 반쪽의 몸이 터져 안에서 기어 나온다
+		cried = true
+		_fit()
+		g.fx.burst(Vector2(x, d), 70.0)
+		g.explode(Vector2(x, d), 80.0, 40.0, 0.0, {"gore": true})
+		Sfx.play("burst")
+	if timer <= MORPH_CRY and timer + dt > MORPH_CRY:
 		Sfx.play("roar")
 		g.howl.burst(self, 1.1)
 	if timer <= 0.0:
@@ -1716,6 +1732,10 @@ func gun_at() -> Vector2:
 
 ## 2단계: 메스 부채, 바닥을 훑는 팔, 약병, 제 목에 놓는 주사. 몸을 날리는 기술은 둘뿐이고 잇달아 쓰지 않는다
 const HALF_PLAN := ["fan", "whip", "vial", "pre_leap", "fan", "inject", "whip", "pre_charge"]
+const HALF_TIME := {"fan": 1.0, "whip": 1.2, "vial": 1.0, "pre_leap": 0.42, "inject": 1.6, "pre_charge": 0.75}
+const HALF_THROW := 0.667  ## 손을 놓는 순간
+const HALF_LAND := 0.55  ## 덮친 자리에서 몸을 일으키는 시간
+const HALF_SKID := 0.45  ## 돌진 끝에 미끄러지는 시간
 
 
 func _half(dist: float, dt: float, g: Game) -> float:
@@ -1728,20 +1748,23 @@ func _half(dist: float, dt: float, g: Game) -> float:
 		g.fx.part(center() + Vector2(randf_range(-9, 9), randf_range(-16, 14)), Vector2(randf_range(-6, 6), randf_range(-34, -16)), [Color("b01c34"), Color("7c1424"), Color("d8505c")].pick_random(), 1.0, 0.5, {"grav": -20.0})
 	match state:
 		"walk":
-			if dist < 56.0 and same_lane and cooldown <= 0.8 * rest:
-				set_state("pre_slash", 0.3)
+			_tread(g)
+			if dist < 64.0 and same_lane and cooldown <= 0.8 * rest:
+				var turn := 2 if att != 2 else 0  # 톱과 큰 손을 번갈아 쓴다
+				set_state("pre_slash", 0.34)
+				att = turn
 				return 0.0
 			if cooldown <= 0.0:
 				attack_no = pin if pin > 0 else attack_no + 1
 				var pick: String = HALF_PLAN[(attack_no - 1) % HALF_PLAN.size()]
-				set_state(pick, {"fan": 0.95, "whip": 1.15, "vial": 0.95, "pre_leap": 0.42, "inject": 1.5, "pre_charge": 0.6}[pick])
+				set_state(pick, HALF_TIME[pick])
 				Sfx.play("roar", 0.5)
 				return 0.0
 			var pace := 82.0 if rush_t <= 0.0 else 132.0
-			return face * pace if dist > 40.0 else 0.0
+			return face * pace if dist > 46.0 else 0.0
 		"fan":
-			if k >= 0.62 and before < 0.62:
-				var from := Vector2(x + face * 30.0, y + d - 54.0)
+			if k >= HALF_THROW and before < HALF_THROW:
+				var from := Vector2(x + face * 74.0, y + d - 74.0)
 				var to := Vector2(p.x, p.y + p.d - 28.0)
 				for i in [-1, 0, 1]:
 					var v := (to - from).normalized().rotated(i * 0.17) * 430.0
@@ -1750,63 +1773,109 @@ func _half(dist: float, dt: float, g: Game) -> float:
 			if timer <= 0.0:
 				_rest(1.1 * rest)
 		"vial":
-			if k >= 0.62 and before < 0.62:
-				g.vials.append({"from": Vector2(x + face * 16.0, y - 72.0), "d0": d, "to": Vector2(p.x + p.face * (14.0 if p.moving else 0.0), p.d), "t": 0.0, "dmg": dmg})
+			if k > 0.22 and k < HALF_THROW and randf() < dt * 14.0:  # 병 주둥이로 약이 샌다
+				g.fx.part(Vector2(x + face * (52.0 if k < 0.5 else 6.0), y + d - (88.0 if k < 0.5 else 34.0)), Vector2(randf_range(-10, 10), 20), [Color("e8b878"), Color("b87838"), Color("7a4a26")].pick_random(), randf_range(1, 2), 0.6, {"grav": 340.0, "floor": Data.GROUND + d})
+			if k >= HALF_THROW and before < HALF_THROW:
+				g.vials.append({"from": Vector2(x + face * 46.0, y - 128.0), "d0": d, "to": Vector2(p.x + p.face * (14.0 if p.moving else 0.0), p.d), "t": 0.0, "dmg": dmg})
 				Sfx.play("swing", 0.8)
 			if timer <= 0.0:
 				_rest(1.0 * rest)
 		"whip":  # 팔이 늘어나 바닥을 훑는다. 뛰면 피한다
-			if k >= 0.5 and before < 0.5:
+			if k >= 0.14 and before < 0.14:  # 어깨와 팔꿈치가 빠진다
+				Sfx.play("burst", 0.35)
+				g.fx.claws(Vector2(x - face * 84.0, d), -face, 16.0)
+			if k >= 0.54 and before < 0.54:
 				Sfx.play("swing")
 				Sfx.play("dash", 0.8)
-			if k >= 0.55 and before < 0.55:
-				g.shake(3.0)
-				for i in 7:
-					g.fx.part(Vector2(x + face * (50.0 + i * 20.0), Data.GROUND + d - 1.0), Vector2(face * randf_range(20, 90), randf_range(-70, -20)), [Color("585250"), Color("787066"), Color("9a8f82")].pick_random(), randf_range(1, 2), 0.4, {"grav": 300.0, "floor": Data.GROUND + d})
-			if k >= 0.55 and k < 0.68 and (p.x - x) * face > -6.0 and dist < Data.WHIP_REACH and absf(p.d - d) < Data.WHIP_LANE and p.y > Data.GROUND - 18.0:
+			if k >= 0.6 and before < 0.6:
+				g.shake(5.0)
+				Sfx.play("stomp", 0.7)
+				g.fx.claws(Vector2(x + face * 190.0, d), face, 96.0)
+				g.fx.chop(Vector2(x + face * 170.0, d), face)
+				for i in 4:
+					g.fx.clods(Vector2(x + face * (74.0 + i * 30.0), d), face, 3, 0.7)
+			if k > 0.68 and k < 0.9 and randf() < dt * 40.0:  # 손톱이 바닥을 긁으며 돌아온다
+				g.fx.clods(Vector2(x + face * lerpf(176.0, 60.0, (k - 0.68) / 0.22), d), -face, 1, 0.5)
+			if k >= 0.59 and k < 0.72 and (p.x - x) * face > -6.0 and dist < Data.WHIP_REACH and absf(p.d - d) < Data.WHIP_LANE and p.y > Data.GROUND - 18.0:
 				g.hurt_player(dmg * 0.8, x, self)
 			if timer <= 0.0:
 				_rest(1.1 * rest)
 		"inject":  # 다 밀어 넣기 전에 머리를 맞으면 끊긴다 (flinch)
-			if k >= 0.36 and before < 0.36:
+			if k >= 0.38 and before < 0.38:
 				Sfx.play("reload", 0.6)
-				g.fx.blood(mouth() + Vector2(0, 8), Vector2(face, -0.6), 3, d)
-			if k >= 0.7 and before < 0.7:
+				g.fx.blood(mouth() + Vector2(-face * 8.0, 10), Vector2(face, -0.6), 5, d)
+			if k > 0.4 and k < 0.72:  # 약이 돌며 온몸이 떨리고 핏방울이 배어 나온다
+				g.shake(1.4)
+				if randf() < dt * 22.0:
+					g.fx.blood(center() + Vector2(randf_range(-14, 14), randf_range(-20, 10)), Vector2(randf_range(-0.6, 0.6), -0.7), 1, d)
+			if k >= 0.72 and before < 0.72:
 				rush_t = Data.RUSH_TIME
 				Sfx.play("roar", 0.9)
 				g.howl.burst(self, 0.8)
+				g.fx.meat(center(), Vector2(0, -90), d, 3)
 			if timer <= 0.0:
 				_rest(0.4)
 		"reel":
+			if k <= dt / state_len * 1.5:  # 놓친 주사기가 바닥에 깨진다
+				g.fx.glass(Vector2(x + face * 30.0, d))
 			if timer <= 0.0:
 				_rest(1.2)
 		"pre_slash":
 			if timer <= 0.0:
 				Sfx.play("swing")
-				hitting(0.32)
-				g.fx.slash(center(), face, 58.0)
-				if dist < 66.0 and same_lane and p.y > Data.GROUND - 26.0:
+				hitting(0.36)
+				if dist < (78.0 if att == 2 else 70.0) and same_lane and p.y > Data.GROUND - 26.0:
 					g.hurt_player(dmg * 0.8, x, self)
+				if att == 2:
+					g.fx.claws(Vector2(x + face * 34.0, d), face, 52.0)
 				cooldown = 1.3 * rest
 				set_state("walk", 0.0)
 		"pre_charge":
+			for q: float in [0.27, 0.7]:  # 큰 손으로 바닥을 두 번 긁는다
+				if k >= q and before < q:
+					g.shake(3.0)
+					Sfx.play("stomp", 0.4)
+					g.fx.claws(Vector2(x + face * 48.0, d), face, 34.0)
+					g.fx.clods(Vector2(x + face * 40.0, d), -face, 6, 0.9)
 			if timer <= 0.0:
-				set_state("charge", 0.7)
+				set_state("charge", 0.75)
+				stride = 0.0
 				Sfx.play("roar", 0.5)
+				g.fx.gust(Vector2(x, d), -face, 0.8)
 		"charge":
-			if randf() < dt * 24.0:
-				g.fx.dust(Vector2(x, Data.GROUND + d), 1)
-			if dist < 32.0 and same_lane and p.y > Data.GROUND - 24.0:
+			var now := fposmod(anim / TAU, 1.0)
+			for h: Array in HALF_HOOVES:
+				if fposmod(h[0] - stride, 1.0) < fposmod(now - stride, 1.0):
+					g.fx.clods(Vector2(x + face * h[1], d), -face, 6, 0.9)
+					g.shake(3.4 if h[1] > 40.0 else 2.2)
+					Sfx.play("stomp", 0.5 if h[1] > 40.0 else 0.3)
+					if h[1] > 40.0:
+						g.fx.claws(Vector2(x + face * h[1], d), face, 30.0)
+			stride = now
+			if dist < 40.0 and same_lane and p.y > Data.GROUND - 24.0:
 				g.hurt_player(dmg, x, self)
 			if timer <= 0.0:
-				_rest(1.6 * rest)
+				set_state("skid", HALF_SKID)
+				Sfx.play("clank", 0.5)
 			return face * 340.0
+		"skid":  # 두 발과 손톱을 박고 미끄러진다
+			if k < 0.6 and randf() < dt * 60.0:
+				g.fx.clods(Vector2(x + face * 52.0, d), face, 2, 0.9 - k)
+			if k < 0.55 and randf() < dt * 26.0:
+				g.fx.claws(Vector2(x + face * 60.0, d), face, 16.0)
+			if dist < 40.0 and same_lane and k < 0.3 and p.y > Data.GROUND - 24.0:
+				g.hurt_player(dmg, x, self)
+			if timer <= 0.0:
+				_rest(1.2 * rest)
+			return face * 300.0 * pow(maxf(0.0, 1.0 - k / 0.6), 1.5)
 		"pre_leap":
 			if timer <= 0.0:
 				leap_from = Vector2(x, d)
 				leap_to = Vector2(p.x, p.d)
 				set_state("air", LEAP_AIR)
 				Sfx.play("jump")
+				g.fx.clods(Vector2(x, d), -face, 8, 1.0)
+				g.fx.dust_ring(Vector2(x, Data.GROUND + d), 40.0, 9)
 		"air":
 			# 절반까지는 플레이어를 따라가고, 그 뒤엔 떨어질 자리가 정해진다
 			if k < 0.5:
@@ -1816,19 +1885,35 @@ func _half(dist: float, dt: float, g: Game) -> float:
 			y = Data.GROUND - sin(k * PI) * 130.0
 			if timer <= 0.0:
 				y = Data.GROUND
-				g.shake(8.0)
+				g.shake(9.0)
 				g.fx.quake(Vector2(x, d))
+				for q: float in [-1.0, 1.0]:  # 두 팔이 함께 찍은 자리
+					g.fx.claws(Vector2(x + q * 52.0, d), int(q), 40.0)
+				g.fx.dust_ring(Vector2(x, Data.GROUND + d), 70.0, 14)
 				Sfx.play("stomp")
 				if Game.floor_dist(Vector2(x, d), p.x, p.d) < LEAP_HIT and p.on_ground():
 					g.hurt_player(dmg, x, self)
-				att = 1
-				hitting(0.4)
-				_rest(1.6 * rest)
+				set_state("land", HALF_LAND)
+		"land":
+			if timer <= 0.0:
+				_rest(1.1 * rest)
 	return 0.0
 
 
 const LEAP_AIR := 0.85
 const LEAP_HIT := 52.0
+## 달리는 한 바퀴에서 땅을 찍는 때와 자리 (tools/half.py 의 gallop)
+const HALF_HOOVES := [[0.0, 66.0], [0.6, 12.0], [0.69, 4.0]]
+
+
+## 괴물 발이 땅을 디딜 때마다 먼지가 인다
+func _tread(g: Game) -> void:
+	var now := fposmod(anim / TAU, 1.0)
+	if still_t < 0.05 and fposmod(0.38 - stride, 1.0) < fposmod(now - stride, 1.0):
+		g.fx.dust(Vector2(x + face * 14.0, Data.GROUND + d), 4)
+		g.shake(1.6)
+		Sfx.play("stomp", 0.22)
+	stride = now
 
 
 func _rest(sec: float) -> void:
@@ -1836,19 +1921,32 @@ func _rest(sec: float) -> void:
 	set_state("walk", 0.0)
 
 
+## 지금 자세: [묶음, 그 안의 몇째 칸 (소수), 1초에 지나는 칸]. 휘두른 자국이 이것을 따른다
+func half_beat() -> Array:
+	if strike > 0.0:
+		return ["swipe" if att == 2 else "attack", 7.0 + (1.0 - strike / strike_len) * 7.0, 7.0 / strike_len]
+	if state == "whip":
+		return ["whip", (1.0 - timer / maxf(state_len, 0.01)) * 26.0, 26.0 / state_len]
+	if state == "pre_slash":
+		return ["swipe" if att == 2 else "attack", (1.0 - timer / maxf(state_len, 0.01)) * 7.0, 7.0 / state_len]
+	return ["", 0.0, 1.0]
+
+
 func _half_frame(s: Dictionary) -> int:
 	var k := 1.0 - timer / maxf(state_len, 0.01)
+	var swing: int = s.swipe if att == 2 else s.attack
 	if strike > 0.0:
-		var t := 1.0 - strike / strike_len
-		return s.leap + 14 + along(7, t) if att == 1 else s.attack + 7 + along(7, t)
+		return swing + 7 + along(7, 1.0 - strike / strike_len)
 	match state:
-		"fan", "vial", "whip", "inject", "reel": return s[state] + along(s[state + "s"], k)
-		"morph": return s.roar + 7 + along(s.roars - 7, 1.0 - timer / MORPH_CRY)
-		"pre_slash": return s.attack + along(7, k)
-		"pre_charge": return s.leap + along(5, k)
-		"charge": return s.run + posmod(int((state_len - timer) * 34.0), 16)
-		"pre_leap": return s.leap + along(6, k)
-		"air": return s.leap + 6 + along(8, k)
+		"fan", "vial", "whip", "inject", "reel", "skid", "air", "land": return s[state] + along(s[state + "s"], k)
+		"morph":
+			if stage == 3:  # 등이 터지기 직전까지 부푼다
+				return s.split + along(s.splits, (state_len - timer) / MORPH_SPLIT)
+			return s.rise + along(s.rises, 1.0 - timer / MORPH_RISE)
+		"pre_slash": return swing + along(7, k)
+		"pre_charge": return s.ready + along(s.readies, k)
+		"charge": return s.run + posmod(int(anim / TAU * s.step), s.step)
+		"pre_leap": return s.sink + along(s.sinks, k)
 	if still_t > 0.12:
 		return s.idle + int(idle_t * 0.5 * s.idles) % int(s.idles)
 	return posmod(int(anim / TAU * s.walk), s.walk)

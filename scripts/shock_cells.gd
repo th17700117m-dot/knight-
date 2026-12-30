@@ -1,5 +1,5 @@
-class_name BurstCells
-## tools/gen_burst.py 가 만든 파일. 손으로 고치지 않는다.
+class_name ShockCells
+## tools/gen_shock.py 가 만든 파일. 손으로 고치지 않는다.
 
 const FRAMES := 12
 const DATA := {  ## 그림: 가운데 자리 x, y, 칸마다 (x, y, 폭, 높이, 칸 안의 자리 x, y)

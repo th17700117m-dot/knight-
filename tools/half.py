@@ -5,6 +5,7 @@
 두 반은 깨끗이 나뉘지 않는다. 가슴이 세로로 벌어져 갈비뼈가 맞물리고, 살 가닥이 가운을 물고 늘어난다.
 살과 뼈와 가운의 색은 마지막 모습(monster.py)의 것을 그대로 쓴다."""
 import math
+from pathlib import Path
 
 import numpy as np
 
@@ -464,12 +465,55 @@ def shake(q, i, k=1.0):
     return P(q, lean=q["lean"] + 0.03 * k * w, nod=q["nod"] + 0.05 * k * w, hip=(q["hip"][0] + 0.6 * k * w, q["hip"][1]), arm=(q["arm"][0] + 0.03 * k * w, q["arm"][1] - 0.05 * k * w, q["arm"][2]), beat=q["beat"] + i)
 
 
+WAYS = {}  # 이름마다 (칸, 소수도 된다) -> 자세
+
+
+def edge(q, kind):
+    """휘두르는 끝이 지나는 자리 [안쪽, 바깥쪽]. saw: 톱날, claw: 큰 손의 손가락 셋"""
+    q = P(q)
+    on = spine_(q)
+    if kind == "saw":
+        a, b = q["hand"]
+        w = polar(polar(on(0.86, 10), a, 18), b, 22)
+        return [(polar(w, b + 0.12, 14), polar(w, b + 0.12, 38))]
+    if q["path"]:
+        line = curve([on(0.98, -17)] + [tuple(v) for v in q["path"]], 8)
+        w, b = line[-1], math.atan2(line[-1][0] - line[-4][0], line[-1][1] - line[-4][1])
+    else:
+        a, b, _ = q["arm"]
+        w = polar(polar(on(0.98, -17), a, 42), b, 44)
+    return [(polar(w, b + t, 16), polar(w, b + t, n)) for t, n in ((0.42, 34), (0.08, 38), (-0.28, 34))]
+
+
+def trails(path):
+    """scripts/half_trail.gd: 휘두른 자국이 지날 자리. 칸 from 부터 to 까지 48 토막"""
+    poses()
+    out = []
+    for name, kind, a, b in (("attack", "saw", 5.6, 9.2), ("swipe", "claw", 6.4, 10.2), ("whip", "claw", 14.1, 16.2)):
+        rows = [edge(WAYS[name](a + (b - a) * i / 48), kind) for i in range(49)]
+        if name == "whip":  # 등 뒤에서 머리 위로 크게 넘어온다. 칸 사이를 곧게 이으면 몸을 뚫는다
+            first, last = edge(WAYS[name](14), kind), edge(WAYS[name](16), kind)
+            mid = (6.0, -58.0)
+
+            def turn(p, k):
+                a0, a1 = [math.atan2(v[1] - mid[1], v[0] - mid[0]) for v in p]
+                a0, a1 = a0 % math.tau, a1 % math.tau + math.tau
+                r0, r1 = [math.hypot(v[0] - mid[0], v[1] - mid[1]) for v in p]
+                t, r = a0 + (a1 - a0) * k, (r0 + (r1 - r0) * k) * (1 - 0.3 * math.sin(k * math.pi))
+                return (mid[0] + math.cos(t) * r, mid[1] + math.sin(t) * r)
+            rows = [[tuple(turn((f[j], l[j]), i / 25 * 0.86 if i <= 25 else 0.86 + (i - 25) / 23 * 0.14) for j in (0, 1)) for f, l in zip(first, last)] for i in range(49)]
+        fingers = [[round(v, 1) for r in rows for p in r[k] for v in p] for k in range(len(rows[0]))]
+        out.append('\t"%s": {"from": %s, "to": %s, "paths": %s},' % (name, a, b, fingers))
+    path.write_text("class_name HalfTrail\n## tools/half.py 가 만든 반반 좀비의 휘두른 자국 길. 손으로 고치지 않는다. 토막마다 [안쪽 x, y, 바깥쪽 x, y]\n\nconst PATHS := {\n%s\n}\n" % "\n".join(out))
+
+
 def poses():
     out = []
     SETS.clear()
 
     def add(name, count, at, hold=None):
         SETS[name] = len(out)
+        WAYS[name] = at
         if count[0]:
             SETS[count[0]] = count[1]
         for i in range(count[1]):
@@ -576,6 +620,7 @@ def poses():
 
 
 def bake(G):
+    trails(Path(__file__).resolve().parent.parent / "scripts" / "half_trail.gd")
     made = G.many([(draw, (q,)) for q in poses()])
     G.SETS["final2"] = dict(SETS)
     G.HIT["final2"] = [[[G.box(*r) for r in hits] for _, hits in made]]

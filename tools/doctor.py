@@ -1,4 +1,4 @@
-"""30일 의사 세 단계. flat.py의 붓으로 평평한 색면만 써서 그린다. gen_sprites.py 가 부른다.
+"""30일 의사의 첫 단계. flat.py의 붓으로 평평한 색면만 써서 그린다. gen_sprites.py 가 부른다.
 뼈대(Man)와 자세는 gen_sprites.py 의 것을 그대로 쓴다. 게임의 총 자리와 맞는 상자가 거기서 나온다."""
 import math
 
@@ -272,6 +272,71 @@ def doctor_cell(G, legs, lean, back, sway, turn=None, jolt=0.0, roll=None):
     return c.image(), m.hit()
 
 
+FACE2 = {**FACE, "R": "#b27a78", "r": "#8a4e56", "q": "#5c2f3a", "Q": "#2c121a", "B": "#ece2c6", "v": "#c8baa0", "F": "#ff3a22", "Y": "#ffd890", "x": "#5c0f18", "X": "#a8222a", "u": "#8c2f34"}
+
+
+# 왼쪽은 살이 벗겨져 이가 드러난 괴물, 오른쪽은 안경을 쓴 의사
+HEAD2 = [
+    "..B..............",
+    "..vB.............",
+    "...vBqq.HHHh.....",
+    "..qRvrrQhhHHh....",
+    ".qRRrrrQxhhhHSS..",
+    ".rRrruurQhhhsSSs.",
+    "qRrruXurxhhdssSs.",
+    "rrrquurQXhdsKKKKs",
+    "rrQQQQrrQxoooWWos",
+    "rqQFFYQrxQsoWwwoS",
+    "rrQQFFQqQXsoWwgoSS",
+    "qrrQQQruxQssooos.S",
+    ".qrruruqQxsskssss",
+    ".qBvBvBQxXssKKKk.",
+    "..QvQvQvQxskkss..",
+    "..qBuBuBxQsssss..",
+    "...qqrrqQxkkk....",
+]
+
+
+def torn_arm(c, s, a, b, up, fore, ws, ink, hand, fingers=4):
+    """부풀어 오른 괴물 팔: 어깨에서 손목까지 한 덩어리. 살이 갈라져 근육이 보이고 팔꿈치에서 뼈가 나온다"""
+    e = polar(s, a, up)
+    while math.cos(b) > 0 and e[1] + math.cos(b) * (fore + hand * 2.9) > -1:  # 손이 바닥을 뚫지 않게
+        b += 0.04 if b > -0.1 else -0.04
+    w = polar(e, b, fore)
+    side = 1 if math.sin(b - a) >= 0 else -1
+    tip = polar(polar(e, a, ws[2] * 0.7), a - side * 1.0, ws[2] * 2.0)
+    u = polar((0, 0), a - side * 1.0 + math.pi / 2, ws[2] * 0.5)
+    k = polar(e, a - side * 1.0, ws[2] * 0.3)
+    claw(c, w, b, hand, ink, 0.14, 1.0, fingers)
+    c.shape([(k[0] + u[0], k[1] + u[1]), tip, (k[0] - u[0], k[1] - u[1])], BONE, dark=[[k, tip, (k[0] - u[0], k[1] - u[1])]])
+    m = c.limb([s, mid(s, e), e, mid(e, w, 0.36), mid(e, w, 0.75), w], ws, ink, 0.34, 1)
+    # 살가죽이 벗겨진 자리: 가장자리는 톱니로 찢기고 속은 근육 결이다
+    for p, q, r, f0, f1, v0, v1 in ((e, w, ws[3], 0.06, 0.8, -0.5, 0.45),):
+        long, d = math.hypot(q[0] - p[0], q[1] - p[1]), math.atan2(q[1] - p[1], q[0] - p[0])
+        ux, uy = math.cos(d), math.sin(d)
+        z = 1 if ux > 0 else -1  # 빛 받는 쪽이 늘 위로 오게
+
+        def at(f, v):
+            return (p[0] + ux * f * long - uy * v * r * z, p[1] + uy * f * long + ux * v * r * z)
+
+        def edge(k):
+            top = [at(f0 + (f1 - f0) * i / 6, v0 + (0.32 if i % 2 else 0) + 0.5 * abs(i / 6 - 0.5) + k) for i in range(7)]
+            low = [at(f0 + (f1 - f0) * i / 6, v1 - (0.3 if i % 2 == 0 else 0) - 0.4 * abs(i / 6 - 0.4) - k) for i in range(7)]
+            return top + low[::-1]
+        c.fill(edge(-1.0 / r), MEAT.line, m)
+        o = c.mask(edge(0.4 / r)) & m
+        c.px[o] = MEAT.base
+        c.line([at(f0, 0.12), at(f1, 0.0)], MEAT.shade, 1, o)
+        if r > 7:
+            c.line([at(f0 + 0.06, -0.2), at(f1 - 0.1, -0.24)], MEAT.light, 1, o)
+            c.line([at(f0 + 0.1, 0.3), at(f1 - 0.2, 0.22)], MEAT.shade, 1, o)
+    return m
+
+
+def hexed(c):
+    return "#%02x%02x%02x" % tuple(int(v) for v in c)
+
+
 def swell_back(c, m, t, jolt):
     """등이 부풀어 가운을 찢고 나온다. 살덩이와 뼈가시, 늘어진 괴물 팔"""
     (x, y), s = m.hip, m.shoulder
@@ -384,510 +449,3 @@ def sleeves(steps):
             full[k].append(c.image("#0e0c14"))
             bare[k].append(Image.fromarray(np.dstack([c.px, (c.a * 255).astype(np.uint8)]), "RGBA"))
     return full + bare
-
-
-# --- 2단계: 정확히 반 --------------------------------------------------------
-
-FACE2 = {**FACE, "R": "#b27a78", "r": "#8a4e56", "q": "#5c2f3a", "Q": "#2c121a", "B": "#ece2c6", "v": "#c8baa0", "F": "#ff3a22", "Y": "#ffd890", "x": "#5c0f18", "X": "#a8222a", "u": "#8c2f34"}
-# 왼쪽은 살이 벗겨져 이가 드러난 괴물, 오른쪽은 안경을 쓴 의사
-HEAD2 = [
-    "..B..............",
-    "..vB.............",
-    "...vBqq.HHHh.....",
-    "..qRvrrQhhHHh....",
-    ".qRRrrrQxhhhHSS..",
-    ".rRrruurQhhhsSSs.",
-    "qRrruXurxhhdssSs.",
-    "rrrquurQXhdsKKKKs",
-    "rrQQQQrrQxoooWWos",
-    "rqQFFYQrxQsoWwwoS",
-    "rrQQFFQqQXsoWwgoSS",
-    "qrrQQQruxQssooos.S",
-    ".qrruruqQxsskssss",
-    ".qBvBvBQxXssKKKk.",
-    "..QvQvQvQxskkss..",
-    "..qBuBuBxQsssss..",
-    "...qqrrqQxkkk....",
-]
-
-
-def saw(c, hand, d):
-    """절단용 톱: 쇠 손잡이, 두꺼운 등, 굵은 톱니"""
-    n, e = polar(hand, d + 1.0, 3), polar(hand, d + 1.1, 25)
-    ux, uy = (e[0] - n[0]) / 22, (e[1] - n[1]) / 22
-    vx, vy = -uy, ux
-    if vy < 0:
-        vx, vy = -vx, -vy
-
-    def at(u, v):
-        return n[0] + ux * u + vx * v, n[1] + uy * u + vy * v
-    for k in range(6):
-        c.shape([at(1 + k * 3.6, 2.8), at(4.2 + k * 3.6, 2.8), at(2 + k * 3.6, 5.8)], STEEL, seam=False)
-    m = c.shape([at(-1, -2), at(22, -2), at(23.4, 0.4), at(21.4, 3.4), at(-1, 3.8)], STEEL, dark=[[at(-1, 1.6), at(23, 1.6), at(23, 4.4), at(-1, 4.4)]], light=[[at(-2, -3), at(24, -3), at(24, -1.0), at(-2, -1.0)]])
-    for u, w in ((7, 2.4), (15.5, 3.2)):  # 날에 말라붙은 피
-        c.fill([at(u - w, 5), at(u - w * 0.5, 0.2), at(u + w * 0.6, -0.8), at(u + w, 5)], BLOOD, m)
-        c.dots([at(u, 1.4), at(u + 1, 2.4)], WET, 1, m)
-    c.dots([at(2, 0), at(20, 0)], STEEL.line, 1, m)
-    c.limb([at(-6, -0.6), at(0.4, 0.8)], [2, 2], GRIP, 0.36, 1)
-
-
-def torn_arm(c, s, a, b, up, fore, ws, ink, hand, fingers=4):
-    """부풀어 오른 괴물 팔: 어깨에서 손목까지 한 덩어리. 살이 갈라져 근육이 보이고 팔꿈치에서 뼈가 나온다"""
-    e = polar(s, a, up)
-    while math.cos(b) > 0 and e[1] + math.cos(b) * (fore + hand * 2.9) > -1:  # 손이 바닥을 뚫지 않게
-        b += 0.04 if b > -0.1 else -0.04
-    w = polar(e, b, fore)
-    side = 1 if math.sin(b - a) >= 0 else -1
-    tip = polar(polar(e, a, ws[2] * 0.7), a - side * 1.0, ws[2] * 2.0)
-    u = polar((0, 0), a - side * 1.0 + math.pi / 2, ws[2] * 0.5)
-    k = polar(e, a - side * 1.0, ws[2] * 0.3)
-    claw(c, w, b, hand, ink, 0.14, 1.0, fingers)
-    c.shape([(k[0] + u[0], k[1] + u[1]), tip, (k[0] - u[0], k[1] - u[1])], BONE, dark=[[k, tip, (k[0] - u[0], k[1] - u[1])]])
-    m = c.limb([s, mid(s, e), e, mid(e, w, 0.36), mid(e, w, 0.75), w], ws, ink, 0.34, 1)
-    # 살가죽이 벗겨진 자리: 가장자리는 톱니로 찢기고 속은 근육 결이다
-    for p, q, r, f0, f1, v0, v1 in ((e, w, ws[3], 0.06, 0.8, -0.5, 0.45),):
-        long, d = math.hypot(q[0] - p[0], q[1] - p[1]), math.atan2(q[1] - p[1], q[0] - p[0])
-        ux, uy = math.cos(d), math.sin(d)
-        z = 1 if ux > 0 else -1  # 빛 받는 쪽이 늘 위로 오게
-
-        def at(f, v):
-            return (p[0] + ux * f * long - uy * v * r * z, p[1] + uy * f * long + ux * v * r * z)
-
-        def edge(k):
-            top = [at(f0 + (f1 - f0) * i / 6, v0 + (0.32 if i % 2 else 0) + 0.5 * abs(i / 6 - 0.5) + k) for i in range(7)]
-            low = [at(f0 + (f1 - f0) * i / 6, v1 - (0.3 if i % 2 == 0 else 0) - 0.4 * abs(i / 6 - 0.4) - k) for i in range(7)]
-            return top + low[::-1]
-        c.fill(edge(-1.0 / r), MEAT.line, m)
-        o = c.mask(edge(0.4 / r)) & m
-        c.px[o] = MEAT.base
-        c.line([at(f0, 0.12), at(f1, 0.0)], MEAT.shade, 1, o)
-        if r > 7:
-            c.line([at(f0 + 0.06, -0.2), at(f1 - 0.1, -0.24)], MEAT.light, 1, o)
-            c.line([at(f0 + 0.1, 0.3), at(f1 - 0.2, 0.22)], MEAT.shade, 1, o)
-    return m
-
-
-def whip(c, s, path):
-    """늘어난 괴물 팔: 어깨에서 손끝까지 가늘어지는 한 줄기. 살이 찢겨 힘줄이 드러나고 뼈마디가 튀어나온다"""
-    pts = [s, *path]
-    fine = []
-    for i in range(len(pts) - 1):  # 부드럽게 잇는다
-        p0, p1, p2, p3 = pts[max(0, i - 1)], pts[i], pts[i + 1], pts[min(len(pts) - 1, i + 2)]
-        for k in range(5):
-            t = k / 5
-            fine.append(tuple(0.5 * (2 * b + (d - a) * t + (2 * a - 5 * b + 4 * d - e) * t * t + (3 * b - a - 3 * d + e) * t ** 3) for a, b, d, e in zip(p0, p1, p2, p3)))
-    fine.append(pts[-1])
-    n = len(fine) - 1
-    ws = [6.2 - 3.0 * (i / n) + 0.9 * math.sin(i * 1.3) * (1 - i / n) for i in range(n + 1)]
-    q, w = fine[-2], fine[-1]
-    claw(c, w, math.atan2(w[0] - q[0], w[1] - q[1]), 7.4, HIDE, 0.3, 1.1)
-    for i in range(3, n - 1, 4):  # 뼈마디
-        u, v = fine[i], fine[i + 1]
-        d = math.atan2(v[1] - u[1], v[0] - u[0])
-        nx, ny = math.sin(d), -math.cos(d)
-        if ny > 0:
-            nx, ny = -nx, -ny
-        c.shape([(u[0] - 2, u[1]), (u[0] + nx * (ws[i] + 3.6) - 1.5, u[1] + ny * (ws[i] + 3.6)), (u[0] + 2.4, u[1])], BONE, seam=False)
-    m = c.limb(fine, ws, HIDE, 0.34, 1)
-    for i in range(1, n):  # 벗겨진 살: 군데군데 끊긴다
-        if i % 5 == 0:
-            continue
-        u, v = fine[i], fine[i + 1]
-        c.line([u, v], MEAT.line, 3, m)
-        c.line([u, v], MEAT.base, 2, m)
-        if i % 5 in (2, 3):
-            c.line([(u[0], u[1] - 1), (v[0], v[1] - 1)], MEAT.light, 1, m)
-    c.spatter(m, [(*fine[2], 1.8), (*fine[n // 2], 1.6), (*fine[n - 3], 1.6)], 9, (hexed(MEAT.base), hexed(MEAT.light)))
-
-
-def scalpel(c, p, d, long=11):
-    """수술칼: 가는 손잡이와 휜 날"""
-    e, t = polar(p, d, long * 0.55), polar(p, d, long)
-    c.line([p, e], STEEL.shade, 2)
-    c.line([p, e], STEEL.light, 1)
-    n = polar((0, 0), d + math.pi / 2, 1.4)
-    c.shape([(e[0] - n[0] * 0.6, e[1] - n[1] * 0.6), t, (e[0] + n[0], e[1] + n[1])], STEEL, seam=False)
-
-
-def vial(c, p, d):
-    """마개 달린 유리병. 탁한 녹슨 빛 약이 찰랑인다"""
-    e = polar(p, d, 6)
-    c.limb([p, e], [2.6, 2.6], Ink("#2a1a14", "#7a4a26", "#b87838", "#e8b878"), 0.36, 1)
-    c.line([polar(p, d, -2.6), polar(p, d, -0.6)], "#c8ccd0", 2)
-    c.dots([(e[0] - 1, e[1] - 1)], "#f4e4c4", 1)
-
-
-def syringe(c, p, d, left):
-    """주사기. left: 남은 약(0~1)"""
-    a, e, t = polar(p, d, -3), polar(p, d, 5.5), polar(p, d, 10)
-    c.line([e, t], "#dfe5ea", 1)
-    c.limb([a, e], [1.7, 1.7], Ink("#23262e", "#7d8894", "#b4c0c8", "#e4ecf0"), 0.36, 1)
-    if left > 0.05:
-        c.line([e, polar(e, d, -7.5 * left)], "#b01c34", 2)
-    k = polar(a, d, -4.5 * left - 0.5)
-    c.line([a, k], STEEL.base, 1)
-    n = polar((0, 0), d + math.pi / 2, 2.0)
-    c.line([(k[0] - n[0], k[1] - n[1]), (k[0] + n[0], k[1] + n[1])], STEEL.light, 1)
-
-
-def half_cell(G, legs, a, b, lean, hold="saw", path=None, nod=0.0, left=1.0, jut=0.0):
-    """hold: 사람 손에 든 것, path: 늘어난 팔이 지나는 자리(발끝 기준), nod: 고개, left: 주사기에 남은 약, jut: 등뼈가 더 솟은 만큼"""
-    c = Page(*HALF, *HALF_FOOT)
-    m = G.Man(None, G.plan(1.22, chest=8.6, waist=6.2), legs, lean, 0.05)
-    (x, y), s, n = m.hip, m.shoulder, m.neck
-    if path:
-        whip(c, (s[0] - 3, s[1] + 1), path)
-    else:
-        torn_arm(c, (s[0] - 3, s[1] + 1), *b, 17, 19, [5.4, 5.8, 5.2, 6.4, 5.6, 4.4], HIDE, 6.8, 3)
-    # 먼 쪽은 괴물 다리, 가까운 쪽은 사람 다리
-    knee, ankle, t = m.legs[1]
-    foot(c, ankle, t, HIDE2, 1.0)
-    k = c.limb([(x - 1.6, y), mid((x - 1, y), knee, 0.6), knee, mid(knee, ankle, 0.4), ankle], [5.6, 5.0, 3.9, 3.8, 2.3], HIDE2, 0.36, 0)
-    c.spatter(k, [(*mid((x, y), knee, 0.6), 1.8), (*mid(knee, ankle, 0.4), 1.6)], 5, (hexed(MEAT.base), hexed(MEAT.light)))
-    knee, ankle, t = m.legs[0]
-    shoe(c, ankle, t, BOOT, 1.2)
-    c.limb([(x + 0.8, y), knee, mid(knee, ankle, 0.8)], [4.6, 3.5, 2.7], SLACKS, 0.4, 1)
-    c.line([(knee[0] - 1.4, knee[1] + 1), (knee[0] + 1.6, knee[1] + 1.6)], SLACKS.line, 1)
-    # 앞쪽 반: 조끼 위에 걸친 가운
-    c.shape([(s[0] - 2, s[1] - 2), (s[0] + 4.6, s[1] - 0.6), (s[0] + 7.6, s[1] + 4), (x + 6.8, y - 6), (x + 6, y + 2), (x - 2, y + 2)], SCRUB, dark=[[(x - 2, y - 3), (x + 8, y - 3), (x + 8, y + 3), (x - 2, y + 3)]])
-    v = c.shape([(s[0], s[1] + 2.6), (s[0] + 6.6, s[1] + 2), (s[0] + 8.6, s[1] + 5), (x + 7.8, y - 4), (x, y - 3.6)], VEST, dark=[[(x - 1, y - 8), (x + 9, y - 8), (x + 9, y - 2), (x - 1, y - 2)]])
-    for q in ((x + 3.2, y - 10), (x + 5.8, y - 9.8)):
-        c.fill([q, (q[0] + 2, q[1]), (q[0] + 2, q[1] + 4.6), (q[0], q[1] + 4.6)], "#4a5044", v)
-    hem = y + 15
-    kx = m.legs[0][0][0]
-    w = c.shape([(s[0] - 1, s[1] - 3.4), (n[0] + 2, n[1] + 0.6), (s[0] + 4.4, s[1] + 0.6), (s[0] + 3.0, s[1] + 6), (x + 3.4, y - 4), (x + 5.6, y + 1), (kx + 3.6, hem - 1), (kx + 0.8, hem - 3.4), (kx - 0.6, hem + 1.4), (x - 0.4, hem - 3.4), (x - 1.6, y + 4), (x - 2, y - 6)], COAT,
-                dark=[[(x - 2, y + 2), (x + 1.4, y + 2), (kx + 0.4, hem + 2), (x - 2, hem + 2)], [(s[0] + 1.6, s[1] + 5), (s[0] + 4, s[1] + 5), (x + 4, y - 3), (x + 1.8, y - 3)]])
-    c.spatter(w, [(x + 1.8, y + 5, 1.8), (kx + 1.6, hem - 5, 1.2)], 7)
-    # 뒤쪽 반: 가운을 찢고 부풀어 오른 살덩이
-    lump = ring([(s[0] + 0.4, s[1] - 4.4), (s[0] - 6, s[1] - 6), (s[0] - 12, s[1] - 1), (mid(s, m.hip)[0] - 12.6, mid(s, m.hip)[1] - 1), (x - 10.4, y - 3), (x - 5, y + 3.6), (x - 0.4, y + 3), (x + 0.6, y - 5), (mid(s, m.hip)[0] + 1.0, mid(s, m.hip)[1])], 5)
-    for q, l, t in ((0.0, 9, 2.62), (0.24, 10, 2.36), (0.48, 9, 2.12), (0.72, 7.5, 1.9)):  # 등을 뚫고 나온 뼈
-        o = (mid(s, m.hip, q)[0] - 9.4, mid(s, m.hip, q)[1] - 1)
-        l += jut * 5.0
-        e = polar(o, -t, l)
-        u = polar((0, 0), -t + math.pi / 2, 2.0)
-        c.shape([(o[0] + u[0], o[1] + u[1]), e, (o[0] - u[0], o[1] - u[1])], BONE, dark=[[o, e, (o[0] + u[0], o[1] + u[1])]])
-    top, low = (s[0] + 0.4, s[1] - 4.4), (x + 0.2, y + 3)
-    h = c.shape(lump, HIDE, dark=[[(x - 14, y - 6), (x - 7, y - 5), (x + 3, y - 7), (x + 3, y + 6), (x - 14, y + 6)]],
-                light=[[(s[0] - 13, s[1] + 2), (s[0] - 7, s[1] - 7), (s[0] - 1, s[1] - 7), (s[0] - 2, s[1] - 4.4), (s[0] - 6.4, s[1] - 4), (s[0] - 10.6, s[1] + 1.4)]])
-    o = mid(s, m.hip, 0.5)
-    hole = [(o[0] - 8.6, o[1] - 5), (o[0] - 4, o[1] - 7), (o[0] - 0.6, o[1] - 5), (o[0] - 0.4, o[1] + 5), (o[0] - 4, o[1] + 7.4), (o[0] - 7.8, o[1] + 4)]
-    c.fill(hole, MEAT.line, h)
-    c.fill([(p[0] + (o[0] - 4 - p[0]) * 0.22, p[1] + (o[1] - p[1]) * 0.16) for p in hole], MEAT.shade, h)
-    for k in range(4):  # 드러난 갈비뼈
-        yy = o[1] - 4.6 + k * 3.1
-        c.line([(o[0] - 7.6 + abs(k - 1.5) * 0.5, yy), (o[0] - 4, yy + 1.0), (o[0] - 0.8, yy + 0.6)], "#ece2c6", 1, h)
-        c.line([(o[0] - 7.0 + abs(k - 1.5) * 0.5, yy + 1), (o[0] - 4, yy + 2.0), (o[0] - 1.6, yy + 1.6)], "#8c7a62", 1, h)
-    c.spatter(h, [(s[0] - 5, s[1] - 1.8, 1.8), (x - 6, y - 0.6, 1.8)], 11, (hexed(MEAT.base), hexed(MEAT.light)))
-    for k in range(8):  # 갈라진 금: 살이 가운을 물고 뻗는다
-        q = mid(top, low, k / 7)
-        q = (q[0] + (0.8 if k % 2 else -0.4), q[1])
-        c.dots([(q[0] - 1, q[1] - 1)], "#2a0a12", 2)
-        c.dots([(q[0] - 1, q[1] + 1), (q[0], q[1] + 1)], "#5c1a22", 1)
-        if k % 2:
-            c.line([q, (q[0] + 2.4 + (k * 5 % 3), q[1] + (1 if k % 4 == 1 else -1))], "#a8222a", 1)
-    k = (m.skull[0] + math.sin(nod) * 4.0, m.skull[1] + (1 - math.cos(nod)) * 6.0)
-    c.shape([(n[0] - 3.4, n[1] - 4), (n[0] + 2.8, n[1] - 4), (n[0] + 3, n[1] + 1.4), (n[0] - 3.8, n[1] + 1.4)], Ink("#4a2c2a", "#5c2f3a", "#936655", "#936655"), dark=[[(n[0] - 5, n[1] - 5), (n[0] + 0.2, n[1] - 5), (n[0] + 0.2, n[1] + 2), (n[0] - 5, n[1] + 2)]], seam=False)
-    c.stamp(HEAD2, FACE2, (k[0] - 7.6, k[1] - 9.4))
-    # 톱을 쥔 사람 팔
-    q = (s[0] + 1, s[1] + 1)
-    e = polar(q, a[0], 9.5 * 1.22)
-    w = polar(e, a[1], 9.5 * 1.22)
-    t = polar(w, a[1], 1.6)
-    c.limb([q, mid(q, e), e, w], [3.6, 3.1, 2.8, 2.3], COAT, 0.36, 1, 6)
-    if hold == "saw":
-        saw(c, t, a[1])
-    else:  # 톱은 허리에 걸어 둔다
-        pass
-    if hold == "scalpel":
-        for q in (-0.42, 0.0, 0.42):
-            scalpel(c, polar(t, a[1], 0.6), a[1] + q)
-    elif hold == "vial":
-        vial(c, polar(t, a[1], 1.0), a[1])
-    elif hold == "syringe":
-        syringe(c, t, a[1] + 1.35, left)
-    g = c.limb([w, polar(w, a[1], 3)], [2.3, 2.4], GLOVE, 0.4, 0)
-    for r in (-0.6, 0.6):
-        f = polar(polar(w, a[1], 2.4), a[1] + math.pi / 2, r * 1.6)
-        c.line([f, polar(f, a[1], 2.4)], GLOVE.line, 1, g)
-    return c.image(), m.hit(1.0)
-
-
-def hexed(c):
-    return "#%02x%02x%02x" % tuple(int(v) for v in c)
-
-
-def foot(c, ankle, a, ink, k=1.0, bone=BONE):
-    """맨발: 뒤꿈치와 발가락 셋"""
-    t = min(0.0, a) * 0.6
-    u, v = math.cos(t), -math.sin(t)
-
-    def q(x, y):
-        x, y = x * k, y * k
-        return (ankle[0] + x * u - y * v, min(ankle[1] + x * v + y * u, 0.8))  # 발끝이 바닥을 뚫지 않게
-    for i in range(3):
-        x = 7.2 - i * 1.7
-        c.shape([q(x - 0.4, 0.2), q(x + 2.6, 2.2), q(x - 0.6, 2.2)], bone)
-        c.shape([q(x - 3, -1.0), q(x - 0.4, -0.7), q(x + 0.6, 0.6), q(x + 0.2, 2.3), q(x - 3, 2.3)], ink, dark=[[q(x - 3, 1.2), q(x + 1, 1.2), q(x + 1, 3), q(x - 3, 3)]])
-    c.shape([q(-2.2, -3), q(1.8, -3), q(5, -0.6), q(4.2, 2.3), q(-3.4, 2.3), q(-3.8, 0.4)], ink, dark=[[q(-4, 1.1), q(6, 1.1), q(6, 3), q(-4, 3)]])
-
-
-HALF, HALF_FOOT = (330, 136), (112, 132)  # 늘어난 팔을 다 뻗어도 잘리지 않는 칸
-
-
-HALF_SETS = {}
-
-
-def half_poses(G):
-    """한 칸 = (다리, 사람 팔, 괴물 팔, 숙임, 덧붙이는 것)"""
-    from apes import fall, film, snap
-    W = G.WALK
-    out = []
-    P = lambda legs, a, b, lean, nod=0.0, left=1.0, jut=0.0: dict(legs=legs, a=a, b=b, lean=lean, nod=nod, left=left, jut=jut)
-
-    def add(name, many, frames, **more):
-        HALF_SETS[name] = len(out)
-        if many:
-            HALF_SETS[many] = len(frames)
-        out.extend({**p, **more} for p in frames)
-    REST = [(0.2, 0.3), (-0.25, 0.25)]
-    WIDE = [(0.55, 0.55), (-0.5, 0.35)]
-    rest = P(REST, (0.4, 0.9), (-0.72, -0.3), 0.22)
-    ready = P([(0.4, 0.5), (-0.4, 0.4)], (2.7, 3.0), (-1.6, -2.2), 0.0)
-    slash = P([(0.7, 0.6), (-0.6, 0.3)], (1.3, 1.5), (1.0, 1.4), 0.45)
-    walk = []
-    for i in range(W):
-        ph = i / W * math.tau
-        walk.append(P(G.walk(i * 8 / W, 0.5, 0.8, 0.25), (0.4 + 0.15 * math.sin(ph), 0.9), (-0.72 + 0.12 * math.cos(ph), -0.3 + 0.1 * math.sin(ph)), 0.22 + 0.03 * math.sin(ph * 2), 0.1 * math.sin(ph * 2)))
-    add("walk", "", walk)
-    HALF_SETS["walk"] = W
-    end = dict(slash, a=(0.6, 0.5), b=(0.3, 0.8), lean=0.5)
-    add("attack", "", film((0, rest), (4, ready), (6, dict(ready, lean=-0.08)), (8, slash, fall), (10, end), (13, rest)))
-    # 메스: 가운 안에서 세 자루를 뽑아 어깨 너머로 당겼다가, 허리를 틀어 뿌린다
-    pull = P(REST, (-0.2, 1.5), (-0.5, 0.1), 0.14, 0.2)
-    cock = P([(0.35, 0.4), (-0.45, 0.35)], (2.3, 3.6), (0.7, 1.1), -0.12)
-    loose = P(WIDE, (1.75, 1.6), (-0.9, -1.3), 0.42)
-    after = P(WIDE, (0.7, 0.5), (-1.0, -0.9), 0.5, 0.2)
-    add("fan", "fans", film((0, rest), (3, pull), (4, pull), (8, cock), (10, dict(cock, lean=-0.18)), (12, loose, fall), (14, after), (17, rest)))
-    for p in out[-18:]:
-        p["hold"] = ""
-    for i in range(3, 12):
-        out[HALF_SETS["fan"] + i]["hold"] = "scalpel"
-    # 약병: 밑에서 위로 크게 던져 올린다
-    lob = P(WIDE, (2.4, 2.7), (-1.0, -0.7), -0.1, -0.2)
-    add("vial", "vials", film((0, rest), (3, pull), (4, pull), (8, P([(0.3, 0.4), (-0.4, 0.4)], (-0.9, -0.4), (0.8, 1.0), 0.3, 0.2)), (9, P([(0.3, 0.5), (-0.4, 0.45)], (-1.05, -0.6), (0.9, 1.1), 0.34, 0.2)), (12, lob, fall), (14, dict(lob, a=(2.8, 3.1))), (17, rest)))
-    for i, p in enumerate(out[-18:]):
-        p["hold"] = "vial" if 3 <= i < 12 else ""
-    # 늘어나는 팔: 몸 뒤로 감아올렸다가 바닥을 훑고, 끌어당긴다
-    curl = [(-26, -92), (-46, -80), (-50, -58), (-34, -50), (-24, -62)]
-    far = [(20, -40), (52, -13), (92, -7), (132, -8), (172, -12)]
-    over = [(22, -46), (54, -20), (86, -9), (112, -12), (134, -22)]
-    home = [(-8, -46), (-12, -36), (-16, -28), (-18, -22), (-20, -16)]
-    keys = [(0, home, rest), (6, curl, P([(0.45, 0.6), (-0.4, 0.5)], (0.9, 1.3), (0, 0), -0.14)), (9, [(x - 5, y - 4) for x, y in curl], P([(0.5, 0.8), (-0.4, 0.7)], (0.9, 1.3), (0, 0), -0.2)),
-            (12, far, P([(0.95, 1.0), (-0.65, 0.4)], (-0.5, 0.2), (0, 0), 0.6, 0.1), fall), (14, [(x * 1.03, y) for x, y in far], P([(0.95, 1.0), (-0.65, 0.4)], (-0.6, 0.1), (0, 0), 0.62, 0.1)),
-            (17, over, P([(0.8, 0.8), (-0.6, 0.4)], (0.0, 0.6), (0, 0), 0.45)), (21, home, rest)]
-    body = film(*[(i, p, *f) for i, _, p, *f in keys])
-    arm = film(*[(i, dict(path=tuple(q)), *f) for i, q, _, *f in keys])
-    add("whip", "whips", [{**p, "path": [tuple(q) for q in w["path"]]} for p, w in zip(body, arm)], hold="saw")
-    # 주사: 약을 꺼내 제 목에 꽂고 밀어 넣는다. 등뼈가 솟고 몸이 부푼다
-    up = P(REST, (1.7, 2.9), (0.3, 0.9), -0.05, -0.2)
-    stab = P(REST, (1.25, 3.5), (0.5, 1.2), 0.12, 0.3)
-    done = dict(stab, left=0.0, lean=0.2, b=(0.9, 1.7), jut=0.5)
-    burst = P(WIDE, (-0.7, -0.4), (-1.1, -1.6), -0.22, -0.4, 0.0, 1.0)
-    add("inject", "injects", film((0, rest), (3, pull), (4, pull), (8, up), (10, stab, fall), (11, stab), (17, done), (18, done), (21, burst, snap), (25, dict(burst, lean=-0.2)), (28, dict(rest, jut=0.6))))
-    for i, p in enumerate(out[-29:]):
-        p["hold"] = "syringe" if 3 <= i < 20 else ""
-        if 11 <= i < 21:  # 부들부들 떤다
-            p["lean"] += 0.035 * (1 if i % 2 else -1)
-            p["b"] = (p["b"][0] + 0.12 * (1 if i % 2 else -1), p["b"][1])
-    # 머리를 맞아 약을 놓치고 비틀거린다
-    ouch = P([(0.5, 0.4), (-0.15, 0.6)], (2.0, 2.5), (-1.3, -1.8), -0.42, -0.6)
-    bow = P([(0.3, 0.7), (-0.4, 0.6)], (0.9, 2.2), (0.2, 0.5), 0.5, 0.6)
-    add("reel", "reels", film((0, dict(ouch, lean=-0.2)), (2, ouch, snap), (6, bow), (10, dict(bow, lean=0.55)), (14, rest)), hold="")
-    run = []
-    for i in range(16):  # 돌진: 큰 팔로 땅을 긁으며 톱을 뒤로 끈다
-        ph = i / 16 * math.tau
-        run.append(P(G.walk(i / 2, 0.95, 1.5, 0.3), (-0.9 + 0.12 * math.sin(ph * 2), -1.2), (0.95 + 0.4 * math.sin(ph), 0.35 + 0.5 * math.sin(ph)), 0.62 + 0.04 * math.sin(ph * 2)))
-    add("run", "", run)
-    sink = P([(0.95, 1.5), (0.1, 1.4)], (-0.8, -0.9), (-0.9, -1.1), 0.6)
-    fly = P([(0.9, 1.4), (-0.3, 1.2)], (2.7, 3.1), (2.5, 3.0), 0.1)
-    drop_ = P([(0.75, 0.9), (-0.2, 1.0)], (2.2, 2.6), (2.2, 2.7), 0.35)
-    land = P([(1.05, 1.6), (-0.4, 1.4)], (0.9, 0.9), (1.0, 0.7), 0.75)
-    add("leap", "leaps", film((0, rest), (4, sink), (5, dict(sink, lean=0.66)), (8, fly, snap), (12, drop_), (14, land, fall), (16, dict(land, lean=0.82)), (20, rest)))
-    howl = dict(burst, jut=0.6)
-    add("roar", "roars", film((0, rest), (5, P([(0.4, 0.8), (-0.3, 0.7)], (0.8, 1.6), (0.3, 1.0), 0.5, 0.5)), (8, howl, snap), (15, dict(howl, lean=-0.16)), (19, rest)), hold="saw")
-    idle = []
-    for i in range(16):
-        q = math.sin(i / 16 * math.tau)
-        idle.append(P(REST, (0.4 + 0.05 * q, 0.9 + 0.04 * q), (-0.72 - 0.05 * q, -0.3 - 0.08 * math.sin(i / 16 * math.tau - 0.8)), 0.21 + 0.02 * q, 0.06 * math.sin(i / 16 * math.tau - 1.0), 1.0, 0.1 * q))
-    add("idle", "idles", idle)
-    HALF_SETS["lie"] = len(out) - 1
-    return out
-
-
-def half(G):
-    made = G.many([(half_cell, (G, *[p.get(k, d) for k, d in (("legs", None), ("a", None), ("b", None), ("lean", 0), ("hold", "saw"), ("path", None), ("nod", 0.0), ("left", 1.0), ("jut", 0.0))])) for p in half_poses(G)])
-    G.SETS["final2"] = {**HALF_SETS, "gaits": 1, "kinds": 1, "cycles": [62.0], "wind": 7, "hit": 7}
-    G.HIT["final2"] = [[h for _, h in made]]
-    G.sheet([[im for im, _ in made]], "final2.png")
-
-
-# --- 3단계: 괴물 ----------------------------------------------------------
-
-GUT = Ink("#34101a", "#6e2a36", "#a04a54", "#c87a78")
-DEAD = Ink("#24201e", "#565046", "#837a6a", "#a89e88")
-RAW = Ink("#22060c", "#4a1018", "#74222a", "#a03c3c")
-
-GRAVE = {**FACE2, "B": "#a8957c", "v": "#7f6c5e", "u": "#5c4640", "Q": "#1c060c", "q": "#5c1a22"}
-# 살 속에 묻힌 해골 같은 얼굴
-BURIED = [
-    "...QQQQQ...",
-    ".QQvvvvvQQ.",
-    ".QvBBBBvvQ.",
-    "QvBBvvBBvuQ",
-    "QvQQQvQQvuQ",
-    "QvQQQvQQQuQ",
-    "QuvQvvQQvuQ",
-    ".QvvQQvvuQ.",
-    ".QuBQBQBuQ.",
-    ".xQQQQQQux.",
-    "..QvQvQvQ..",
-    "..xQuuuQx..",
-    "...xQQQx...",
-]
-
-
-def spike(c, o, q, e, r, ink=BONE):
-    """휘어 솟은 뼈 하나"""
-    c.limb([o, q, e], [r, r * 0.72, 0.4], ink, 0.4, 0, 6)
-
-
-def monster_head(c, k, g):
-    """가죽이 벗겨진 머리뼈, 깊은 눈구멍 속 붉은 눈, 가슴까지 찢어진 턱. g: 턱을 더 벌린 만큼"""
-    def h(*pts):
-        return [(k[0] + x, k[1] + y) for x, y in pts]
-    end = 22 + g
-    # 뒤통수의 근육과 몇 가닥 남은 잿빛 머리
-    m = c.shape(ring(h((-14, 0), (-13, -9), (-6, -15), (3, -14), (5, 0), (0, 8), (-9, 9)), 5), MEAT, dark=[h((-16, 0), (-8, 2), (6, 0), (6, 12), (-16, 12))], light=[h((-14, -8), (-7, -17), (3, -16), (2, -12.6), (-6, -12.6), (-11, -7))])
-    for q in (((-11, -4), (-6, -7), (-1, -8)), ((-11, 1), (-6, -2), (0, -3)), ((-8, 5), (-4, 2), (1, 1))):
-        c.line(h(*q), MEAT.line, 1, m)
-    for x, y, n in ((-12, -7, 9), (-13.4, -3, 10), (-10, -11, 6)):
-        c.line(h((x, y), (x - 2, y + n * 0.6), (x - 2.4, y + n)), "#94949a", 1)
-        c.line(h((x + 1, y), (x - 1, y + n * 0.6)), "#5e5f69", 1)
-    # 찢어진 입 속
-    c.shape(h((-5, 2), (14, 3), (12, end - 5), (8, end), (1, end - 3), (-5, 12)), Ink("#12030a", "#1c060c", "#2c0a12", "#2c0a12"), dark=[h((3, 3), (15, 3), (13, end), (4, end))])
-    c.limb(h((-1, 9), (3, 15 + g * 0.6), (7, 19 + g), (11, 25 + g)), [2.8, 2.4, 1.8, 0.7], GUT, 0.36, 1)  # 늘어진 혀
-    for u, n in ((-3.4, 12), (-0.6, 8), (2.2, 13)):  # 찢어진 볼의 살 가닥
-        c.line(h((u, 2), (u + 0.8, n + g * 0.6)), MEAT.base, 1)
-        c.line(h((u + 1, 2), (u + 1.6, n - 3 + g * 0.6)), MEAT.shade, 1)
-    # 아래턱
-    c.limb(h((-5, 6), (-3.4, 14 + g * 0.5), (1.6, 20 + g)), [3.2, 2.9, 2.6], HIDE, 0.36, 1)
-    for t, n in ((0.05, 5), (0.3, 7), (0.55, 4.4), (0.78, 7.4), (1.0, 5)):
-        x, y = 1.4 + 11 * t, 19.6 + g + 1.2 * t
-        c.shape(h((x - 1.3, y + 1), (x - 0.5 + t, y - n), (x + 1.4, y + 1)), BONE, dark=[h((x + 0.3, y + 1), (x + 0.2, y - n), (x + 2, y + 1))])
-    c.shape(h((-1, 18.4 + g), (5, 19.6 + g), (13, 19 + g), (14, 21 + g), (11, 24.4 + g), (3, 25 + g), (-1.6, 22.6 + g)), BONE, dark=[h((-3, 22.4 + g), (15, 21.6 + g), (15, 27 + g), (-3, 27 + g))])
-    # 윗니와 머리뼈
-    for x, n, w in ((3, 6.4, 1.3), (5.8, 4.2, 1.1), (8.6, 8.0, 1.5), (11.4, 4.6, 1.1), (14.4, 7.4, 1.4)):
-        c.shape(h((x - w, 2.4), (x + 0.4, 3 + n), (x + w, 2.4)), BONE, dark=[h((x + 0.4, 2), (x + 0.6, 4 + n), (x + 3, 2))])
-    s = c.shape(h((-5, -13), (1, -15), (7, -12.6), (11, -8.4), (12.6, -5), (16.6, -1), (17, 3.4), (12, 4.6), (4, 4.4), (-2, 5.4), (-4.4, 1), (-2.6, -4), (-6, -8)), BONE,
-                dark=[h((-6, 2), (6, 0.6), (18, 0.6), (18, 8), (-6, 8)), h((-7, -9), (-3.6, -9), (-1, -3.6), (-3, 2), (-6, 2))])
-    c.line(h((-1, -14), (0.4, -11), (-1, -8.6), (0.6, -6.4)), BONE.line, 1, s)  # 금
-    c.line(h((0.4, -11), (3, -10)), BONE.line, 1, s)
-    c.fill(h((1.4, -6.4), (4, -7.4), (12.4, -4.4), (11.4, -0.8), (6.6, 0.6), (2.4, -1.4)), "#1a060a", s)  # 앞으로 내리꽂힌 눈구멍
-    c.fill(h((14, -1.2), (16, 0.2), (15.4, 2), (13.6, 1.2)), "#1a060a", s)
-    c.fill(h((5.4, -3.8), (10.6, -3), (10, -1), (6, -1)), "#d8201a", s)
-    c.dots(h((7.4, -3), (8.4, -3), (7.4, -2), (8.4, -2)), "#ffb040")
-    c.dots(h((8, -2.6)), "#fff0c0")
-    c.line(h((2.6, 0.6), (2, 5)), BLOOD, 1, s)
-    c.line(h((4.4, 1), (4.6, 4)), WET, 1, s)
-
-
-def monster_cell(G, f, s_):
-    c = Page(240, 200, 115, 196)
-    (legs, arms, lean, head_lean, _), _, old = f
-    m = G.Man(None, s_["plan"], legs, lean, head_lean)
-    hip, s, n = m.hip, m.shoulder, m.neck
-    x, y = hip
-    long = math.hypot(n[0] - x, n[1] - y)
-    ax, ay = (n[0] - x) / long, (n[1] - y) / long
-    beat = math.sin(legs[0][0] * 3)
-
-    def on(k, off):
-        """허리에서 목으로 k, 등 쪽으로 off"""
-        return (x + ax * long * k + ay * off, y + ay * long * k - ax * off)
-
-    def ons(*p):
-        return [on(*q) for q in p]
-    ws = [12.5, 13.5, 10, 12, 10, 6.6]
-    torn_arm(c, (s[0] + 6, s[1] + 2), *arms[1], 29, 33, [w * 0.9 for w in ws], HIDE2, 11, 3)
-
-    def leg(i, ink):
-        knee, ankle, a = m.legs[i]
-        at = (x + (2 if i == 0 else -2), y - 2)
-        foot(c, (ankle[0], ankle[1] - 1.4), a, ink, 2.2)
-        k = c.limb([at, mid(at, knee, 0.5), knee, mid(knee, ankle, 0.35), mid(knee, ankle, 0.8), ankle], [13, 13.4, 9, 9.4, 6, 5], ink, 0.38, 1 if i == 0 else 0)
-        if i == 0:
-            c.spatter(k, [(*mid(at, knee, 0.45), 3.4), (*mid(knee, ankle, 0.35), 2.4)], 31, (hexed(MEAT.base), hexed(MEAT.light)))
-            c.line([(knee[0] - 4, knee[1] + 2), (knee[0] + 1, knee[1] + 4), (knee[0] + 4, knee[1] + 2)], ink.line, 1, k)
-    leg(1, HIDE2)
-    # 등을 찢고 나온 뼈와 희생자의 팔
-    for i, (k, l, t) in enumerate(((1.02, 24, 0.5), (0.82, 34, 0.24), (0.6, 27, 0.05), (0.38, 33, -0.16), (0.14, 21, -0.3))):
-        o = on(k, 22)
-        a = math.atan2(-ax, ay) + t * 0.9  # 등 바깥쪽
-        q = (o[0] + math.cos(a) * l * 0.55, o[1] + math.sin(a) * l * 0.55)
-        e = (q[0] + math.cos(a + 0.75) * l * 0.55, q[1] + math.sin(a + 0.75) * l * 0.55)
-        spike(c, o, q, e, 3.5 if i % 2 else 2.9)
-        c.shape([(o[0] + math.cos(a) * 11 + math.cos(a + 1.57) * 2.4, o[1] + math.sin(a) * 11 + math.sin(a + 1.57) * 2.4), (o[0] + math.cos(a + 1.57) * 6, o[1] + math.sin(a + 1.57) * 6), (o[0] - math.cos(a + 1.57) * 6, o[1] - math.sin(a + 1.57) * 6), (o[0] + math.cos(a) * 13 - math.cos(a + 1.57) * 2, o[1] + math.sin(a) * 13 - math.sin(a + 1.57) * 2)], MEAT)
-    for k, b in ((0.52, -1.25), (0.24, -0.85)):
-        o = on(k, 19)
-        b += 0.1 * beat
-        e, w = polar(o, b, 17), None
-        w = polar(e, b - 0.75, 11)
-        claw(c, w, b - 0.8, 4.4, DEAD, 0.35, 0.25, 3)
-        c.limb([o, e, w], [3.2, 2.5, 1.9], DEAD, 0.38, 1)
-    leg(0, HIDE)
-    # 몸통은 한 덩어리: 솟은 등과 꺼진 배
-    b = c.shape(ring(ons((-0.26, -8), (-0.3, 9), (-0.04, 20), (0.28, 27), (0.62, 33), (0.98, 32), (1.26, 19), (1.24, 2), (1.02, -13), (0.7, -19), (0.36, -16), (0.04, -13)), 6), HIDE,
-                dark=[ons((-0.4, 4), (0.0, 3), (0.4, 0), (0.8, -5), (1.2, -8), (1.2, -24), (-0.4, -24))])
-    zig = ons(*[(1.1 - i * 0.085, 19 if i % 2 else 10 + i * 0.4) for i in range(15)])
-    raw = c.mask(ons((1.3, 14), (1.2, 40), (0.6, 42), (0.0, 34), (-0.44, 14)) + zig[::-1]) & b
-    c.px[raw] = MEAT.base
-    edge = c.mask(ring(ons((-0.34, 5), (-0.04, 16), (0.28, 23), (0.62, 28.6), (0.98, 27.6), (1.2, 17), (0.5, -4)), 6))
-    c.px[raw & ~edge] = MEAT.light
-    for i in range(7):  # 드러난 등 근육의 결
-        c.line(ons((1.04 - i * 0.17, 29 - i * 1.9), (0.96 - i * 0.17, 20 - i * 1.2)), MEAT.line, 1, raw & edge)
-    # 벌어진 가슴: 바깥으로 꺾인 갈비뼈와 뛰는 심장
-    hole = ring(ons((0.2, -3), (0.44, 2.4), (0.78, 1), (0.92, -6), (0.76, -15), (0.4, -14), (0.2, -9)), 5)
-    o = c.shape(hole, Ink("#14040a", "#22080e", "#3a0e16", "#3a0e16"), dark=[ons((0.5, 6), (1.0, 6), (1.0, -20), (0.5, -20))])
-    p = on(0.52, -5.6)
-    c.shape(ring([(p[0] + math.cos(t) * (4.6 + beat * 0.5), p[1] + math.sin(t) * (5.4 + beat * 0.5)) for t in [i / 7 * math.tau for i in range(7)]], 3), Ink("#4a0c12", "#8c1a20", "#c8362c", "#f07850"),
-            dark=[[(p[0] - 8, p[1] + 1.4), (p[0] + 8, p[1] - 0.4), (p[0] + 8, p[1] + 8), (p[0] - 8, p[1] + 8)]], light=[[(p[0] - 3, p[1] - 4), (p[0], p[1] - 4), (p[0] - 1, p[1] - 1.4), (p[0] - 3, p[1] - 1.6)]])
-    for i in range(4):
-        t = 0.28 + i * 0.165
-        spike(c, on(t, 2.6), on(t + 0.09, -8), on(t - 0.02, -20 + abs(i - 1.5) * 1.6), 2.1)
-    # 살에 묻힌 얼굴 둘, 찢어진 가운 조각
-    for (k, off), e in (((0.68, 16), 0), ((0.36, 11), 1)):
-        p = on(k, off)
-        c.stamp(BURIED if not e else [r[::-1] for r in BURIED], GRAVE, (p[0] - 5, p[1] - 6))
-    p = on(1.0, 26)
-    r = c.shape([(p[0] - 4, p[1] - 4), (p[0] + 8, p[1] - 5), (p[0] + 7, p[1] + 5), (p[0] + 3, p[1] + 3), (p[0] + 1, p[1] + 12), (p[0] - 3, p[1] + 7), (p[0] - 7, p[1] + 10), (p[0] - 8, p[1] + 1)], COAT, dark=[[(p[0] - 9, p[1] + 4), (p[0] + 9, p[1] + 1), (p[0] + 9, p[1] + 14), (p[0] - 9, p[1] + 14)]])
-    c.spatter(r, [(p[0], p[1] + 1, 2.6)], 8)
-    for i, (u, l) in enumerate(((1, 13), (5.6, 21), (9.6, 10))):  # 배에서 늘어진 창자
-        sw = 1.8 * math.sin(legs[0][0] * 2.4 + i)
-        c.limb([(x + u, y - 6), (x + u + 1.6, y + l * 0.4), (x + u + sw, y + l * 0.7), (x + u + 1 + sw * 1.4, y + l)], [2.6, 2.3, 2.0, 1.2], GUT, 0.38, 1)
-    r = c.shape([(x - 15, y - 9), (x - 4, y - 8), (x + 1, y - 2), (x - 2, y + 7), (x - 5, y + 3), (x - 6, y + 17 + beat), (x - 10, y + 10), (x - 13, y + 20 + beat), (x - 16, y + 6)], COAT, dark=[[(x - 11, y - 3), (x - 7, y - 3), (x - 7, y + 20), (x - 11, y + 12)], [(x - 4, y - 2), (x + 3, y - 4), (x, y + 9), (x - 4, y + 4)]])
-    c.spatter(r, [(x - 12, y + 1, 2.6), (x - 5, y - 3, 2.0), (x - 13, y + 11, 1.4)], 12)
-    # 목에서 이어지는 힘줄, 머리, 앞팔
-    q = m.skull
-    c.shape(ring(ons((0.9, -8), (1.0, 14)) + [(q[0] - 10, q[1] - 5), (q[0] - 2, q[1] + 2), (q[0] - 1, q[1] + 11)], 5), MEAT, dark=[[(q[0] - 14, q[1] + 6), (q[0] + 4, q[1] + 3), (q[0] + 4, q[1] + 24), (q[0] - 14, q[1] + 24)]])
-    monster_head(c, (q[0] + 2, q[1] - 2), 5.0 if old in (8, 9) else 0.0)
-    a = torn_arm(c, (s[0] - 4, s[1] + 3), *arms[0], 30, 33, ws, HIDE, 12.5, 3)
-    c.spatter(a, [(s[0] - 5, s[1] - 2, 3.4), (*polar((s[0] - 4, s[1] + 3), arms[0][0], 24), 2.4)], 17, (hexed(MEAT.base), hexed(MEAT.light)))
-    return c.image(), m.hit()
-
-
-def monster(G):
-    s = dict(plan=G.plan(thigh=24, shin=23, torso=44, uarm=30, farm=33, neck=5, head=(8, 9), rthigh=(9.6, 6.0), rshin=(6.4, 3.6), chest=17, waist=10, foot=14, hand=7.6),
-             lean=0.42, stride=0.5, lift=0.7, knee=0.4, head_lean=0.12, arm=0.6, fore=0.8, arm2=0.2, fore2=0.5)
-    made = G.many([(monster_cell, (G, f, s)) for f in G.upright(s, "final3.png", 1)])
-    G.HIT["final3"] = [[h for _, h in made]]
-    G.sheet([[im for im, _ in made]], "final3.png")

@@ -1516,7 +1516,7 @@ func _draw_aids() -> void:
 				Spray.prop(self, "cross", (a.p + Vector2([-13, 9, -3, 14, -17][i] - 3.0 + sin(q * 5.0 + i) * 2.0, [6, 0, -8, 12, 16][i] - 30.0 * q)).round(), Color(1, 1, 1, 1.0 if q < 0.7 else 0.5))
 
 
-const BURST_ART := preload("res://art/burst.png")  ## tools/gen_burst.py
+const SHOCK_ART := preload("res://art/shock.png")  ## tools/gen_shock.py
 const SHOCK_PACE := 0.042
 static var _shock_cells := {}
 var shocks: Array[Dictionary] = []  ## 플라즈마 방패의 충격파 {at, k, zoom, t}
@@ -1537,14 +1537,14 @@ func _draw_shock(on: CanvasItem, kind: String) -> void:
 	for s in shocks:
 		var id: String = kind + str(s.k)
 		if not _shock_cells.has(id):
-			_shock_cells[id] = Art.unpack(BurstCells.DATA[id][2])
+			_shock_cells[id] = Art.unpack(ShockCells.DATA[id][2])
 		var q: PackedInt32Array = _shock_cells[id]
-		var c := mini(BurstCells.FRAMES - 1, int(s.t / SHOCK_PACE)) * 6
+		var c := mini(ShockCells.FRAMES - 1, int(s.t / SHOCK_PACE)) * 6
 		if q[c + 2] == 0:
 			continue
-		var foot := Vector2(BurstCells.DATA[id][0], BurstCells.DATA[id][1])
+		var foot := Vector2(ShockCells.DATA[id][0], ShockCells.DATA[id][1])
 		on.draw_set_transform(s.at, 0.0, Vector2.ONE * float(s.zoom))
-		on.draw_texture_rect_region(BURST_ART, Rect2(Vector2(q[c + 4], q[c + 5]) - foot, Vector2(q[c + 2], q[c + 3])), Rect2(q[c], q[c + 1], q[c + 2], q[c + 3]))
+		on.draw_texture_rect_region(SHOCK_ART, Rect2(Vector2(q[c + 4], q[c + 5]) - foot, Vector2(q[c + 2], q[c + 3])), Rect2(q[c], q[c + 1], q[c + 2], q[c + 3]))
 		on.draw_set_transform(Vector2.ZERO)
 
 
@@ -1656,7 +1656,7 @@ func tick(dt: float) -> void:
 		f.t += dt
 	for s in shocks:
 		s.t += dt
-	shocks = shocks.filter(func(s): return s.t < SHOCK_PACE * BurstCells.FRAMES)
+	shocks = shocks.filter(func(s): return s.t < SHOCK_PACE * ShockCells.FRAMES)
 	for a in aids:
 		a.t += dt
 	aids = aids.filter(func(a): return a.t < 0.9)
