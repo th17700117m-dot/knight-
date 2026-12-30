@@ -179,13 +179,12 @@ def quiver(bomb):
             if y in (15, 16, 29):
                 c = "c8a050" if y != 16 else "8a6a30"
             p[x, y] = hexa(c)
-    for i, x in enumerate((15, 18, 21)):  # 꽂아 둔 화살의 깃
-        top = (6, 4, 7)[i]
-        for y in range(top, 13):
-            p[x, y] = hexa("b88850")
-        for y in range(top, top + 5):
-            p[x - 1, y + 1] = hexa("d8dc60" if bomb else "e85a48")
-            p[x + 1, y + 1] = hexa("8a9030" if bomb else "a83028")
+    for x, top in ((15, 8), (18, 7), (21, 9)):  # 꽂아 둔 화살의 깃. 두 칸 폭이라 사이에 윤곽이 들어간다
+        p[x, top] = hexa("c8a878")  # 오늬
+        for y in range(top + 1, 13):
+            feather = y < top + 4
+            p[x, y] = hexa(("d8dc60" if bomb else "e85a48") if feather else "b88850")
+            p[x + 1, y] = hexa(("8a9030" if bomb else "a83028") if feather else "7a5630")
     return outline(im)
 
 
