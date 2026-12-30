@@ -8,7 +8,7 @@ const BITS := preload("res://art/hideout_bits.png")
 const LAMP := Rect2(0, 0, 12, 17)
 const REST := {"crow": Rect2(14, 0, 14, 16), "owl": Rect2(30, 0, 12, 17), "boar": Rect2(44, 0, 42, 16), "survivor": Rect2(88, 0, 38, 33)}
 ## 쉬는 자리: 발밑의 가운데
-const SPOT := {"crow": Vector2(484, 23), "owl": Vector2(509, 23), "boar": Vector2(536, 316), "survivor": Vector2(600, 319)}
+const SPOT := {"crow": Vector2(484, 23), "owl": Vector2(482, 319), "boar": Vector2(536, 316), "survivor": Vector2(600, 319)}
 const HOOK := Vector2(320, 0)  ## 등불이 매달린 자리와 줄 길이
 const LINE := 178.0
 

@@ -253,7 +253,7 @@ const PERCHES := [
 	[Vector2(163, 78), Vector2(403, 78), Vector2(669, 58), Vector2(912, 78), Vector2(1161, 79), Vector2(1411, 64), Vector2(1578, 58), Vector2(1661, 79), Vector2(1905, 79)],
 	[Vector2(89, 95), Vector2(261, 53), Vector2(508, 54), Vector2(620, 56), Vector2(744, 124), Vector2(900, 97), Vector2(968, 150), Vector2(1240, 118), Vector2(1413, 155), Vector2(1652, 89), Vector2(1776, 74)],
 	[Vector2(79, 62), Vector2(240, 45), Vector2(588, 44), Vector2(664, 61), Vector2(750, 85), Vector2(883, 47), Vector2(1032, 90), Vector2(1232, 49), Vector2(1364, 94), Vector2(1475, 52), Vector2(1646, 52), Vector2(1774, 80)],
-	[Vector2(96, 55), Vector2(304, 80), Vector2(534, 50), Vector2(650, 50), Vector2(743, 60), Vector2(950, 60), Vector2(1118, 68), Vector2(1239, 72), Vector2(1372, 70), Vector2(1476, 71), Vector2(1803, 66)],
+	[Vector2(96, 36), Vector2(334, 58), Vector2(534, 47), Vector2(633, 62), Vector2(772, 43), Vector2(988, 43), Vector2(1200, 53), Vector2(1384, 74), Vector2(1476, 68), Vector2(1660, 58), Vector2(1803, 66)],
 ]
 const BOAR_PACK := 6
 const BOAR_CD := 9.0
