@@ -9,18 +9,51 @@ import random
 import numpy as np
 from PIL import Image
 
-from flat import Ink, Sheet, curve, ring, tube
-from pixel import ART, blotch, noise, rgb
+from flat import curve, ring, tube
+from pixel import ART, blotch, noise, ramp, rgb
+from sculpt import Clay, Skin
 
 CW, CH = 66, 122  # 실험체 한 칸
 FW, FH = 196, 214  # 살덩이 한 칸
 SWAY = 8
 
-PALE = Ink("#0d2226", "#2f5f60", "#6fa197", "#b4d6bf")
-DEEP = Ink("#0a1b20", "#1f4649", "#487c78", "#7cb0a0")
-RAW = Ink("#1c1018", "#4c2a34", "#86505a", "#b88078")
-HAIR = Ink("#050d10", "#0a171b", "#12262a", "#1f3d40")
-HOSE = Ink("#070f12", "#142a2f", "#2c4c50", "#5c8684")
+BLUE = np.array(ramp("#4f7486"), float)
+MOSS = np.array(ramp("#5f7f5c"), float)
+PLUM = np.array(ramp("#7c4a5c"), float)
+
+
+def soaked(u, v, seed):
+    """물에 불은 살: 비치는 핏줄, 멍, 벗겨진 살갗, 이끼"""
+    web = np.abs(blotch(u + 3, v + 9, 8.0, seed + 12) - 0.5) + (blotch(u, v, 1.6, seed + 13) - 0.5) * 0.05
+    b = blotch(u + 5, v + 20, 4.6, seed + 1) + (blotch(u, v, 1.7, seed + 4) - 0.5) * 0.16
+    speck = noise(np.floor(u), np.floor(v), seed + 17)
+    return [(u == u, None, -0.55), (blotch(u, v, 9, seed + 8) > 0.63, None, -0.4), (blotch(u + 40, v, 7, seed + 6) < 0.2, MOSS, -0.3),
+            (blotch(u + 70, v + 9, 6, seed + 7) > 0.81, PLUM, -0.2), (web < 0.03, BLUE, -0.9),
+            ((b > 0.85) & (b <= 0.9), None, 0.8), (b > 0.9, PLUM, -0.7), (speck > 0.965, None, -1.0), (speck < 0.018, None, 0.9)]
+
+
+def slick(u, v, seed):
+    """젖은 근육 결"""
+    q = (v + (blotch(u, v, 9, seed + 2) - 0.5) * 6.0) / 2.4
+    k = q - np.floor(q)
+    return [(k < 0.34, None, -1.1), (blotch(u, v, 5, seed + 3) > 0.7, None, 0.8), (blotch(u, v, 4, seed + 9) < 0.24, None, -1.0)]
+
+
+def strands(u, v, seed):
+    q = v + (blotch(u, v, 8, seed) - 0.5) * 3
+    return [(np.floor(q) % 2 == 0, None, -1.0)]
+
+
+def rings(u, v, seed):
+    """주름관의 마디"""
+    return [(np.floor(u) % 4 == 0, None, -1.6), (np.floor(u) % 4 == 1, None, 0.6)]
+
+
+PALE = Skin(ramp("#7d9f94", 5, 0.86), soaked, 3, 0.2)
+DEEP = Skin(ramp("#4c716f", 5, 0.86), soaked, 9, 0.2)
+RAW = Skin(ramp("#8c4450"), slick, 4)
+HAIR = Skin(ramp("#1c3438"), strands, 2)
+HOSE = Skin(ramp("#36565a"), rings, 0, 0.1)
 
 
 def wave(t, a=0.0):
@@ -29,7 +62,7 @@ def wave(t, a=0.0):
 
 def drowned(t, eye):
     """머리카락이 떠오른 사람. 손바닥을 유리에 대고 있다"""
-    c = Sheet(CW, CH, CW // 2, 0)
+    c = Clay(CW, CH, CW // 2, 0)
     dx = wave(t) * 1.2
     sway = wave(t, 1.2)
     hy = 35 + wave(t, 0.6) * 0.8
@@ -46,12 +79,13 @@ def drowned(t, eye):
     for q, k in ((-1, DEEP), (1, PALE)):
         x = q * 4.4
         c.part(tube([(x + dx, 76), (x * 1.4 + dx + sway, 92), (x * 1.1 + dx + sway * 2.4, 107), (x * 1.0 + dx + sway * 3, 116)], [5.0, 3.9, 2.8, 1.3], cap=True), k, 0.34, 1)
+        c.part(ring([(x * 0.9 + dx + sway * 3 - 2, 112), (x * 0.9 + dx + sway * 3 + 2, 112), (x * 1.2 + dx + sway * 3 + 2.6, 118), (x * 1.3 + dx + sway * 3, 121), (x * 1.2 + dx + sway * 3 - 2.4, 118)], 3), k, 0.3, 1)
         c.line([(x * 1.4 + dx + sway - 1, 92), (x * 1.4 + dx + sway + 2, 93)], PALE.shade)
     # 늘어진 팔
     c.part(tube([(-10 + dx, 50), (-16 + dx + sway, 62), (-15 + dx + sway * 2, 76), (-17 + sway * 2.6, 85)], [3.6, 2.8, 2.2, 1.6], cap=True), DEEP, 0.34, 1)
     for k in range(4):
         c.line([(-18.5 + k * 1.5 + sway * 2.6, 84), (-20 + k * 2 + sway * 3, 90 - abs(k - 1.4))], PALE.base)
-    m = c.part(ring([(-11 + dx, 48), (-4 + dx, 45), (4 + dx, 45), (11 + dx, 48), (10 + dx, 60), (7 + dx, 70), (8 + dx, 80), (0 + dx, 83), (-8 + dx, 80), (-7 + dx, 70), (-10 + dx, 60)]), PALE, 0.3, 1)
+    m = c.part(ring([(-11 + dx, 48), (-4 + dx, 45), (4 + dx, 45), (11 + dx, 48), (10 + dx, 60), (7 + dx, 70), (8 + dx, 80), (0 + dx, 83), (-8 + dx, 80), (-7 + dx, 70), (-10 + dx, 60)]), PALE, 0.3, 1, round_=9.0, forms=[(dx - 5, 52, 5, 2), (dx + 5, 52, 5, 2), (dx, 76, 6, 1.6)])
     for k in range(5):  # 갈비뼈
         y = 54 + k * 3.4
         for q in (-1, 1):
@@ -85,14 +119,14 @@ def drowned(t, eye):
     c.part(ring([(hx - 4.4, y - 2), (hx, y - 3.4), (hx + 4.4, y - 2), (hx + 3.6, y + 3), (hx, y + 4.6), (hx - 3.4, y + 3)]), PALE, 0.0, 3)
     for k, (a, n) in enumerate(((-0.62, 8), (-0.24, 10.5), (0.12, 10.5), (0.5, 8.4))):
         x0 = hx - 3.4 + k * 2.3
-        c.line([(x0, y - 2), (x0 + math.sin(a) * n * 0.7, y - 2 - n * 0.9)], PALE.light, 2)
-    c.line([(hx - 4, y + 2), (hx - 8, y - 2)], PALE.light, 2)
+        c.line([(x0, y - 2), (x0 + math.sin(a) * n * 0.7, y - 2 - n * 0.9)], tuple(PALE.ramp[3].astype(int)) if k % 2 else tuple(PALE.ramp[2].astype(int)), 2)
+    c.line([(hx - 4, y + 2), (hx - 8, y - 2)], tuple(PALE.ramp[3].astype(int)), 2)
     return c.image("#071519")
 
 
 def unborn(t, eye):
     """머리만 거대하게 자란 태아. 탯줄 대신 관이 물려 있다"""
-    c = Sheet(CW, CH, CW // 2, 0)
+    c = Clay(CW, CH, CW // 2, 0)
     dy = wave(t) * 1.6
     s = wave(t, 1.0)
     # 위에서 내려온 관
@@ -114,7 +148,7 @@ def unborn(t, eye):
     c.part(tube([(0, 88 + dy), (-14, 100 + dy + s), (-22, 110), (-22, 126)], [2.2, 2, 2, 2]), RAW, 0.4, 1)
     # 머리
     H = lambda q: (q[0] - 4, q[1] + 45 + dy)
-    f = c.part([H(q) for q in ring([(-21, 4), (-23, -9), (-14, -22), (2, -26), (18, -20), (25, -6), (22, 9), (12, 18), (1, 20), (-8, 22), (-15, 16)])], PALE, 0.3, 2)
+    f = c.part([H(q) for q in ring([(-21, 4), (-23, -9), (-14, -22), (2, -26), (18, -20), (25, -6), (22, 9), (12, 18), (1, 20), (-8, 22), (-15, 16)])], PALE, 0.3, 2, round_=24.0, lump=1.6, forms=[(H((-10, -6))[0], H((-10, -6))[1], 13, 4), (H((8, -16))[0], H((8, -16))[1], 9, 2.5), (H((14, 4))[0], H((14, 4))[1], 8, 2)])
     r = random.Random(8)
     for a, b, n in ((6, -22, 9), (16, -14, 10), (-4, -23, 7), (20, -2, 8), (11, -8, 6)):  # 비치는 핏줄
         p = [H((a, b))]
@@ -146,7 +180,7 @@ def unborn(t, eye):
 
 def cluster(t, eye):
     """여러 사람이 하나로 엉겨 붙은 것. 눈이 온몸에 있다"""
-    c = Sheet(CW, CH, CW // 2, 0)
+    c = Clay(CW, CH, CW // 2, 0)
     s, b = wave(t), wave(t, 1.5)
     for k, a in enumerate((-16, -5, 9, 19)):
         c.part(tube([(a * 1.1, -4), (a + s * 1.4, 14 + k % 2 * 4), (a * 0.7, 34)], [1.8, 1.7, 2.6]), HOSE if k % 2 else RAW, 0.4, 1)
@@ -158,7 +192,7 @@ def cluster(t, eye):
     for k in range(3):
         c.line([(-22 + s * 2, 82), (-25 + k * 2.6 + s * 2.4, 89)], PALE.base)
     g = 0.8 * b
-    m = c.part(ring([(-18 - g, 42), (-13, 31), (0, 28 - g), (14, 32), (20 + g, 44), (17, 58), (20 + g, 70), (13, 83), (0, 87), (-13, 84), (-19 - g, 72), (-15, 58)]), PALE, 0.3, 2)
+    m = c.part(ring([(-18 - g, 42), (-13, 31), (0, 28 - g), (14, 32), (20 + g, 44), (17, 58), (20 + g, 70), (13, 83), (0, 87), (-13, 84), (-19 - g, 72), (-15, 58)]), PALE, 0.3, 2, round_=18.0, lump=2.0, forms=[(-9, 42, 8, 3), (9, 46, 8, 3), (-10, 70, 9, 3), (12, 74, 8, 3)])
     c.fill(ring([(-3, 56), (5, 53), (12, 60), (9, 74), (0, 78), (-6, 68)]), RAW.shade, on=m)  # 벌어진 가슴
     c.fill(ring([(-1, 59), (5, 57), (9, 62), (7, 72), (1, 74), (-3, 67)]), "#2a1218", on=m)
     for k in range(5):
@@ -205,22 +239,51 @@ def sunk(im):
 
 # --- 살덩이 -------------------------------------------------------------
 
-MEAT = Ink("#12070c", "#3a141c", "#6a262c", "#9c4840")
-DARK = Ink("#0c060a", "#230c13", "#42161d", "#662830")
-SAC = Ink("#1c0809", "#6e2018", "#b04624", "#e08c44")
+FAT = np.array(ramp("#b08a62"), float)
+CLOT = np.array(ramp("#4a0f1a"), float)
+FILM = np.array(ramp("#a86a70"), float)
+
+
+def growth(u, v, seed):
+    """제멋대로 자란 살: 갈래로 뻗은 핏줄, 하얀 막, 누런 기름, 숨구멍, 검게 괸 피"""
+    big = blotch(u, v, 15, seed + 8)
+    web = np.abs(blotch(u + 3, v + 9, 13.0, seed + 12) - 0.5) + (blotch(u, v, 2.0, seed + 13) - 0.5) * 0.05
+    web2 = np.abs(blotch(u + 31, v + 17, 7.0, seed + 14) - 0.5)
+    fat = blotch(u + 60, v + 4, 5.0, seed + 5) + (blotch(u, v, 1.8, seed + 15) - 0.5) * 0.2
+    b = blotch(u + 5, v + 20, 6.0, seed + 1)
+    speck = noise(np.floor(u / 1.5), np.floor(v / 1.5), seed + 17)
+    return [(u == u, None, -0.5), (big > 0.6, None, -0.4), (web2 < 0.022, FILM, -0.4), ((fat > 0.88), FAT, -0.3),
+            ((fat > 0.84) & (fat <= 0.88), None, -1.5), (web < 0.018, CLOT, 1.4), ((web >= 0.018) & (web < 0.045), CLOT, -0.4),
+            ((b > 0.84) & (b <= 0.88), None, 1.0), (b > 0.88, CLOT, -0.6), (speck > 0.97, None, -1.6), (speck < 0.015, None, 1.4)]
+
+
+def cord(u, v, seed):
+    """줄기: 비틀린 힘줄과 마디"""
+    q = (v * 1.0 + u * 0.16 + (blotch(u, v, 8, seed) - 0.5) * 3) % 3.2
+    return [(q < 0.9, None, -1.3), ((q > 1.8) & (q < 2.6), None, 0.6), (blotch(u, v, 7, seed + 3) > 0.7, CLOT, 0.0), (blotch(u + 9, v, 4, seed + 4) > 0.8, FILM, 0.3)]
+
+
+def skinny(u, v, seed):
+    return [(np.abs(blotch(u + 3, v + 9, 6.0, seed + 12) - 0.5) < 0.035, CLOT, 0.6), (blotch(u, v, 6, seed + 1) > 0.66, None, -0.9), (blotch(u + 40, v, 5, seed + 2) > 0.76, CLOT, 0.2)]
+
+
+MEAT = Skin(ramp("#7e2d31"), growth, 3)
+DARK = Skin(ramp("#5e2229"), growth, 11)
+CORD = Skin(ramp("#6e2a2f"), cord, 5)
+SAC = Skin(ramp("#c4602c", 5, 0.8), None, 0, 0.1)
 SACS = ((13, -60, 12.5), (-38, -42, 10), (-2, -24, 8.5), (48, -20, 7.5), (-9, -124, 7), (5, -158, 5.6))
-BONE = Ink("#1a1412", "#5c4c40", "#9c8a70", "#cfc0a0")
-ASH = Ink("#140e10", "#5c4644", "#a08478", "#d0b8a0")
+BONE = Skin(ramp("#9c8a70"))
+ASH = Skin(ramp("#a08a80"), skinny, 4)
 
 
 def meat(t):
     """천장까지 자란 살덩이. (0, 0) 은 바닥 한가운데"""
-    c = Sheet(FW, FH, FW // 2, FH - 4)
+    c = Clay(FW, FH, FW // 2, FH - 4)
     beat = max(0.0, math.sin(t * math.tau)) ** 2 + 0.45 * max(0.0, math.sin(t * math.tau - 1.4)) ** 2
     s = wave(t)
     r = random.Random(12)
 
-    def vein(pts, w, k=DARK):
+    def vein(pts, w, k=CORD):
         c.part(tube(pts, w), k, 0.4, 1)
     # 벽과 천장으로 퍼진 줄기
     vein([(-20, -110), (-46, -138), (-62, -170), (-88, -186), (-97, -205)], [9, 7, 5, 4, 3])
@@ -234,15 +297,18 @@ def meat(t):
     # 천장으로 올라가는 굵은 목
     vein([(0, -100), (-5, -150), (2, -190), (-2, -216)], [21 + beat, 15 + beat * 1.5, 17, 25], MEAT)
     for k, (a, b, n) in enumerate(((-13, -22, 8), (11, 24, 7), (3, 8, 5))):  # 목을 감은 줄기
-        vein([(a, -92), (a * 1.2 + (4 if k % 2 else -3), -130), (a * 0.7, -166), (b, -214)], [n, n * 0.6, n * 0.6, n * 0.8], DARK if k == 2 else MEAT)
+        vein([(a, -92), (a * 1.2 + (4 if k % 2 else -3), -130), (a * 0.7, -166), (b, -214)], [n, n * 0.6, n * 0.6, n * 0.8], CORD)
     # 몸통 덩어리. 뒤에서 앞으로
     lobes = [(-34, -58, 30, 36, DARK), (36, -56, 30, 34, DARK), (-4, -92, 32, 26, MEAT), (-48, -24, 26, 25, MEAT), (50, -22, 24, 23, MEAT), (0, -44, 38, 42, MEAT), (-22, -12, 26, 13, MEAT), (26, -11, 27, 12, MEAT)]
     spots = []
     for k, (x, y, w, h, q) in enumerate(lobes):
         g = 1 + 0.035 * beat * (1 if k % 2 else 0.6)
         pts = [(x + math.cos(a / 9 * math.tau) * w * g * r.uniform(0.86, 1.08), min(-0.5, y + math.sin(a / 9 * math.tau) * h * g * r.uniform(0.88, 1.06))) for a in range(9)]
-        m = c.part(ring(pts), q, 0.34, 2)
-        for _ in range(int(w * 0.4)):  # 살결: 짧은 주름과 젖은 점
+        # 불룩한 혹과 처진 주름으로 덩어리마다 굴곡을 준다
+        q2 = random.Random(50 + k)
+        bumps = [(x + math.cos(a) * w * d, y + math.sin(a) * h * d, q2.uniform(6, 13), q2.uniform(3, 7)) for a, d in ((q2.random() * math.tau, q2.uniform(0.15, 0.8)) for _ in range(int(w * 0.55)))]
+        m = c.part(ring(pts), q, 0.34, 2, forms=bumps, lump=4.0, round_=20.0)
+        for _ in range(int(w * 0.14)):  # 살결: 짧은 주름과 젖은 점
             a, d = r.random() * math.tau, r.random() ** 0.6 * 0.8
             u, v = x + math.cos(a) * w * d, y + math.sin(a) * h * d
             c.line(curve([(u, v), (u + r.uniform(3, 6), v + r.uniform(-1, 2)), (u + r.uniform(7, 10), v + r.uniform(1, 5))], 3), q.shade, on=m)

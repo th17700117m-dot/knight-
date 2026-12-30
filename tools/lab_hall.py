@@ -11,11 +11,15 @@ from PIL import Image
 
 import lab_beings
 import lab_works
+import people
+from flat import curve, ring, tube
 from gen_scenes import OFF, WORLD, shade
 from pixel import ART, blotch, noise, rgb
 from scene_city import blob, grid
 from scene_kit import (G, TINY, TOP, W, Room, Stage, bag, drag, floor_tiles, left_wall, save_alpha, sheet_body, shoe, surface)
-from scene_lab import dead, fridge, radio_desk, zone
+from lab_beings import ASH, CORD, DARK, MEAT
+from scene_lab import fridge, radio_desk, zone
+from sculpt import Clay
 
 TANKS = [776, 862, 992]  # 가운데 것은 안에서 깨졌다
 BROKEN = 862
@@ -574,18 +578,23 @@ def grown(st):
         a = r.random() * math.tau
         x, y = FLESH + math.cos(a) * r.uniform(30, 80), 118 + math.sin(a) * r.uniform(30, 74)
         s.crack(x, min(y, 200), r.randint(6, 14), "#15131a", 0.8 if y > 118 else -0.6)
-    for k in range(15):  # 가는 뿌리
+    c = Clay(300, 200, 150, 170)
+    for k in range(15):  # 벽을 타고 뻗은 뿌리. 끝은 실처럼 가늘고 군데군데 갈라진다
         a = -math.pi * k / 14
-        x, y = FLESH + math.cos(a) * 58, 150 + math.sin(a) * 84
-        n = r.randint(12, 26)
-        t = a
-        for q in range(n):
-            e, f = x + math.cos(t) * 3.4, y + math.sin(t) * 3.4 + 0.4
-            if f > 206:
-                break
-            s.line(x, y, e, f, "#1c0a10", max(1, 5 - q * 5 // n))
-            s.line(x, y - 1, e, f - 1, shade("#7a2c30", 1.1 - q / n * 0.4), max(1, 3 - q * 4 // n))
-            x, y, t = e, f, t + r.uniform(-0.42, 0.42)
+        x, y, t = math.cos(a) * 52, 150 + math.sin(a) * 80, a
+        pts = [(x, y - G)]
+        for q in range(r.randint(5, 8)):
+            t += r.uniform(-0.5, 0.5)
+            x, y = x + math.cos(t) * 9, min(y + math.sin(t) * 9 + 0.6, 205)
+            pts.append((x, y - G))
+        n = r.uniform(2.6, 4.4)
+        c.part(tube(pts, [n * (1 - q / len(pts)) + 0.5 for q in range(len(pts))], 5, cap=True), CORD)
+        if len(pts) > 5:
+            u, v = pts[3]
+            e = t + r.choice((-1, 1)) * 0.9
+            c.part(tube([(u, v), (u + math.cos(e) * 9, v + math.sin(e) * 8), (u + math.cos(e + 0.4) * 18, min(v + math.sin(e + 0.4) * 15, -4))], [1.8, 1.2, 0.4], 4, cap=True), CORD)
+    im = c.image()
+    s.paste(im, FLESH - 150, G - 170)
     st.light(FLESH, 132, 128, 0.72, BLOOD)
     st.light(FLESH, G + 24, 120, 0.36, BLOOD, floor=False)
     st.light(FLESH + 10, 146, 52, 0.5, (1.0, 0.56, 0.24))
@@ -727,9 +736,9 @@ def camp(st, x):
         b.rect(x + 6, 207, 112, 1, "#8c7450")
         b.poly([(x + 66, 213), (x + 70, 205), (x + 96, 203), (x + 112, 208), (x + 114, 213)], "#4c4450")
         b.line(x + 72, 207, x + 96, 205, "#7c7080")
-    dead(s, x + 18, 210, 0, "#6a4a40", "#3c4454", "#241c1a", 1)
-    dead(s, x + 82, 211, 1, "#4c6478", "#5a5040", "#5c4430", 1)
-    dead(s, x + 114, 212, 4, "#7a6a48", "#343c44", "#1c1a1e", -1)
+    people.put(s, x + 20, 212, "man", "slump")
+    people.put(s, x + 82, 213, "woman", "knee")
+    people.put(s, x + 118, 214, "old", "hug", -1)
     with s.bit(x + 48, 196, x + 68, 216, (2, 1)) as b:  # 초 셋
         for a, n in ((50, 7), (56, 11), (62, 5)):
             b.rect(x + a, 214 - n, 4, n, "#c8bc98")
@@ -937,26 +946,60 @@ def morgue(st, x):
 
 
 def overgrown(st, x):
-    """보관장 오른쪽 문을 뚫고 나온 뿌리"""
+    """보관장 오른쪽 문을 뚫고 나온 살 줄기. 유리가 별 모양으로 깨지고, 줄기 끝이 바닥을 더듬는다"""
     s, em = st.s, st.em()
     r = random.Random(77)
-    hole = blob(r, x + 72, 150, 17, 26, 18)
+    cx, cy = x + 72, 150
+    hole = blob(r, cx, cy, 18, 27, 18)
     em.poly(hole, "#08161e")
-    for p, q in zip(hole, hole[1:]):
-        em.line(*p, *q, "#b8e0ec")
-    for k in range(9):
-        a, b, t = x + 72 + r.uniform(-8, 8), 152 + r.uniform(-12, 16), r.uniform(0.5, 1.5)
-        if k % 3 == 0:
-            t = math.pi - t + 0.4
-        n = r.randint(9, 17)
-        for q in range(n):
-            e, f = a + math.cos(t) * 3.6, b + math.sin(t) * 3.6 + 0.9
-            if f > 208:
-                f = 208
-            em.line(a, b, e, f, "#1a080c", max(2, 7 - q * 6 // n))
-            em.line(a, b - 1, e, f - 1, shade("#4e1a22", 1.0 - q / n * 0.35), max(1, 5 - q * 5 // n))
-            em.line(a, b - 2, e, f - 2, shade("#8a3834", 1.0 - q / n * 0.5), 1)
-            a, b, t = e, f, t + r.uniform(-0.45, 0.45)
+    for k in range(len(hole) - 1):  # 구멍 둘레에 남은 유리 조각: 두께가 보인다
+        (ax, ay), (bx, by) = hole[k], hole[k + 1]
+        mx, my = (ax + bx) / 2, (ay + by) / 2
+        n = r.uniform(0.12, 0.4)
+        tip = (mx + (cx - mx) * n, my + (cy - my) * n)
+        em.poly([(ax, ay), (bx, by), tip], "#5f97a8")
+        em.poly([(ax, ay), (mx, my), tip], "#a8d8e4")
+        em.line(ax, ay, *tip, "#e4fbff")
+    c = Clay(150, 130, 60, 60)
+    V = lambda pts, w, ink=CORD, **kw: c.part(tube(pts, w, 6, cap=True), ink, **kw)
+    floor = 57
+    for k in range(12):  # 유리 위로 번진 실뿌리
+        t, x0, y0 = r.uniform(-3.0, 0.3), 0.0, 0.0
+        pts = [(0, 0)]
+        for _ in range(r.randint(4, 6)):
+            t += r.uniform(-0.6, 0.6)
+            x0, y0 = x0 + math.cos(t) * 8, y0 + math.sin(t) * 8
+            pts.append((x0, y0))
+        V(pts, [2.4 * (1 - q / len(pts)) + 0.3 for q in range(len(pts))])
+    # (뒤에서 앞으로) 휘어 내려와 바닥에서 말리는 줄기. 끝으로 갈수록 가늘다
+    stems = [
+        ([(4, -14), (18, -24), (31, -17), (33, -2), (28, 9)], [6, 5.4, 4, 2.6, 1]),
+        ([(-6, -10), (-20, -22), (-34, -20), (-41, -9), (-36, -1), (-31, -7)], [5.6, 4.8, 3.8, 2.8, 1.8, 0.8]),
+        ([(8, 6), (24, 12), (32, 28), (29, 46), (40, floor - 3), (54, floor - 2), (62, floor - 7)], [8, 7, 5.6, 4.6, 3.6, 2.4, 0.9]),
+        ([(-8, 8), (-22, 16), (-29, 32), (-27, 48), (-38, floor - 3), (-51, floor - 2), (-55, floor - 8), (-50, floor - 11)], [7.4, 6.4, 5, 4.2, 3.4, 2.4, 1.6, 0.7]),
+        ([(0, 10), (6, 26), (2, 42), (10, floor - 4), (22, floor - 1), (30, floor - 3)], [9, 7.6, 6, 4.6, 3, 1]),
+    ]
+    for k, (pts, w) in enumerate(stems):
+        m = V(pts, [q * 0.74 for q in w])
+        c.shadow(m, 2, 1.1)
+    c.part(blob(r, 0, 0, 14, 22, 12), MEAT, forms=[(-5, -7, 8, 4), (6, 2, 9, 5), (-4, 9, 7, 4)], lump=4.0)
+    c.wound(3, -4, 4.5, seed=3, drip=8)
+    # 살에 박힌 눈
+    for ex, ey, n in ((-6, -9, 4.2), (7, 9, 3.2)):
+        e = c.part(ring([(ex - n - 1, ey), (ex, ey - n), (ex + n + 1, ey), (ex, ey + n)], 5), DARK)
+        c.fill(ring([(ex - n + 0.4, ey), (ex, ey - n * 0.6), (ex + n - 0.4, ey), (ex, ey + n * 0.6)], 5), "#d8cc9c", on=e)
+        c.dots([(ex - 1, ey), (ex, ey), (ex - 1, ey - 1), (ex, ey - 1)], "#a4481c")
+        c.dots([(ex, ey)], "#100608")
+    im = np.array(c.image()).astype(float)
+    yy, xx = np.mgrid[0:im.shape[0], 0:im.shape[1]]
+    chill = np.clip(1 - np.hypot(xx - 60, yy - 56) / 46, 0, 1)[..., None]  # 보관장의 찬 빛
+    im[..., :3] = im[..., :3] * (0.6 + 0.2 * chill) + np.array([6, 22, 30.0]) * chill
+    fr = (noise(xx, yy, 9) > 0.93) & (np.hypot(xx - 60, yy - 60) < 30) & (im[..., 3] > 0)  # 서리
+    im[fr, :3] = im[fr, :3] * 0.45 + np.array([92, 124, 136.0])
+    em.paste(Image.fromarray(np.clip(im, 0, 255).astype(np.uint8), "RGBA"), cx - 60, cy - 60)
+    for k in range(11):  # 바닥에 흩어진 유리
+        a, b, n = cx + r.uniform(-44, 52), 206 + r.uniform(-1, 3), r.randint(1, 3)
+        em.poly([(a, b), (a + n, b - n), (a + n + 1, b)], ("#8cc4d4", "#d4f4fc", "#4c8494")[k % 3])
 
 
 def feet(f, x, y, n, c="#1c5c5c"):
