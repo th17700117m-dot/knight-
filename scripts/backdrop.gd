@@ -9,14 +9,14 @@ const SCENES := [
 	[preload("res://art/city_sky.png"), preload("res://art/city_far.png"), preload("res://art/city_mid.png"), preload("res://art/city_near.png")],
 	[null, preload("res://art/subway_far.png"), preload("res://art/subway_mid.png"), preload("res://art/subway_near.png")],
 	[null, preload("res://art/hospital_far.png"), preload("res://art/hospital_mid.png"), preload("res://art/hospital_near.png")],
-	[null, null, null, preload("res://art/lab_near.png")],
+	[null, preload("res://art/lab_far.png"), preload("res://art/lab_mid.png"), preload("res://art/lab_near.png")],
 ]
 const FOLLOW := [[0.9, 0.75, 0.45, 0.0], [0.9, 0.5, 0.2, 0.0], [0.9, 0.6, 0.25, 0.0], [0.9, 0.6, 0.25, 0.0]]  ## 그림마다 화면을 따라가는 정도
 const LAB := 3  ## 30일의 무대
 const TOP := 100.0  ## 실내 그림이 y=0 위로 더 그려진 높이
 ## 켜졌다 꺼지는 등. 켜진 모습을 따로 그린 그림과 [가로 자리, 너비]
 const LITS := [null, preload("res://art/subway_lit.png"), preload("res://art/hospital_lit.png"), preload("res://art/lab_lit.png")]
-const LIT_AT := [[], [[480, 320], [1480, 320]], [[480, 320], [1480, 320]], [[280, 480], [1485, 310]]]
+const LIT_AT := [[], [[480, 320], [1480, 320]], [[480, 320], [1480, 320]], [[556, 220], [1485, 310]]]
 const DEAD := [[], [1140, 1390], [1390, 1890], LAMPS]  ## 꺼지거나 부서진 등
 const BITS := preload("res://art/scene_bits.png")  ## 흔들리는 조각들 (tools/scene_kit.py 의 hanging)
 const VEILS := [Rect2(0, 0, 72, 164), Rect2(76, 0, 72, 164)]
@@ -25,14 +25,23 @@ const CORD := Rect2(216, 50, 14, 76)
 ## 물방울 (x, 떨어지기 시작하는 y, 바닥 y)
 const LEAKS := [[], [Vector3(180, 40, 232), Vector3(470, 86, 250), Vector3(905, 40, 262), Vector3(1118, 66, 246), Vector3(1186, 56, 268), Vector3(1208, 62, 284), Vector3(1262, 60, 256), Vector3(1586, 62, 240), Vector3(1930, 40, 270)],
 	[Vector3(262, 38, 240), Vector3(700, 40, 262), Vector3(1052, 38, 236), Vector3(1420, 38, 272), Vector3(1760, 38, 250)],
-	[Vector3(160, 42, 246), Vector3(620, 196, 224), Vector3(880, 180, 232), Vector3(1010, 42, 258), Vector3(1312, 42, 240), Vector3(1700, 42, 270)]]
+	[Vector3(160, 42, 246), Vector3(676, 172, 206), Vector3(850, 126, 178), Vector3(930, 42, 258), Vector3(1312, 42, 240), Vector3(1700, 42, 270)]]
 const BOARD := Rect2(452, 59, 102, 18)  ## 승강장 전광판
 const SPARKS := [Vector2(1165, 58), Vector2(1292, 66)]
 const SIGNAL := Vector2(1654, 98)
 const PANES := [Rect2(446, 60, 106, 62), Rect2(1440, 58, 72, 66), Rect2(1610, 58, 72, 66)]  ## 깨진 창
 const PULSES := [Rect2(1297, 135, 26, 17), Rect2(1537, 131, 26, 17)]  ## 심전도 화면
 const BEACON := Vector2(1864, 54)
-const TANKS := [742, 812, 952]
+## 실험실 (tools/lab_hall.py, tools/lab_beings.py 와 같은 자리)
+const LAB_LIVE := preload("res://art/lab_live.png")  ## 실험체 셋 (흔들림 8칸씩 눈 감음, 반쯤, 뜸), 그 아래 살덩이 8칸
+const LAB_ROOM := preload("res://art/lab_room.png")  ## 관찰실 안 네 모습, 수조 속 액체
+const TANKS := [[776, 0], [992, 1]]  ## 자리와 실험체
+const VAT := Vector2(66, 122)
+const VAT_Y := 60.0
+const FLESH_X := 1112.0
+const FLESH := Vector2(196, 214)
+const SACS := [Vector3(13, 146, 30), Vector3(-38, 164, 24), Vector3(-2, 182, 22), Vector3(48, 186, 20), Vector3(-9, 82, 20), Vector3(5, 48, 16)]
+const WATCH := Rect2(1178, 60, 124, 70)
 const FIRE := Vector2(742, 188)  ## 불타는 차 (tools/scene_city.py 의 FIRE_X)
 const SIGNS := [Rect2(159, 130, 166, 19), Rect2(783, 130, 143, 19), Rect2(932, 130, 121, 19), Rect2(1075, 130, 144, 19), Rect2(1345, 130, 156, 19), Rect2(1784, 130, 144, 19)]  ## 불이 들어온 간판
 const GAMES := [Rect2(1358, 164, 12, 11), Rect2(1379, 164, 12, 11), Rect2(1421, 164, 12, 11), Rect2(1442, 164, 12, 11)]  ## 오락실의 켜진 화면
@@ -43,6 +52,7 @@ var rain := Rain.new()
 var live := Node2D.new()
 var glow := Node2D.new()
 var lit := Node2D.new()  ## 켜진 등
+var vat := Node2D.new()  ## 수조와 관찰실 유리 안
 var back := Node2D.new()  ## 창과 문 너머에서 움직이는 것
 var left := 0.0  ## 지금 화면의 왼쪽 끝과 오른쪽 끝
 var right := 640.0
@@ -73,6 +83,9 @@ func _ready() -> void:
 		if i == 1:
 			back.draw.connect(_paint_back)
 			add_child(back)
+		if i == 2:
+			vat.draw.connect(_paint_vat)
+			add_child(vat)
 	Art.sharpen(lit)
 	lit.draw.connect(_paint_lit)
 	add_child(lit)
@@ -93,6 +106,7 @@ func _ready() -> void:
 
 
 func set_stage(n: int) -> void:
+	vat.visible = n == LAB
 	stage = n
 	rain.visible = n == 0
 	flame.visible = n == 0
@@ -141,6 +155,7 @@ func _process(dt: float) -> void:
 		puffs = puffs.filter(func(p): return p.z < 5.0)
 	else:
 		back.queue_redraw()
+		vat.queue_redraw()
 		lit.queue_redraw()
 	live.queue_redraw()
 	glow.queue_redraw()
@@ -235,7 +250,7 @@ func _leaks() -> void:
 			continue
 		var t := fmod(time + i * 1.37, 1.9 + (i * 7 % 5) * 0.46)
 		var fall := sqrt((d.z - d.y) / 260.0)
-		var blood := stage == LAB and d.x == 620.0
+		var blood := stage == LAB and d.x == 676.0
 		var c := Color("8a1c22") if blood else Color(0.7, 0.86, 0.9)
 		if t < 0.5:  # 맺힌다
 			live.draw_rect(Rect2(d.x, d.y, 1, 1 + int(t * 5.0)), Color(c, 0.8))
@@ -320,15 +335,78 @@ func _pulse(at: Rect2, i: int) -> void:
 		last = up
 
 
-func _paint_lab() -> void:
+## 실험체가 눈을 뜬 정도 0, 1, 2. 한참 감고 있다가 천천히 떠서 이쪽을 보고, 가끔 깜빡인다
+func _stare(i: int) -> int:
+	var t := fmod(time + i * 4.1, 11.0 + i * 2.3)
+	if t < 5.2 or t > 10.6:
+		return 0
+	if t < 5.6 or t > 10.3 or (t > 8.0 and t < 8.12):
+		return 1
+	return 2
+
+
+## 관찰실 안. 등이 깜빡 나갔다 들어올 때마다 선 자리가 바뀐다. 꺼진 동안은 음수
+func _watch() -> int:
+	var t := fmod(time, 17.0)
+	for k in [4.0, 9.5, 12.5, 14.6]:
+		if t > k - 0.34 and t < k and int(t * 23.0) % 3 != 0:
+			return -1
+	return 0 if t < 4.0 else 1 if t < 9.5 else 2 if t < 12.5 else 3 if t < 14.6 else 0
+
+
+## 유리 안쪽: 액체, 떠 있는 실험체, 거품, 관찰실
+func _paint_vat() -> void:
+	if stage != LAB:
+		return
 	for i in TANKS.size():
-		if not _seen(TANKS[i] - 20.0, 40.0):
+		var x: float = TANKS[i][0] - VAT.x / 2.0
+		if not _seen(x, VAT.x):
 			continue
-		for k in 9:  # 거품
-			var t := fmod(time * (0.16 + k % 3 * 0.05) + k * 0.29 + i * 0.13, 1.0)
-			var at := Vector2(TANKS[i] - 13.0 + (k * 11 + i * 5) % 27 + sin(time * 2.0 + k) * 1.5, 172.0 - t * 88.0).round()
-			live.draw_rect(Rect2(at, Vector2.ONE * (1 + k % 2)), Color(0.72, 1.0, 0.8, 0.75))
-	_hang(CORD, Vector2(676, 0), 4.0, 1.0, 0.7)
+		var at := Vector2(x, VAT_Y)
+		vat.draw_texture_rect_region(LAB_ROOM, Rect2(at, VAT), Rect2(Vector2(WATCH.size.x * 4.0, 0), VAT))
+		for k in 5:  # 뒤쪽의 작은 거품
+			_bubble(at, k, i, 0.13, Color(0.36, 0.66, 0.62, 0.8), 1.0)
+		var sway := int(fmod(time * 0.3 + i * 0.4, 1.0) * 8.0)
+		vat.draw_texture_rect_region(LAB_LIVE, Rect2(at, VAT), Rect2(Vector2((_stare(i) * 8 + sway) * VAT.x, TANKS[i][1] * VAT.y), VAT))
+		for k in 7:
+			_bubble(at, k + 9, i, 0.2, Color(0.72, 0.98, 0.9, 0.9), 1.0 + k % 3)
+	if _seen(WATCH.position.x, WATCH.size.x):
+		var n := _watch()
+		if n < 0:
+			vat.draw_rect(WATCH, Color("04060a"))
+			for q in [[36, 1], [66, 2], [90, 1]]:  # 꺼진 동안에도 눈은 보인다
+				vat.draw_rect(Rect2(WATCH.position + Vector2(q[0], 14), Vector2(q[1], 1)), Color(0.7, 0.84, 0.9, 0.8))
+				vat.draw_rect(Rect2(WATCH.position + Vector2(q[0] + 5, 14), Vector2(q[1], 1)), Color(0.7, 0.84, 0.9, 0.8))
+		else:
+			vat.draw_texture_rect_region(LAB_ROOM, WATCH, Rect2(Vector2(n * WATCH.size.x, 0), WATCH.size))
+
+
+func _bubble(at: Vector2, k: int, i: int, speed: float, c: Color, size: float) -> void:
+	var t := fmod(time * (speed + k % 3 * 0.05) + k * 0.29 + i * 0.13, 1.0)
+	var p := (at + Vector2(6.0 + (k * 11 + i * 5) % 52 + sin(time * 2.0 + k) * 1.5, 116.0 - t * 108.0)).round()
+	if size < 2.0:
+		vat.draw_rect(Rect2(p, Vector2.ONE), c)
+	else:  # 큰 거품은 테두리와 빛점
+		vat.draw_rect(Rect2(p + Vector2(0, -1), Vector2(size, 1)), c)
+		vat.draw_rect(Rect2(p + Vector2(0, size), Vector2(size, 1)), Color(c, 0.4))
+		vat.draw_rect(Rect2(p + Vector2(-1, 0), Vector2(1, size)), Color(c, 0.7))
+		vat.draw_rect(Rect2(p + Vector2(size, 0), Vector2(1, size)), Color(c, 0.4))
+
+
+## 살덩이가 뛰는 자리 0~1
+func _throb() -> float:
+	return fmod(time / 1.9, 1.0)
+
+
+func _paint_lab() -> void:
+	if _seen(FLESH_X - FLESH.x / 2.0, FLESH.x):
+		live.draw_texture_rect_region(LAB_LIVE, Rect2(Vector2(FLESH_X - FLESH.x / 2.0, 0), FLESH), Rect2(Vector2(int(_throb() * 8.0) * FLESH.x, VAT.y * 3.0), FLESH))
+	if _seen(1274.0, 23.0):  # 깨진 화면에 이는 잡음
+		if int(time * 9.0) % 13 < 9:
+			for k in 16:
+				var q := int(time * 14.0) * 7 + k * 31
+				live.draw_rect(Rect2(1277 + q * 13 % 20, 138 + q * 7 % 18, 1 + q % 4, 1), [Color("6c8c98"), Color("30444e"), Color("b4d0d8")][q % 3])
+	_hang(CORD, Vector2(918, -4), 4.0, 1.0, 0.7)
 	if _seen(1790.0, 60.0):  # 무전기 바늘과 불
 		var n := 0.5 + 0.5 * sin(time * 3.0) * sin(time * 7.3)
 		live.draw_rect(Rect2(1794 + roundf(n * 20.0), 146, 1, 9), Color("ff5a30"))
@@ -396,8 +474,17 @@ func _paint_glow() -> void:
 				glow.draw_texture_rect_region(BITS, Rect2(far.x - 96.0, 214, 192, 80), Rect2(256, 0, 96, 96), Color(1.0, 0.1, 0.06, a * 2.6))
 	elif stage == LAB:
 		for i in TANKS.size():
-			if _seen(TANKS[i] - 50.0, 100.0):
-				_halo(Vector2(TANKS[i], 130), 96.0, Color(0.2, 0.8, 0.42, 0.16 + 0.06 * sin(time * 1.3 + i * 2.0)))
+			if _seen(TANKS[i][0] - 60.0, 120.0):
+				_halo(Vector2(TANKS[i][0], 118), 96.0, Color(0.16, 0.7, 0.6, 0.1 + 0.04 * sin(time * 1.3 + i * 2.0)))
+		if _seen(FLESH_X - 100.0, 200.0):
+			var p := _throb()
+			var beat := maxf(0.0, sin(p * TAU)) + 0.5 * maxf(0.0, sin(p * TAU - 1.4))
+			for q in SACS:
+				_halo(Vector2(FLESH_X + q.x, q.y), q.z, Color(1.0, 0.34, 0.12, 0.12 + 0.3 * beat))
+			_halo(Vector2(FLESH_X, 226), 96.0, Color(0.9, 0.12, 0.06, 0.05 + 0.12 * beat))
+		for q in [Vector2(906, 41), Vector2(560, 53)]:  # 숨 쉬듯 밝아지는 비상등
+			if _seen(q.x - 64.0, 128.0):
+				_halo(q, 64.0, Color(1.0, 0.16, 0.08, 0.16 + 0.3 * maxf(0.0, sin(time * 2.1 + q.x))))
 	if stage != 0:
 		return
 	var k := 0.8 + 0.12 * sin(time * 11.0) + 0.08 * sin(time * 23.0)

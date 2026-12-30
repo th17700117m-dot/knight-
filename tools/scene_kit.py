@@ -179,6 +179,7 @@ class Stage:
         self.ems = {None: Room(seed=seed + 2)}
         self.lights = []
         self.wet = None
+        self.behind = None  # 뚫린 곳 너머로 보이는 그림. 젖은 바닥에 비친다
 
     def em(self, on=None):
         if on not in self.ems:
@@ -225,7 +226,8 @@ class Stage:
                 a[..., 3:] = np.maximum(a[..., 3:], e[..., 3:])
         a[..., :3] = np.clip(a[..., :3], 0, 255)
         k = a[..., 3:] / 255
-        lit = a[..., :3] * k + np.array(rgb(back), float) * (1 - k)
+        behind = np.array(rgb(back), float) if self.behind is None else self.behind
+        lit = a[..., :3] * k + behind * (1 - k)
         g0 = TOP + G
         over = a[g0:].copy()
         m = over[..., 3:] / 255
