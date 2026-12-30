@@ -292,8 +292,8 @@ def draw(id, pose, grip, look=HERO):
 # --- 동작 -------------------------------------------------------------
 # MOVES[무기] = {grip, ready, keys: [(시각 0~1, 자세)], hit: 맞는 순간, frames: 그릴 시각들}
 
-# 타자처럼 두 손을 가슴 앞에 모으고 배트를 어깨 너머로 눕힌다. 팔꿈치는 아래로 모인다
-BAT = P(hip=(-1, -24.6), lean=0.1, twist=0.9, nod=-0.06, fb=(-9, 0), ff=(9, 0), hand=(8, 2), ang=-134.0, back=True, tail=0.1)
+# 타자처럼 두 손을 뒤 어깨에 모으고 배트를 세운다. 주인공의 타격과 선 자세는 gen_turn.py 가 그리고, 여기 것은 걷거나 뛸 때와 생존자가 쓴다
+BAT = P(hip=(-1, -24.6), lean=0.02, twist=1.4, nod=-0.06, fb=(-9, 0), ff=(9, 0), hand=(-3, 0), ang=-112.0, back=False, tail=0.1)
 AXE = P(hip=(0, -26.6), lean=0.08, twist=0.35, fb=(-6, 0), ff=(7, 0), hand=(0, 13), ang=-52.0, slide=26, tail=0.1)
 KATANA = P(hip=(0, -25.8), lean=0.1, twist=0.2, fb=(-8, 0), ff=(8, 0), hand=(8, 11), ang=-38.0, tail=0.15)
 
@@ -308,7 +308,7 @@ MOVES = {
         (0.64, P(BAT, hip=(5, -24.6), lean=-0.16, twist=-1.25, nod=0.18, fb=(-11, 2.6), ff=(13, 0), hand=(4, -5), ang=-486.0, len=0.8, back=True, tail=0.5)),  # 어깨 너머까지 돌린다
         (0.76, P(BAT, hip=(4, -24.8), lean=-0.12, twist=-1.1, nod=0.12, fb=(-10, 1.6), ff=(12, 0), hand=(4, -4), ang=-494.0, len=0.8, back=True, tail=0.2)),
         (0.88, P(BAT, hip=(1, -25.0), lean=0.0, twist=-0.1, fb=(-9, 0), ff=(10, 1.5), hand=(7, 0), ang=-496.0, len=0.95, tail=0.0)),
-        (1.0, P(BAT, ang=-494.0)),
+        (1.0, P(BAT, ang=-472.0)),
     ], frames=[0.07, 0.14, 0.26, 0.32, 0.365, 0.42, 0.47, 0.54, 0.66, 0.78, 0.89]),
     "axe": dict(grip=((11.4, 0), (22.0, 0)), time=(0.19, 0.56), hit=0.5, keys=[
         (0.0, AXE),
@@ -373,7 +373,7 @@ MOVES["knife2_throw"] = swing(KARAM,
 MOVES["knife2_bare"] = dict(MOVES["knife2"], keys=[(0.0, P(KARAM, gone=True, off=(10, 2))), (1.0, P(KARAM, gone=True, off=(10, 2)))], frames=[])
 
 # 철조망 배트: 어깨에 걸쳤다가 아래에서 위로 퍼 올린다
-BAT2 = P(BAT, hand=(8, 3), ang=-142.0)
+BAT2 = P(BAT, ang=-116.0)
 MOVES["bat2"] = swing(BAT2,
     (0.18, dict(hip=(-5, -23.4), lean=0.12, twist=1.25, fb=(-9, 0), ff=(5, 3), hand=(-7, 10), ang=-196.0, back=False, tail=0.1)),
     (0.3, dict(hip=(-1, -21.6), lean=0.2, twist=0.8, fb=(-9, 0), ff=(14, 0), hand=(-3, 13), ang=-232.0, back=False, len=0.9, tail=0.4)),
@@ -480,6 +480,9 @@ MOVES["katana2"] = swing(KATANA2,
     grip=((10.0, 0), (16.8, 0)), hit=0.4, time=(0.13, 0.4), charge=0.16, smooth=True, frames=[0.04, 0.08, 0.12, 0.16, 0.23, 0.28, 0.31, 0.335, 0.36, 0.38, 0.4, 0.425, 0.455, 0.49, 0.54, 0.6, 0.68, 0.76, 0.83, 0.89, 0.945])
 
 # 흑도의 보통 베기는 온몸이 한 바퀴 돈다. 그림은 tools/gen_turn.py 에 있고, 여기서는 때만 쓴다
+for _n in ("bat", "bat2"):
+    MOVES[_n + "_turn"] = dict(MOVES[_n], charge=0.0, frames=[])
+MOVES["bat2_launch"] = dict(MOVES["bat2"], time=(0.16, 0.62), charge=0.22, frames=[])
 MOVES["katana2_turn"] = dict(MOVES["katana2"], hit=0.36, time=(0.14, 0.39), charge=0.0, frames=[])
 
 # 오함마: 자루를 목 뒤로 어깨에 걸치고 두 손으로 잡는다. 어깨에서 들어 머리 뒤로 넘기고, 한 발 내디디며 땅까지 내려친 뒤 다시 걸친다

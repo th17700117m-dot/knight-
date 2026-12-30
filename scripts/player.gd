@@ -402,7 +402,7 @@ func _release(g: Game, c: Dictionary) -> void:
 			spin_done = 0
 			Sfx.play("roar", 0.3)
 		_:
-			var move := g.melee_id + ("_throw" if c.kind == "throw" else "")
+			var move := g.melee_id + ("_throw" if c.kind == "throw" else "_launch" if c.kind == "launch" else "")
 			_act(move, 9.0, float(Moves.LIST[move].charge))
 			strike = [] if c.kind == "wave" and charge < 1.0 else [c.kind, charge, best]  # 흑도는 덜 모으면 보통 베기다
 			strike_t = Fight.wait(move, pace, act_from)
@@ -460,7 +460,7 @@ func stance(g: Game) -> Array:
 		return [id, 0.0, 1.0]
 	if charge > 0.0:
 		var c: Dictionary = g.melee().charge
-		var move := id + ("_throw" if c.kind == "throw" else "_coil" if c.kind == "spin" else "")
+		var move := id + ("_throw" if c.kind == "throw" else "_launch" if c.kind == "launch" else "_coil" if c.kind == "spin" else "")
 		return [move, float(Moves.LIST[move].charge) * minf(1.0, charge * (1.6 if c.kind == "wave" else 3.0)), -1]
 	if id == "knife2" and not g.blade.is_empty():
 		return ["knife2_bare", 0.0, -1]

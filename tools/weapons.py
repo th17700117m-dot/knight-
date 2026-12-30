@@ -653,19 +653,21 @@ def rpg2(f, loaded=True):
 def bow2(f, loaded=True):
     """도르래 활에 탄두를 끼운 화살"""
     for s in (-1, 1):
-        pts = [(19 - 11 * (k / 12) ** 1.25, 8 + 12 * k / 12) for k in range(13)]
-        for a, b in zip(pts, pts[1:]):
-            f.tube(a[0], a[1] * s, b[0], b[1] * s, 1.15, GUNMETAL, shadow=0)
-        f.poly([(16.6, 2.4 * s), (20.6, 2.4 * s), (22.6, 6 * s), (21.4, 10.4 * s), (18, 10.4 * s), (18.4, 6 * s)], OLIVE)
-        f.slot(19.2, min(5 * s, 7.6 * s), 20.8, max(5 * s, 7.6 * s))
-        f.disc(8, 20.4 * s, 3.2, SILVER)
-        f.disc(8, 20.4 * s, 1.9, DARK, shadow=0)
-        f.disc(8, 20.4 * s, 0.7, REDP, shadow=0)
-    f.stroke((10, -18.6), (10, 18.6), 0.25, "#6a7484", free=True)
-    f.tube(18.4, -3.4, 18.4, 3.4, 2.1, RUBBER)
+        pts = [(20.4 - 12.4 * (k / 14) ** 1.6, 9.6 + 15.4 * k / 14) for k in range(15)]
+        for k, (a, b) in enumerate(zip(pts, pts[1:])):
+            f.tube(a[0], a[1] * s, b[0], b[1] * s, 0.8, REDP if k in (6, 7) else GUNMETAL, shadow=0)
+        f.poly([(17.2, 2.4 * s), (19.8, 2.4 * s), (22.0, 6 * s), (21.6, 11.4 * s), (19.4, 11.4 * s), (19.6, 6 * s)], OLIVE)
+        f.screw(20.4, 10.2 * s, 0.6)
+        f.disc(8, 25 * s, 2.5, SILVER)
+        f.disc(8, 25 * s, 1.4, DARK, shadow=0)
+        f.disc(8, 25 * s, 0.6, REDP, shadow=0)
+    f.stroke((9.6, -23.4), (9.6, 23.4), 0.25, "#6a7484", free=True)
+    f.box(22.4, -9.4, 24.6, -7, DARK, 0.2, "flat")
+    f.lens(23.6, -8.2, 0.8, "#ff5038")
+    f.tube(18.4, -3.4, 18.4, 3.4, 1.6, RUBBER)
     pull = 5 if loaded else 5.6
     for s in (-1, 1):
-        f.stroke((5.6, 21 * s), (pull, 0), 0.35, "#e8e8f0", free=True)
+        f.stroke((6, 25.4 * s), (pull, 0), 0.35, "#e8e8f0", free=True)
     if loaded:
         f.tube(pull, 0, 30, 0, 0.42, ASH)
         f.poly([(28.6, -0.9), (29.6, -1.8), (33, -1.8), (35, -0.8), (36, 0), (35, 0.8), (33, 1.8), (29.6, 1.8), (28.6, 0.9)], SILVER, "cyl")
@@ -1434,7 +1436,7 @@ PER_CM = 61.0 / 175.0
 SMALL = 1.3
 REAL = {  # 이름: (길이, 높이, 배율)
     "pistol": (20, 14, SMALL), "pistol2": (32, 24, SMALL), "smg": (65, 28, 1), "smg2": (74, 29, 1),
-    "bow": (68, 133, 1), "bow2": (66, 112, 1), "shotgun": (100, 20, 1), "shotgun2": (106, 22, 1),
+    "bow": (68, 133, 1), "bow2": (66, 146, 1), "shotgun": (100, 20, 1), "shotgun2": (106, 22, 1),
     "rifle": (85, 28, 1), "rifle2": (90, 32, 1), "flame": (100, 28, 1), "flame2": (112, 32, 1),
     "sniper": (118, 26, 1), "sniper2": (145, 33, 1), "rpg": (134, 29, 1), "rpg2": (118, 34, 1),
     "lmg": (130, 46, 1), "lmg2": (108, 48, 1), "laser": (95, 28, 1), "laser2": (108, 33, 1),

@@ -172,8 +172,8 @@ static func _shell_pose(id: String, w: float, tilt: float, q: float, first: bool
 ## 쏘면 시위가 튕긴다 -> 등 뒤 화살통에서 한 대를 뽑는다 -> 시위에 건다 -> 끝까지 당긴다
 const BOW := preload("res://art/bow.png")  ## tools/gen_bow.py
 const BOW_GRIP := Vector2(19.5, 0)  ## 줌통
-const BOW_TIPS := {"bow": [Vector2(-5.4, 21.5), Vector2(-11.7, 18.2)], "bow2": [Vector2(-9.6, 16.5), Vector2(-12.6, 14.0)]}  ## 줌통에서 잰 활 끝: 풀렸을 때, 다 당겼을 때
-const BOW_REST := {"bow": 14.0, "bow2": 9.9}  ## 풀린 시위의 자리
+const BOW_TIPS := {"bow": [Vector2(-5.4, 21.5), Vector2(-11.7, 18.2)], "bow2": [Vector2(-8.0, 23.0), Vector2(-12.0, 19.5)]}  ## 줌통에서 잰 활 끝: 풀렸을 때, 다 당겼을 때
+const BOW_REST := {"bow": 14.0, "bow2": 11.5}  ## 풀린 시위의 자리
 const BOW_FULL := 1.5  ## 다 당긴 시위의 자리
 const QUIVER := Vector2(-8, -9)  ## 화살통의 입
 
@@ -235,9 +235,11 @@ static func arrow(c: CanvasItem, at: Vector2, angle: float, face: int, bomb: boo
 	c.draw_set_transform(Vector2.ZERO)
 
 
-## 등에 멘 화살통. 몸보다 먼저 그린다. at: 어깨
-static func quiver(c: CanvasItem, at: Vector2, face: int, bomb: bool, bob := 0.0) -> void:
-	c.draw_set_transform(at + Vector2(-9.0 * face, 5.0 + bob), -0.42 * face, Vector2(face, 1))
+## 등에 멘 화살통. 몸보다 먼저 그린다. spine: 어깨와 골반. 등에 붙어 몸과 함께 기운다
+static func quiver(c: CanvasItem, feet: Vector2, spine: Vector4, face: int, bomb: bool) -> void:
+	var up := Vector2(spine.x - spine.z, spine.y - spine.w)
+	var at := Vector2(spine.x, spine.y) - up * 0.34 + up.normalized().rotated(-PI / 2.0) * 7.6
+	c.draw_set_transform((feet + Vector2(at.x * face, at.y)).round(), (up.angle() + PI / 2.0 - 0.36) * face, Vector2(face, 1))
 	c.draw_texture_rect_region(BOW, Rect2(-19, -20, 40, 40), Rect2(40 if bomb else 0, 135, 40, 40))
 	c.draw_set_transform(Vector2.ZERO)
 

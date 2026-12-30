@@ -124,11 +124,11 @@ def bomb_arrow(turn):
     return im
 
 
-CAM = ((-6.5, 16.5), (-9.5, 14.0))  # 도르래의 한가운데: 풀렸을 때, 다 당겼을 때
+CAM = ((-6.0, 23.0), (-10.0, 19.5))  # 도르래의 한가운데: 풀렸을 때, 다 당겼을 때
 
 
 def compound(k):
-    """도르래 활. 곧은 쇠 몸통에 짧은 활대와 도르래가 달렸다"""
+    """도르래 활. 가늘고 긴 활대가 두 가닥으로 갈라져 끝의 도르래로 이어진다"""
     im = Image.new("RGBA", (W, H))
     p = im.load()
 
@@ -138,30 +138,29 @@ def compound(k):
             p[x, y] = hexa(c)
     cx, cy = (CAM[0][i] + (CAM[1][i] - CAM[0][i]) * k for i in (0, 1))
     for s in (-1, 1):
-        for i in range(40):  # 두 겹의 활대
-            t = i / 39
-            x, y = 0.5 + (cx - 0.5) * t ** 1.25, 9 + (cy - 9) * t
-            for n in range(-1, 2):
-                dot(GX + 0.5 + x + n, GY + 0.5 + y * s, ("3a4048", "2a2e36", "7c8692")[n + 1])
-        for i in range(-3, 4):  # 도르래
-            for j in range(-3, 4):
+        for i in range(60):  # 활대: 두 도트 폭, 가운데 띠만 붉다
+            t = i / 59
+            x, y = 2.0 + (cx - 2.0) * t ** 1.6, 10 + (cy - 10) * t
+            red = 0.42 < t < 0.52
+            dot(GX + 0.5 + x, GY + 0.5 + y * s, "7c2018" if red else "2e343e")
+            dot(GX + 1.5 + x, GY + 0.5 + y * s, "d84a34" if red else "8c97a6" if t < 0.9 else "5c6674")
+        for i in range(-2, 3):  # 도르래
+            for j in range(-2, 3):
                 d = math.hypot(i, j)
-                if d <= 3.2:
-                    dot(GX + 0.5 + cx + i, GY + 0.5 + cy * s + j, "c8d0dc" if 2.2 < d and j < 1 else "6c7686" if d > 2.2 else "c8301c" if d < 1 else "2a2e36")
-        for y in range(3, 11):  # 몸통: 가운데가 뚫린 쇠
-            bow_out = 2 if 4 < y < 9 else 1
-            for n in range(-1, 3):
-                x = n + bow_out - 1
-                c = "55603c" if n < 1 else "7e8c58" if n < 2 else "9cab70"
-                if n in (0, 1) and y in (5, 6, 7):
-                    c = "20241a"
-                dot(GX + 0.5 + x, GY + 0.5 + y * s, c)
+                if d <= 2.5:
+                    dot(GX + 0.5 + cx + i, GY + 0.5 + cy * s + j, "dfe6f0" if d > 1.4 and j < 0 else "8b95a4" if d > 1.4 else "c8301c" if d < 0.5 else "262a32")
+        for y in range(3, 12):  # 몸통: 앞으로 살짝 나온 얇은 쇠
+            out = 2 if 5 < y < 10 else 1
+            dot(GX + 0.5 + out, GY + 0.5 + y * s, "465030")
+            dot(GX + 1.5 + out, GY + 0.5 + y * s, "6f7d4c" if y % 3 else "2a3020")
+            if y in (3, 4, 10, 11):
+                dot(GX + 0.5 + out - 1, GY + 0.5 + y * s, "465030")
+        dot(GX + 2.5, GY + 0.5 + 11 * s, "c8d0dc")  # 활대를 조인 나사
     for y in range(-3, 4):  # 고무 손잡이
-        for n in range(4):
-            dot(GX - 1.5 + n, GY + 0.5 + y, "14161c" if (y + n) % 3 == 0 else "343a44" if n < 3 else "5a6270")
-    for y in range(-9, -6):  # 조준기
-        dot(GX + 4.5, GY + 0.5 + y, "c8301c" if y == -8 else "2a2e36")
-        dot(GX + 5.5, GY + 0.5 + y, "2a2e36")
+        for n in range(3):
+            dot(GX - 0.5 + n, GY + 0.5 + y, "14161c" if (y + n) % 3 == 0 else "343a44" if n < 2 else "5a6270")
+    for x, y, c in ((4.5, -8, "2a2e36"), (5.5, -9, "2a2e36"), (5.5, -8, "ff5038"), (5.5, -7, "2a2e36")):  # 조준기
+        dot(GX + x, GY + 0.5 + y, c)
     return outline(im)
 
 

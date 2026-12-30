@@ -1,14 +1,18 @@
-"""흑도 보통 베기(art/turn.png). 칼을 허리 뒤로 감았다가 온몸이 한 바퀴 돌며 가로로 벤다. gen_spin.py 처럼 몸을 실제로 돌려 그린다.
+"""온몸을 돌리며 가로로 휘두르는 동작(art/turn.png): 흑도 보통 베기, 야구 배트와 철조망 배트의 타격, 철조망 배트의 홈런. gen_spin.py 처럼 몸을 실제로 돌려 그린다.
 
-줄: 겨눈 높이 다섯(위에서 아래로), 그 아래 다섯 줄은 방탄조끼를 입은 몸. 칸: TIMES 의 때. 때와 칼끝이 지나간 길은 scripts/turns.gd 에 쓴다.
+줄: 겨눈 높이 다섯(위에서 아래로), 그 아래 다섯 줄은 방탄조끼를 입은 몸. 칸: 그 동작의 때. 때와 끝이 지나간 길, 자리표는 scripts/turns.gd 에 쓴다.
 돌아간 각도(도)는 0이 앞, 양수면 우리 쪽이다. 뒤에서 우리 쪽을 지나 앞으로 베므로 각도는 줄어든다."""
+import base64
 import math
+import sys
+from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
 import fight
+import pixel
 from armory import S, shrink
 from gen_sprites import BOOTS, EYE, GLOVE, JACKET, JEANS, RUBBER, SKIN, SLEEVE, TAIL, TAIL_IN, WEB
 from pixel import Canvas, Mat
@@ -38,15 +42,66 @@ KEYS = [
 ]
 
 
-def pose(t):
-    """적어 둔 자세 사이를 튀지 않게 잇는다"""
-    keys = [(k[0], {i: float(v) for i, v in enumerate(k[1:])}) for k in KEYS]
+# 타자: 가슴을 우리 쪽으로 두고 옆으로 서서 왼 어깨너머로 앞을 본다. 배트는 뒤 어깨 위로 세운다.
+# 때, 몸, 머리, 배트(각도), 배트 끝 들림, 골반 높이, 배트 반대쪽으로 젖힘, 몸이 나간 거리, 자락 퍼짐, 손 거리, 손 높이, 앞발 x, 앞발 들림, 뒷발 x, 뒤꿈치 들림
+STAND = (74, 4, 206, 58, 22.4, 0.0, -1.0, 0.05, 7.5, -36.0, 11.5, 0.0, -11.5, 0.0)
+BACK = (74, 4, -154, 58, 22.4, 0.0, -1.0, 0.05, 7.5, -36.0, 11.5, 0.0, -11.5, 0.0)
+BAT_KEYS = [
+    (0.0, *STAND),
+    (0.12, 94, 6, 226, 50, 22.0, 0.0, -3.6, 0.0, 8.5, -36.0, 7.0, 4.5, -11.5, 0.0),  # 앞발을 들며 몸을 감는다
+    (0.24, 90, 4, 226, 38, 21.0, 0.0, -1.0, 0.1, 9.0, -34.5, 15.0, 0.4, -11.5, 0.0),  # 내딛는다
+    (0.32, 60, 2, 176, 6, 20.6, 0.4, 1.4, 0.4, 9.0, -31.5, 15.5, 0.0, -11.5, 1.6),  # 골반이 먼저 돌고 배트가 끌려온다
+    (0.37, 34, 0, 96, -4, 20.8, 1.2, 2.6, 0.7, 11.5, -30.0, 15.5, 0.0, -11.5, 3.0),
+    (0.42, 6, 0, 6, 0, 21.2, 2.4, 3.4, 0.9, 14.0, -30.5, 15.5, 0.0, -11.0, 4.2),  # 맞는 순간
+    (0.49, -24, 0, -88, 8, 21.6, 2.8, 3.6, 1.0, 13.0, -32.5, 15.5, 0.0, -10.5, 5.0),
+    (0.58, -46, -2, -172, 26, 22.2, 2.0, 3.4, 0.7, 10.5, -36.0, 15.5, 0.0, -10.0, 5.0),
+    (0.7, -52, -4, -222, 42, 22.6, 1.0, 3.0, 0.3, 9.0, -38.0, 15.5, 0.0, -10.0, 4.6),  # 앞 어깨 너머로 감긴다
+    (0.82, -20, 0, -210, 60, 22.8, 0.4, 1.6, 0.1, 8.0, -37.5, 14.0, 0.0, -11.0, 2.0),
+    (0.92, 40, 3, -172, 68, 22.6, 0.0, 0.0, 0.05, 7.5, -36.5, 12.5, 0.6, -11.5, 0.4),
+    (1.0, *BACK),
+]
+# 홈런: 다리를 높이 들었다가 크게 내딛고, 온몸을 돌려 배트를 등 뒤까지 넘긴다
+HOMER_KEYS = [
+    (0.0, *STAND),
+    (0.1, 100, 8, 232, 46, 21.8, 0.0, -5.4, 0.0, 9.0, -36.5, 4.0, 8.5, -11.5, 0.0),
+    (0.22, 108, 6, 240, 34, 20.0, 0.0, -5.0, 0.1, 10.5, -36.0, 15.5, 1.6, -12.0, 0.0),  # 모으는 동안: 무게는 뒷다리에, 앞발 끝만 닿는다
+    (0.3, 88, 4, 214, 12, 19.4, 0.4, -1.0, 0.4, 9.5, -33.0, 19.0, 0.0, -12.0, 1.4),
+    (0.36, 48, 2, 118, -8, 19.2, 1.8, 2.8, 0.8, 11.0, -29.5, 19.0, 0.0, -11.5, 3.4),
+    (0.42, 4, 0, 4, 5, 20.2, 4.0, 4.8, 1.1, 14.5, -31.5, 19.0, 0.0, -11.0, 5.4),  # 맞는 순간
+    (0.5, -44, -2, -104, 26, 21.0, 5.0, 5.2, 1.2, 13.5, -36.0, 19.0, 0.0, -10.0, 6.4),
+    (0.6, -78, -6, -196, 48, 21.8, 4.4, 5.0, 1.0, 10.5, -40.0, 19.0, 0.0, -8.5, 6.8),
+    (0.7, -88, -8, -238, 54, 22.0, 3.4, 4.8, 0.5, 9.0, -41.0, 19.0, 0.0, -8.0, 6.8),  # 끝까지 넘긴 채 날아가는 것을 본다
+    (0.84, -84, -10, -236, 58, 22.0, 3.0, 4.4, 0.1, 9.0, -41.0, 19.0, 0.0, -8.0, 6.6),
+    (0.93, 4, 0, -190, 68, 22.4, 0.6, 1.4, 0.1, 8.0, -37.5, 14.0, 1.0, -11.0, 2.0),
+    (1.0, *BACK),
+]
+# 가만히 선 타자: 무릎으로 박자를 타며 배트 끝을 까딱인다
+WAIT_KEYS = [(0.0, *STAND), (0.25, 77, 4, 212, 55, 22.0, 0.0, -1.5, 0.05, 7.8, -35.7, 11.5, 0.0, -11.5, 0.0), (0.5, 76, 5, 210, 62, 21.8, 0.0, -1.7, 0.05, 7.8, -35.5, 11.5, 0.8, -11.5, 0.0),
+             (0.75, 73, 4, 204, 62, 22.1, 0.0, -1.2, 0.05, 7.5, -35.8, 11.5, 0.0, -11.5, 0.0), (1.0, *STAND)]
+SWINGS = {  # 동작: 무기, 자세, 때, 길을 적는 구간
+    "katana2_turn": dict(tool="katana2", keys=KEYS, times=TIMES, span=(0.24, 0.72)),
+    "bat_turn": dict(tool="bat", keys=BAT_KEYS, times=[0.03, 0.08, 0.13, 0.19, 0.25, 0.29, 0.325, 0.35, 0.37, 0.39, 0.405, 0.42, 0.44, 0.465, 0.495, 0.53, 0.575, 0.63, 0.7, 0.77, 0.83, 0.89, 0.95], span=(0.26, 0.72)),
+    "bat_wait": dict(tool="bat", keys=WAIT_KEYS, times=[k / 8 for k in range(8)], span=None),
+}
+SWINGS["bat2_turn"] = dict(SWINGS["bat_turn"], tool="bat2")
+SWINGS["bat2_wait"] = dict(SWINGS["bat_wait"], tool="bat2")
+SWINGS["bat2_launch"] = dict(tool="bat2", keys=HOMER_KEYS, times=[0.03, 0.07, 0.11, 0.15, 0.19, 0.22, 0.26, 0.295, 0.32, 0.345, 0.365, 0.385, 0.405, 0.42, 0.44, 0.465, 0.495, 0.53, 0.57, 0.62, 0.68, 0.76, 0.84, 0.885, 0.92, 0.96], span=(0.24, 0.74))
+
+
+def pose(t, m):
+    """적어 둔 자세 사이를 튀지 않게 잇는다. 뒤의 다섯 값은 타자에게만 있다"""
+    keys = [(k[0], {i: float(v) for i, v in enumerate(k[1:])}) for k in m["keys"]]
     q = fight.glide(keys, t)
-    return [q[i] for i in range(len(KEYS[0]) - 1)]
+    v = [q[i] for i in range(len(m["keys"][0]) - 1)]
+    if len(v) == 10:  # 흑도
+        return v, None
+    return v[:7] + [0.0] + v[7:9], v[9:]
 
 
-def frame(t, tilt, vest, only_path=False):
-    body, head_at, blade, rise, tall, back, ahead, stance, flare, far = pose(t)
+def frame(t, tilt, vest, only_path=False, move="katana2_turn"):
+    m = SWINGS[move]
+    tool = m["tool"]
+    (body, head_at, blade, rise, tall, back, ahead, stance, flare, far), feet = pose(t, m)
     q, hq, bq = (math.radians(a) for a in (body, head_at, blade))
     ca, sa = math.cos(q), math.sin(q)
     aim = math.radians(tilt)
@@ -60,7 +115,30 @@ def frame(t, tilt, vest, only_path=False):
         return f * sa + s * ca
     c = Canvas(W, H, OX, OY)
     parts = []
-    for side, ff in ((1, -stance * 0.85), (-1, stance)):  # 왼발이 앞이다
+    if feet:  # 타자의 다리: 발은 땅에 붙어 있고 골반만 돈다
+        hand_y, fx, flift, rx, heel_up = feet
+        for front, x, lift, tip in ((False, rx, 0.0, heel_up), (True, fx, flift, 0.0)):
+            side = 1 if front else -1
+            hip = (ahead + side * (2.2 + 0.8 * abs(sa)), -21 - drop)
+            foot = (x, -2.6 - lift - tip * 0.8)
+            bend = 0.35 if front and lift < 3 else 0.6
+            knee = ((hip[0] + foot[0]) / 2 + (side * 2.6 if front or body > 20 else 3.0) * bend * 1.6, (hip[1] + foot[1]) / 2 - lift * 0.35 + 0.4)
+            if lift > 3:  # 들어 올린 무릎
+                k = min(1.0, (lift - 3) / 4)
+                knee = (knee[0] + (hip[0] + 6.4 - knee[0]) * k, knee[1] + (hip[1] + 2.0 - knee[1]) * k)
+            if front and body < 20:  # 버티는 앞다리는 곧게 편다
+                knee = ((hip[0] + foot[0]) / 2 + 0.4, (hip[1] + foot[1]) / 2)
+            way = 4.8 if front and body < 40 else 3.6 if front else 1.6 + 2.6 * min(1.0, tip / 4)
+            toe, heel = (x + way, -1.5 - lift * 0.8), (x - 1.4, -1.6 - lift - tip)
+
+            def leg(hip=hip, knee=knee, foot=foot, toe=toe, heel=heel):
+                c.limb(hip, knee, 3.7, 2.9, JEANS)
+                c.limb(knee, foot, 2.7, 2.0, JEANS)
+                c.limb((foot[0], foot[1] - 2.6), foot, 2.3, 2.2, BOOTS)
+                c.limb(heel, toe, 2.1, 1.8, BOOTS)
+                c.dot(knee[0] - 1, knee[1] - 1, "#5a5e68", 2, 1)
+            parts.append((side, leg))
+    for side, ff in () if feet else ((1, -stance * 0.85), (-1, stance)):  # 왼발이 앞이다
         lift = 1.8 * max(0.0, math.sin(-q)) if -300 < body < -60 and side > 0 else 0.0
         hip, knee, foot = at(-1, side * 2.6, -21 - drop), at(ff * 0.55 + 4.8, side * 5.2, -12.5 - drop * 0.6), at(ff, side * 6.0, -2.4 - lift)
         toe, heel = at(ff + 4.6, side * 6.6, -1.6 - lift * 0.5), at(ff - 1.2, side * 6.0, -1.6 - lift)
@@ -179,14 +257,14 @@ def frame(t, tilt, vest, only_path=False):
     pitch = math.radians(rise)
     slope = -math.sin(pitch) + math.sin(aim) * cb  # 겨눈 쪽으로 도는 면이 기운다
     level = math.cos(pitch) * (0.35 + 0.65 * math.cos(aim))
-    low = -29.5 + up + 1.5 * math.sin(pitch) * -4.0
+    low = feet[0] + up if feet else -29.5 + up + 1.5 * math.sin(pitch) * -4.0
     hx, hy = ahead + bx * 0.6 + math.cos(reach) * far, low + math.sin(reach) * far * 0.22 + math.sin(aim) * math.cos(reach) * far * 0.7
     ux, uy = cb * level, sb * FLAT + slope
     size = 1.0 + 0.06 * sb
-    grip = fight.MOVES["katana2"]["grip"]
+    grip = fight.MOVES[tool]["grip"]
     apart = grip[1][0] - grip[0][0]
     if only_path:
-        r = (fight.TIP["katana2"] - grip[0][0]) * size
+        r = (fight.TIP[tool] - grip[0][0]) * size
         return [round(v, 1) for v in (hx, hy, hx + ux * r, hy + uy * r)] + [int(sb < -0.1)]
     lower, upper = (hx, hy), (hx + ux * apart, hy + uy * apart)
 
@@ -199,7 +277,7 @@ def frame(t, tilt, vest, only_path=False):
         c.limb(h, (h[0] + 0.3, h[1]), 2.1, 2.0, GLOVE)
 
     def sword():
-        im, u0, v0 = fight.blade("katana2")
+        im, u0, v0 = fight.blade(tool)
         k = 4
         long = max(0.26, math.hypot(ux, uy))
         ax, ay = ux * size, uy * size
@@ -233,13 +311,23 @@ def frame(t, tilt, vest, only_path=False):
     return c.image()
 
 
+def _bake(job):
+    move, tilt, vest = job
+    return [frame(t, tilt, vest, move=move) for t in SWINGS[move]["times"]]
+
+
 if __name__ == "__main__":
-    page = Image.new("RGBA", (W * len(TIMES), H * len(AIMS) * 2))
-    for v in range(2):
-        for r, tilt in enumerate(AIMS):
-            for i, t in enumerate(TIMES):
-                page.paste(frame(t, tilt, v == 1), (i * W, (r + v * len(AIMS)) * H))
-    root = Path(__file__).parent.parent
-    page.save(root / "art/turn.png")
-    lines = [", ".join(str(v) for k in range(61) for v in frame(0.24 + 0.48 * k / 60, tilt, False, True)) for tilt in AIMS]
-    (root / "scripts/turns.gd").write_text("class_name Turns\n## tools/gen_turn.py 가 만든 파일. 손으로 고치지 않는다.\n\nconst AIMS := %s  ## 줄마다 겨눈 각도(도)\nconst AT := %s  ## 칸마다의 때\n## 때 0.24부터 0.72까지 61번: 손 x, y, 칼끝 x, y, 몸 너머인가\nconst PATHS := [\n%s\n]\n" % (AIMS, TIMES, ",\n".join("\t[%s]" % q for q in lines)))
+    jobs = [(m, tilt, v == 1) for m in SWINGS for v in range(2) for tilt in (AIMS if SWINGS[m]["span"] else [0])]
+    with Pool() as pool:
+        done = pool.map(_bake, jobs)
+    groups = {m: ([row for j, row in zip(jobs, done) if j[0] == m], "") for m in SWINGS}
+    pixel.pack(groups, "turn.png")
+    out = []
+    for m, q in SWINGS.items():
+        cols, rows, _, nums = pixel.TABLE[m]
+        paths = "[]"
+        if q["span"]:
+            a, b = q["span"]
+            paths = "[\n%s\n\t]" % ",\n".join("\t\t[%s]" % ", ".join(str(v) for k in range(61) for v in frame(a + (b - a) * k / 60, tilt, False, True, m)) for tilt in AIMS)
+        out.append('\t"%s": {"at": %s, "from": %s, "to": %s, "cells": "%s", "paths": %s}' % (m, q["times"], *(q["span"] or (0.0, 0.0)), base64.b64encode(np.array(nums, "<i2").tobytes()).decode(), paths))
+    (Path(__file__).parent.parent / "scripts/turns.gd").write_text("class_name Turns\n## tools/gen_turn.py 가 만든 파일. 손으로 고치지 않는다.\n\nconst AIMS := %s  ## 줄마다 겨눈 각도(도). 그 아래 같은 수의 줄은 방탄조끼를 입은 몸\n## 동작마다 at: 칸의 때, cells: 칸마다 (x, y, 폭, 높이, 칸 안의 자리 x, y), paths: from부터 to까지 61번 손 x, y, 끝 x, y, 몸 너머인가\nconst SETS := {\n%s,\n}\n" % (AIMS, ",\n".join(out)))

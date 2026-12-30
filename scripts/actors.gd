@@ -364,7 +364,7 @@ func _player(p: Player) -> void:
 	if p.weapon == "pistol2" and not p.melee_out and p.dash_t <= 0.0:
 		_holster(p, feet, true)
 	if Holds.base(p.weapon) == "bow" and not p.melee_out and p.dash_t <= 0.0:
-		Holds.quiver(self, p.pivot(), p.face, p.weapon == "bow2", 0.8 * sin(p.anim * 2.0) if p.moving else 0.0)
+		Holds.quiver(self, feet, Hitbox.SPINE[mini(p.frame(), Hitbox.SPINE.size() - 1)], p.face, p.weapon == "bow2")
 	var way := p.roll_face if p.dash_t > 0.0 else p.face
 	if p.roll_safe > 0.0:  # 구르기의 무적이 이어지는 동안만 몸에 하늘색 윤곽이 선다
 		var glow := Color(40, 40, 40) if g.dodge_t > 0.0 else Color(5.0, 15.0, 24.0)
@@ -556,49 +556,69 @@ func _sweep(mid: Vector2, turn: float, far: float, face: int, speed: float, back
 const TURN := preload("res://art/turn.png")  ## tools/gen_turn.py
 
 
-## 흑도 보통 베기: 온몸이 한 바퀴 도는 그림. 칼이 지나간 자국은 몸 너머와 몸 앞으로 나눠 그린다
-func _turn(p: Player, feet: Vector2, t: float, a: float, white: bool) -> void:
+const SWINGS := {"katana2_turn": [0.3, 0.6], "bat_turn": [0.31, 0.58], "bat2_turn": [0.31, 0.58], "bat2_launch": [0.29, 0.6]}  ## 자국이 남기 시작하는 때와 다 휘두른 때
+static var _cells := {}
+
+
+## 흑도 베기와 배트 타격: 온몸을 돌리는 그림. 무기가 지나간 자국은 몸 너머와 몸 앞으로 나눠 그린다. t: 동작의 때
+func _turn(p: Player, move: String, feet: Vector2, t: float, a: float, white: bool) -> void:
+	var set: Dictionary = Turns.SETS[move]
+	var rows: int = Turns.AIMS.size() if SWINGS.has(move) else 1
 	var row := 0
 	var cell := 0
-	for i in Turns.AIMS.size():
+	for i in rows:
 		if absf(deg_to_rad(Turns.AIMS[i]) - a) < absf(deg_to_rad(Turns.AIMS[row]) - a):
 			row = i
-	for i in Turns.AT.size():
-		if absf(Turns.AT[i] - t) < absf(Turns.AT[cell] - t):
+	for i in set.at.size():
+		if absf(set.at[i] - t) < absf(set.at[cell] - t):
 			cell = i
-	_wake(row, t, feet, p.face, true)
+	if not _cells.has(move):
+		var raw := Marshalls.base64_to_raw(set.cells)
+		var nums := PackedInt32Array()
+		for i in raw.size() / 2:
+			nums.append(raw.decode_s16(i * 2))
+		_cells[move] = nums
+	var q: PackedInt32Array = _cells[move]
+	var k: int = ((row + (rows if g.gear.has("vest") else 0)) * set.at.size() + cell) * 6
+	var tall := Vector2(q[k + 2] + 2, q[k + 3] + 2)
+	_wake(move, row, t, feet, p.face, true)
 	draw_set_transform(feet.round(), 0.0, Vector2(p.face, 1))
-	draw_texture_rect_region(TURN, Rect2(-96, -100, 192, 128), Rect2(cell * 192, (row + (5 if g.gear.has("vest") else 0)) * 128, 192, 128), Color(Art.WHITE, Art.WHITE, Art.WHITE) if white else wash())
+	draw_texture_rect_region(TURN, Rect2(Vector2(q[k + 4] - 97, q[k + 5] - 101), tall), Rect2(Vector2(q[k] - 1, q[k + 1] - 1), tall), Color(Art.WHITE, Art.WHITE, Art.WHITE) if white else wash())
 	draw_set_transform(Vector2.ZERO)
-	_wake(row, t, feet, p.face, false)
+	_wake(move, row, t, feet, p.face, false)
 
 
-func _wake(row: int, t: float, feet: Vector2, face: int, back: bool) -> void:
-	const LAST := 0.6
-	if t < 0.3 or t > LAST + 0.14:
+func _wake(move: String, row: int, t: float, feet: Vector2, face: int, back: bool) -> void:
+	if not SWINGS.has(move):
 		return
-	var path: Array = Turns.PATHS[row]
-	var look: Dictionary = Holds.TRAILS.katana2
-	var grow := clampf(g.melee_reach(g.melee()) / _base_reach("katana2"), 1.0, 1.8)
-	var gone := clampf((t - LAST + 0.05) / 0.17, 0.0, 1.0)
-	var end := minf(t, LAST)
+	var first: float = SWINGS[move][0]
+	var last: float = SWINGS[move][1]
+	if t < first or t > last + 0.14:
+		return
+	var id := move.get_slice("_", 0)
+	var set: Dictionary = Turns.SETS[move]
+	var path: Array = set.paths[row]
+	var look: Dictionary = Holds.TRAILS[id]
+	var grow := clampf(g.melee_reach(g.melee()) / _base_reach(id), 1.0, 1.8)
+	var gone := clampf((t - last + 0.05) / 0.17, 0.0, 1.0)
+	var end := minf(t, last)
 	var outer := PackedVector2Array()
 	var inner := PackedVector2Array()
 	var hidden := []
 	for i in 41:
 		var q := i / 40.0
-		var k := clampf((maxf(0.29, end - 0.16 * (1.0 - q)) - 0.24) / 0.48, 0.0, 1.0) * 60.0
+		var k := clampf((maxf(first - 0.01, end - 0.16 * (1.0 - q)) - set.from) / (set.to - set.from), 0.0, 1.0) * 60.0
 		var j := mini(59, int(k))
 		var f := k - j
 		j *= 5
 		var hand := Vector2(path[j], path[j + 1]).lerp(Vector2(path[j + 5], path[j + 6]), f)
 		var tip := Vector2(path[j + 2], path[j + 3]).lerp(Vector2(path[j + 7], path[j + 8]), f)
-		var far := hand + (tip - hand) * grow + (tip - hand).normalized() * float(Holds.GAP.katana2)
+		var far := hand + (tip - hand) * grow + (tip - hand).normalized() * float(Holds.GAP[id])
 		outer.append(far)
 		inner.append(far.lerp(hand, float(look.w) * sin(minf(1.0, q * 1.12) * PI * 0.62)))
 		hidden.append((int(path[j + 4]) == 1) != back)
 	draw_set_transform(feet.round(), 0.0, Vector2(face, 1))
-	Swath.draw(self, "turn%d" % int(back), int(t * 60.0) + row * 1000, outer, inner, hidden, look.c, look.a, gone)
+	Swath.draw(self, move + str(int(back)), int(t * 60.0) + row * 1000, outer, inner, hidden, look.c, look.a, gone)
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -612,8 +632,13 @@ func _hero_melee(p: Player, feet: Vector2, white: bool) -> void:
 		feet.x += sin(Time.get_ticks_msec() * 0.06)
 	var s := p.stance(g)
 	var a := Holds.local(p.stab(), p.face)
-	if s[0] == "katana2_turn":
-		_turn(p, feet, s[1], a, white)
+	if Turns.SETS.has(s[0]):
+		_turn(p, s[0], feet, s[1], a, white)
+		if p.charge > 0.0 and s[2] < 0:
+			_glint(p, feet + Vector2(-24 * p.face, -58))
+		return
+	if Turns.SETS.has(s[0] + "_wait") and s[2] >= 0.0 and s[2] < 1.0 and p.slam == Vector2.ZERO and not p.moving and p.on_ground():
+		_turn(p, s[0] + "_wait", feet, s[2], a, white)
 		return
 	var line := Fight.row("hero", s[0], a)
 	var legs := p.frame() if p.slam == Vector2.ZERO and (p.moving or not p.on_ground()) else -1
