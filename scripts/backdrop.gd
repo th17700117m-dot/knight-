@@ -34,7 +34,10 @@ const PULSES := [Rect2(1297, 135, 26, 17), Rect2(1537, 131, 26, 17)]  ## 심전�
 const BEACON := Vector2(1864, 54)
 ## 실험실 (tools/lab_hall.py, tools/lab_beings.py 와 같은 자리)
 const LAB_LIVE := preload("res://art/lab_live.png")  ## 실험체 셋 (흔들림 8칸씩 눈 감음, 반쯤, 뜸), 그 아래 살덩이 8칸
-const LAB_ROOM := preload("res://art/lab_room.png")  ## 관찰실 안 네 모습, 수조 속 액체
+const LAB_ROOM := preload("res://art/lab_room.png")  ## 수조 속 액체
+const WORKS := preload("res://art/lab_works.png")  ## 배기 팬, 자동 수술대, 낀 팔, 문살의 손가락 (tools/lab_works.py)
+const FAN := Vector2(371, 130)
+const FAN_LOOP := 14.63  ## 돌다가 팔에 걸려 멎고, 다시 갈아 넘기기까지
 const TANKS := [[776, 0], [992, 1]]  ## 자리와 실험체
 const VAT := Vector2(66, 122)
 const VAT_Y := 60.0
@@ -360,15 +363,6 @@ func _stare(i: int) -> int:
 	return 2
 
 
-## 관찰실 안. 등이 깜빡 나갔다 들어올 때마다 선 자리가 바뀐다. 꺼진 동안은 음수
-func _watch() -> int:
-	var t := fmod(time, 17.0)
-	for k in [4.0, 9.5, 12.5, 14.6]:
-		if t > k - 0.34 and t < k and int(t * 23.0) % 3 != 0:
-			return -1
-	return 0 if t < 4.0 else 1 if t < 9.5 else 2 if t < 12.5 else 3 if t < 14.6 else 0
-
-
 ## 전동차 창 안에 서 있는 승객들. 흔들흔들하다가 하나씩 이쪽을 돌아본다. 창 자리는 tools/scene_subway.py 의 car
 func _riders() -> void:
 	var off := layers[2].position.x
@@ -411,7 +405,7 @@ func _paint_vat() -> void:
 		if not _seen(x, VAT.x):
 			continue
 		var at := Vector2(x, VAT_Y)
-		vat.draw_texture_rect_region(LAB_ROOM, Rect2(at, VAT), Rect2(Vector2(WATCH.size.x * 4.0, 0), VAT))
+		vat.draw_texture_rect_region(LAB_ROOM, Rect2(at, VAT), Rect2(Vector2.ZERO, VAT))
 		for k in 5:  # 뒤쪽의 작은 거품
 			_bubble(at, k, i, 0.13, Color(0.36, 0.66, 0.62, 0.8), 1.0)
 		var sway := int(fmod(time * 0.3 + i * 0.4, 1.0) * 8.0)
@@ -419,14 +413,75 @@ func _paint_vat() -> void:
 		for k in 7:
 			_bubble(at, k + 9, i, 0.2, Color(0.72, 0.98, 0.9, 0.9), 1.0 + k % 3)
 	if _seen(WATCH.position.x, WATCH.size.x):
-		var n := _watch()
-		if n < 0:
-			vat.draw_rect(WATCH, Color("04060a"))
-			for q in [[36, 1], [66, 2], [90, 1]]:  # 꺼진 동안에도 눈은 보인다
-				vat.draw_rect(Rect2(WATCH.position + Vector2(q[0], 14), Vector2(q[1], 1)), Color(0.7, 0.84, 0.9, 0.8))
-				vat.draw_rect(Rect2(WATCH.position + Vector2(q[0] + 5, 14), Vector2(q[1], 1)), Color(0.7, 0.84, 0.9, 0.8))
-		else:
-			vat.draw_texture_rect_region(LAB_ROOM, WATCH, Rect2(Vector2(n * WATCH.size.x, 0), WATCH.size))
+		vat.draw_texture_rect_region(WORKS, WATCH, Rect2(Vector2(_surgery() * WATCH.size.x, 108), WATCH.size))
+	if _seen(FAN.x - 54.0, 108.0):
+		var at := Rect2(FAN - Vector2(54, 54), Vector2(108, 108))
+		vat.draw_texture_rect_region(WORKS, at, Rect2(0, 0, 108, 108))
+		var t := fmod(time, FAN_LOOP)
+		if t > 5.2 and t < 11.3:  # 굴뚝을 기어 내려온 것
+			var p := FAN + Vector2(5, 1) + Vector2(-9, -12) * (1.0 - smoothstep(5.2, 6.4, t))
+			for q: Array in [[Vector2(-9, 2), Vector2(18, 13)], [Vector2(-7, -1), Vector2(14, 4)], [Vector2(-5, -10), Vector2(10, 10)], [Vector2(-4, -12), Vector2(8, 3)]]:
+				vat.draw_rect(Rect2((p + q[0]).round(), q[1]), Color("0a0b0d"))
+			if fmod(t, 1.9) > 0.12:
+				vat.draw_rect(Rect2((p + Vector2(-3, -6)).round(), Vector2(2, 1)), Color("f0e4a0"))
+				vat.draw_rect(Rect2((p + Vector2(2, -6)).round(), Vector2(2, 1)), Color("f0e4a0"))
+		vat.draw_texture_rect_region(WORKS, at, Rect2((posmod(floori(_fan(t)), 60) + 1) * 108, 0, 108, 108))
+
+
+## 팬이 돈 칸 수. 6.5초에 팔이 끼어 8번 칸에서 멎고, 10.9초부터 갈아 넘기며 다시 돈다
+func _fan(t: float) -> float:
+	if t < 6.0:
+		return 8.5 - 6.5 - 26.0 * (6.0 - t)
+	if t < 6.5:
+		return 8.5 - 26.0 * (6.5 - t) * (6.5 - t)
+	if t < 10.9:  # 모터가 용을 쓰며 덜컥거린다
+		return 8.5 + (0.9 if fmod(t, 0.62) < 0.07 and t > 7.4 else 0.0)
+	if t < 12.4:
+		return 8.5 + 26.0 * (t - 10.9) * (t - 10.9) / 3.0
+	return 8.5 + 19.5 + 26.0 * (t - 12.4)
+
+
+## 자동 수술대의 칸. 내려와 가르고, 올라가 쉬었다가 다시 온다
+func _surgery() -> int:
+	var t := fmod(time, 9.0)
+	if t < 1.6:
+		return int(t / 1.6 * 6.0)
+	if t < 5.6:  # 톱이 앞뒤로 움직이며 조금씩 나아간다
+		var k := (t - 1.6) / 4.0
+		return 6 + clampi(int(k * 9.0) + int(time * 14.0) % 2, 0, 8)
+	return 15 + mini(4, int((t - 5.6) / 0.24))
+
+
+## 팬 날개 틈으로 나온 팔과, 갈려 나갈 때 튀는 피
+func _jam() -> void:
+	var t := fmod(time, FAN_LOOP)
+	var root := FAN + Vector2(17, 17)
+	if t > 6.35 and t < 11.05:
+		var n := 9
+		if t < 7.1:
+			n = mini(3, int((t - 6.35) / 0.19))
+		elif t < 10.6:  # 허공을 더듬다가 철망을 움켜쥔다
+			n = [3, 4, 5, 5, 4, 3, 6, 7, 8, 7, 8, 8][mini(11, int((t - 7.1) / 0.292))]
+		var tug := Vector2(roundf(sin(t * 47.0)), 0) if fmod(t, 0.62) < 0.16 or t > 10.5 else Vector2.ZERO
+		live.draw_texture_rect_region(WORKS, Rect2(root - Vector2(24, 24) + tug, Vector2(96, 96)), Rect2(n * 96, 178, 96, 96), Color(0.8, 0.84, 0.8))
+		if t > 7.4:
+			for k in 3:
+				var q := fmod(t * 1.3 + k * 0.33, 1.0)
+				live.draw_rect(Rect2((root + Vector2(3 + k * 5, 4 + q * q * 62.0)).round(), Vector2(1, 2)), Color("7c1c22"))
+		if fmod(t, 0.62) < 0.1 and t > 7.4:  # 걸린 날에서 튀는 불꽃
+			for k in 6:
+				live.draw_rect(Rect2((root + Vector2(-4, -6) + Vector2.from_angle(k * 1.1 + floorf(t / 0.62)) * (3.0 + fmod(t, 0.62) * 90.0)).round(), Vector2.ONE), Color("ffd890") if k % 2 else Color("ff9040"))
+	var s := t - 10.9
+	if s > 0.0 and s < 1.1:
+		for k in 34:
+			var a := -0.7 + 2.3 * fmod(k * 0.618, 1.0)
+			var v := 40.0 + 110.0 * fmod(k * 0.377, 1.0)
+			var late := s - 0.25 * fmod(k * 0.531, 1.0)
+			if late < 0.0:
+				continue
+			var p := root + Vector2(6, 6) + Vector2.from_angle(a) * v * late + Vector2(0, 190.0 * late * late)
+			if p.y < 212.0:
+				live.draw_rect(Rect2(p.round(), Vector2.ONE * (1.0 + k % 3)), [Color("8c1c22"), Color("5e161b"), Color("b8383a")][k % 3])
 
 
 func _bubble(at: Vector2, k: int, i: int, speed: float, c: Color, size: float) -> void:
@@ -480,14 +535,17 @@ func _lab_ends() -> void:
 			live.draw_rect(Rect2(at + Vector2(0, -tall + 1), Vector2(2, tall)), Color("ffb84c"))
 			live.draw_rect(Rect2(at + Vector2(0, -2), Vector2(2, 2)), Color("fff0b8"))
 			live.draw_rect(Rect2(at + Vector2(lean, -tall), Vector2(1, 1)), Color("ffb84c"))
-	_stalker(374.0, 113.0, 139.0, 0.0)
-	if _seen(460.0, 40.0):  # 격리실 구멍으로 내다보는 눈
-		var t := fmod(time + 3.0, 8.3)
-		if t > 3.0 and not (t > 5.2 and t < 5.34):
-			var x := 470.0 + clampf((t - 4.4) * 9.0, 0.0, 7.0)
-			for q in 2:
-				live.draw_rect(Rect2(roundf(x) + q * 6, 89, 3, 2), Color("c8b070"))
-				live.draw_rect(Rect2(roundf(x) + q * 6 + 1, 89, 1, 2), Color("1a0c08"))
+	if _seen(FAN.x - 60.0, 160.0):
+		_jam()
+	if _seen(460.0, 40.0):  # 격리실 문살을 감아쥐는 손가락. 흔들다가 미끄러져 내린다
+		var t := fmod(time + 3.0, 7.7)
+		if t > 2.2 and t < 6.4:
+			var n := 0 if t < 2.35 else 1 if t < 3.0 else 2 if t < 5.6 else 3
+			var tug := 1.0 if n == 2 and fmod(t, 0.36) < 0.1 else 0.0
+			live.draw_texture_rect_region(WORKS, Rect2(461, 83.0 + tug + (3.0 if t > 6.1 else 0.0), 28, 14), Rect2(960 + n * 28, 178, 28, 14), Color(0.66, 0.68, 0.72))
+			if tug > 0.0:  # 문틀에서 떨어지는 가루
+				for k in 3:
+					live.draw_rect(Rect2(456 + k * 17, 73 + int(fmod(t * 40.0 + k * 5, 11.0)), 1, 1), Color("8c8878"))
 	if _seen(1346.0, 80.0):
 		for j in 24:
 			if j == 16 or j == 17:
@@ -517,9 +575,9 @@ func _paint_lab() -> void:
 	_hang(CORD, Vector2(918, -4), 4.0, 1.0, 0.7)
 	if _seen(1790.0, 60.0):  # 무전기 바늘과 불
 		var n := 0.5 + 0.5 * sin(time * 3.0) * sin(time * 7.3)
-		live.draw_rect(Rect2(1794 + roundf(n * 20.0), 146, 1, 9), Color("ff5a30"))
+		live.draw_rect(Rect2(1803 + roundf(n * 9.0), 163, 1, 3), Color("ff5a30"))
 		if fmod(time, 1.6) < 0.8:
-			live.draw_rect(Rect2(1841, 143, 2, 2), Color("ff4030"))
+			live.draw_rect(Rect2(1817, 160, 1, 1), Color("ff4030"))
 
 
 func _paint() -> void:

@@ -10,10 +10,11 @@ import numpy as np
 from PIL import Image
 
 import lab_beings
+import lab_works
 from gen_scenes import OFF, WORLD, shade
 from pixel import ART, blotch, noise, rgb
 from scene_city import blob, grid
-from scene_kit import (G, TINY, TOP, W, Room, Stage, bag, drag, floor_tiles, left_wall, passage, save_alpha, sheet_body, shoe, surface)
+from scene_kit import (G, TINY, TOP, W, Room, Stage, bag, drag, floor_tiles, left_wall, save_alpha, sheet_body, shoe, surface)
 from scene_lab import dead, fridge, radio_desk, zone
 
 TANKS = [776, 862, 992]  # 가운데 것은 안에서 깨졌다
@@ -159,64 +160,9 @@ def liquid():
     return Image.fromarray(np.dstack([a, np.full((h, w), 255.0)]).astype(np.uint8), "RGBA")
 
 
-def watchers(n):
-    """관찰실 안. n: 0 비었다, 1 셋이 멀리 서 있다, 2 둘이 다가왔다, 3 하나가 유리에 붙었다"""
-    w, h = EYES[2], EYES[3]
-    xx, yy = grid(w, h)
-    d = np.hypot(xx - 74, (yy - 8) * 1.2)
-    v = np.clip(1 - d / 92, 0, 1)
-    v = np.floor(v * 9 + ((xx + yy) % 2) * 0.5) / 9
-    a = np.array(rgb("#080c14"), float) + (np.array(rgb("#3f6a94"), float) - np.array(rgb("#080c14"), float)) * v[..., None]
-    s = Room(w, h, 0, 0, 5)
-    s.im.paste(Image.fromarray(a.astype(np.uint8)).convert("RGBA"))
-    s.rect(54, 4, 40, 2, "#a8d0ec")  # 안쪽 등
-    s.rect(0, 58, w, 12, "#0a1018")
-    s.rect(0, 58, w, 1, "#28425c")
-    s.rect(8, 16, 26, 42, "#0e1622")  # 약장과 문
-    s.rect(8, 16, 26, 1, "#34526e")
-    for j in range(3):
-        s.rect(10, 24 + j * 11, 22, 1, "#24384c")
-        for k in range(5):
-            s.rect(11 + k * 4, 20 + j * 11, 2, 4, "#1c3044")
-    s.rect(98, 18, 20, 40, "#060a10")
-    s.rect(98, 18, 20, 1, "#2c4662")
-    s.splat(84, 30, 9, "#20161e")
-    ink = "#04060b"
-
-    def man(x, y, k, lean=0, hands=False):
-        P = lambda pts: [(x + (p + lean * -q * 0.02) * k, y + q * k) for p, q in pts]
-        s.poly(P([(-7, 0), (-7, -26), (-11, -42), (-9, -52), (-3, -55), (4, -55), (10, -51), (11, -40), (7, -26), (7, 0)]), ink)
-        s.poly(P([(-6, -58), (-5, -66), (0, -69), (5, -66), (6, -58), (3, -53), (-3, -53)]), ink)
-        if not hands:
-            s.poly(P([(-9, -51), (-14, -34), (-14, -12), (-11, -12), (-8, -34)]), ink)
-            s.poly(P([(9, -51), (14, -34), (15, -10), (11, -10), (8, -34)]), ink)
-        s.line(*P([(-9, -52)])[0], *P([(-3, -55)])[0], "#4a7296")
-        s.line(*P([(-5, -66)])[0], *P([(1, -69)])[0], "#4a7296")
-        for q in (-2.4, 2.4):
-            s.rect(*P([(q, -62)])[0], 1 if k < 1.2 else 2, 1, "#d8ecf4")
-    if n == 1:
-        for x, k, e in ((52, 0.74, 0), (72, 0.8, 1), (92, 0.7, -1)):
-            man(x, 60, k, e)
-    elif n == 2:
-        man(48, 74, 1.02, 2)
-        man(94, 70, 0.92, -2)
-    elif n == 3:
-        man(70, 96, 1.36, 1, True)
-        for x, q in ((44, 1), (98, -1)):  # 유리에 댄 두 손
-            s.line(70 - q * 14, 34, x, 40, ink, 6)
-            s.oval(x, 33, 5, 5, "#24384a")
-            for k in range(4):
-                s.line(x - 4 + k * 2.6, 31, x - 6 + k * 4, 21 + abs(k - 1.5) * 2, "#24384a", 2)
-            s.oval(x, 33, 3, 3, "#486a84")
-        s.oval(70, 18, 3, 4, "#000000")
-    return s.im
-
-
 def rooms():
-    out = Image.new("RGBA", (EYES[2] * 4 + TW, max(EYES[3], TB - TT)))
-    for n in range(4):
-        out.paste(watchers(n), (n * EYES[2], 0))
-    out.paste(liquid(), (EYES[2] * 4, 0))
+    out = Image.new("RGBA", (TW, TB - TT))
+    out.paste(liquid(), (0, 0))
     out.save(ART / "lab_room.png")
     return out
 
@@ -481,7 +427,7 @@ def theatre(st):
         e.line(x + 42, y + 34, x + 46 - q * 2, y + 48 + q, "#78b0c8")
     st.light(x + 36, y + 36, 46, 0.35, BLUE)
     # 벽을 타고 올라간 손자국
-    for k, (a, q) in enumerate(((64, 74), (73, 60), (66, 45), (77, 31), (70, 17))):
+    for k, (a, q) in enumerate(((62, 86), (72, 74), (62, 62), (75, 51), (64, 41))):
         s.hand(x + a, y + q, shade("#7c2024", 1 - k * 0.06))
     s.splat(x + 98, y + 66, 13, "#5e1a1c")
     # 수액 걸이
@@ -525,7 +471,7 @@ def theatre(st):
             b.line(x + q, G - 39, x + q + 3, G - 39 - n, "#d4dcd0")
         b.rect(x + 108, G - 41, 8, 3, "#7c2024")
     # 수술등
-    lx, ly = x + 62, y + 24
+    lx, ly = x + 82, y + 24
     with s.bit(lx - 34, 36, lx + 28, ly + 14, (5, 6)) as b:
         b.line(lx + 24, 36, lx + 20, ly - 14, "#8c9690", 3)
         b.line(lx + 20, ly - 14, lx, ly - 8, "#8c9690", 3)
@@ -543,7 +489,7 @@ def theatre(st):
     with s.bit(x - 6, y - 8, x + w + 6, G + 2, (0, 0)) as b:
         for a, q, m, n in ((x - 5, y - 6, w + 10, 7), (x - 5, y, 6, G - y), (x + w - 1, y, 6, G - y)):
             b.box(a, q, m, n, "#4c5458")
-    for p in ([(0, 0), (30, 0), (18, 9), (12, 24), (6, 14), (0, 34)], [(w, 0), (w - 36, 0), (w - 26, 8), (w - 19, 26), (w - 11, 13), (w, 46)]):
+    for p in ([(0, 0), (30, 0), (18, 9), (12, 24), (6, 14), (0, 34)], [(w, 0), (w - 13, 0), (w - 9, 8), (w - 7, 22), (w - 4, 13), (w, 40)]):
         q = Image.new("RGBA", s.im.size)
         from PIL import ImageDraw
         ImageDraw.Draw(q).polygon([(x + a + s.off, y + 1 + b - s.y0) for a, b in p], fill=(150, 176, 170, 60))
@@ -556,7 +502,7 @@ def theatre(st):
 
 
 def observatory(st):
-    """관찰실. 금 간 유리 너머가 캄캄하다"""
+    """관찰실. 금 간 유리 너머에서 자동 수술대가 아직 돈다"""
     s, em, r = st.s, st.em(), st.s.r
     x, y, w, h = EYES
     with s.bit(x - 9, y - 9, x + w + 9, y + h + 9, (6, 5)) as b:
@@ -658,6 +604,54 @@ def beacon(st, x, y=52):
     st.light(x, y + 14, 96, 0.6, BLOOD)
 
 
+def rake(s, x, y, long, lean, n, deep):
+    """손톱 n개로 쇠를 긁어내린 자국. 가운데가 가장 깊고 끝은 실처럼 빠진다. 까진 칠이 밀려 끝에 뭉친다"""
+    r = s.r
+    bend, wob = r.uniform(-0.12, 0.12), r.uniform(0, 6)
+    for k in range(n):
+        mine = long * (0.72, 1.0, 0.92, 0.6)[k] * r.uniform(0.85, 1.15)
+        d = deep * (0.75, 1.0, 0.95, 0.55)[k]
+        a, b = x + k * r.uniform(3.2, 4.4), y + (3, 0, 1, 5)[k] + r.uniform(-1, 1)
+        skip = r.uniform(0.3, 0.8) if r.random() < 0.45 else 9  # 손톱이 튄 자리
+        for q in range(int(mine)):
+            t = q / mine
+            if abs(t - skip) < 0.035:
+                continue
+            u = a + lean * q + bend * q * t + 0.7 * math.sin(q * 0.23 + wob + k * 0.4)
+            w = math.sin(min(1.0, t * 1.25 + 0.08) * math.pi) ** 0.7 * 2.5 * d
+            v = b + q
+            if w > 1.7:  # 파인 골: 그늘, 드러난 쇠, 빛 받는 모서리
+                s.rect(u - 1, v, 1, 1, "#34393b")
+                s.rect(u, v, 2, 1, "#15181a")
+                s.rect(u + 2, v, 1, 1, "#d6d8cc" if (q + k) % 7 else "#8c9088")
+            elif w > 0.9:
+                s.rect(u, v, 1, 1, "#1f2426")
+                s.rect(u + 1, v, 1, 1, "#aeb2a8")
+            else:
+                s.rect(u, v, 1, 1, "#7f8580" if t < 0.5 else "#6d7370")
+            if w > 1.7 and r.random() < 0.13:  # 들떠 말린 칠
+                f = r.choice((-3, 3))
+                s.rect(u + f, v, 2, 1, "#8d928c")
+                s.rect(u + f, v + 1, 2, 1, "#2b3032")
+        u = a + lean * mine + bend * mine + 0.7 * math.sin(mine * 0.23 + wob + k * 0.4)
+        v = b + mine
+        if d > 0.7:  # 밀려 내려온 쇳밥과 녹물
+            s.rect(u - 1, v, 3, 1, "#8d8a7c")
+            s.rect(u, v + 1, 2, 1, "#3c2a20")
+            s.rect(u, v + 2, 1, r.randint(3, 9), "#5a3826")
+        if d > 0.68 and r.random() < 0.6:  # 벗겨진 손끝의 피
+            e = int(mine * r.uniform(0.35, 0.6))
+            for q in range(e, int(mine) + r.randint(3, 12)):
+                z = min(q, mine)
+                u = a + lean * z + bend * z * z / mine + 0.7 * math.sin(z * 0.23 + wob + k * 0.4)
+                s.rect(u, b + q, 1 + (q % 5 < 3 and q < mine), 1, "#5e161b" if q % 3 else "#7c2226")
+        if k == 1 and deep >= 0.9:  # 박힌 채 부러진 손톱
+            u = a + lean * mine * 0.62 + bend * mine * 0.38
+            s.rect(u - 1, b + mine * 0.62, 3, 4, "#14100f")
+            s.rect(u, b + mine * 0.62, 2, 3, "#cbb894")
+            s.rect(u, b + mine * 0.62 + 2, 2, 1, "#7c2226")
+
+
 def gate(st, x):
     """지상으로 가는 방폭문. 안쪽에서 긁고 두드린 자국뿐이다"""
     s, r = st.s, st.s.r
@@ -693,10 +687,14 @@ def gate(st, x):
             b.line(cx - math.cos(t) * 16, cy - math.sin(t) * 16, cx + math.cos(t) * 16, cy + math.sin(t) * 16, "#9c6038", 3)
         b.oval(cx, cy, 5, 5, "#a86c40")
         b.oval(cx - 1, cy - 1, 2, 2, "#d8a070")
-    for a, q, n in ((16, 52, 26), (28, 60, 30), (84, 48, 34), (96, 66, 22), (74, 96, 24)):  # 손톱자국
-        for k in range(4):
-            c = "#c0bcae" if k % 2 else "#94948a"
-            s.line(x + a + k * 3, y + q + k, x + a + k * 3 - 5, y + q + n + k * 2, c)
+    for k, (a, q) in enumerate(((22, 60), (91, 34), (100, 98), (37, 122))):  # 주먹과 어깨로 받은 자리
+        s.oval(x + a, y + q, 7, 6, "#3a3f41")
+        s.oval(x + a + 1, y + q + 1, 6, 5, "#54595a")
+        s.line(x + a - 5, y + q + 5, x + a + 4, y + q + 6, "#8a8f8a")
+    # 손톱자국: 문이 맞물리는 틈으로 몰린다
+    for a, q, long, lean, n, deep in ((40, 8, 34, 0.22, 4, 0.7), (69, 14, 40, -0.2, 4, 0.9), (39, 96, 38, 0.3, 4, 1.0), (68, 98, 34, -0.26, 4, 1.0), (47, 118, 24, 0.1, 3, 0.7),
+                                      (10, 56, 44, -0.12, 4, 0.8), (94, 52, 50, 0.1, 4, 0.9), (84, 112, 27, 0.16, 3, 0.6), (21, 104, 34, -0.24, 4, 0.8), (106, 16, 24, 0.08, 3, 0.5)):
+        rake(s, x + a, y + q, long, lean, n, deep)
     for a, q in ((36, 84), (70, 60), (90, 92), (22, 106), (104, 40)):
         s.hand(x + a, y + q, r.choice(["#6c1c20", "#541619"]))
     s.splat(x + 58, y + 116, 17, "#4c1418")
@@ -741,43 +739,76 @@ def camp(st, x):
     st.light(x + 58, 184, 112, 1.25, (1.0, 0.68, 0.34))
 
 
-def tunnel(st, x):
-    """끝이 안 보이는 복도. 안쪽 등 하나가 깜빡인다. 그 밑에 선 것은 backdrop.gd 가 그린다"""
+FAN = (371, 130)  # 배기 팬의 가운데
+
+
+def vent(st):
+    """지상까지 뚫린 배기 굴뚝과 큰 팬. 날개와 거기 낀 팔은 backdrop.gd 가 움직인다"""
     s, r = st.s, st.s.r
-    y, w = 58, 118
-    cx, cy = x + 62, 124
-    h = G - y
-    P = passage(s, x, y, w, cx, cy)
-    for k, n in ((1, 0.72), (0.72, 0.52), (0.52, 0.38), (0.38, 0.28)):  # 천장의 배관
-        s.line(*P(k, 22, 0), *P(n, 22, 0), shade("#6e4a34", 0.4 + k * 0.5), max(1, int(5 * k)))
-        s.line(*P(k, 30, 0), *P(n, 30, 0), "#20262b", max(1, int(3 * k)))
-    for k in range(9):  # 바닥을 끌고 들어간 핏자국
-        u, v = 1 - k * 0.08, 1 - (k + 1) * 0.08
-        for q in (44, 54):
-            s.line(*P(u, q + math.sin(k) * 3, h), *P(v, q + math.sin(k + 1) * 3, h), "#5a181c", max(1, int(4 * u)))
-    for a, q in ((8, 84), (17, 76), (25, 88)):
-        s.hand(x + a, y + q, "#5c1a1e")
-    # 문틀과 뜯겨 매달린 문짝
-    with s.bit(x - 9, y - 9, x + w + 10, G + 3, (0, 0)) as b:
-        for a, q, m, n in ((x - 8, y - 8, w + 16, 9), (x - 8, y, 9, G - y + 1), (x + w - 1, y, 9, G - y + 1)):
-            b.box(a, q, m, n, "#4c5256")
-        for k in range(0, w + 8, 14):
-            b.rect(x - 5 + k, y - 5, 2, 2, "#989e9a")
-        for k in range(18):
-            b.rect(x + r.choice([-7, w]), y + r.randint(0, h - 6), r.randint(2, 6), r.randint(1, 3), "#6e4028")
-    with s.bit(x + 84, y + 6, x + w + 6, G + 4, (5, 2)) as b:
-        b.poly([(x + w - 2, y + 9), (x + 93, y + 24), (x + 86, G - 2), (x + w - 6, G + 2)], "#59605e")
-        b.line(x + w - 2, y + 9, x + 93, y + 24, "#a4aca4")
-        b.line(x + 93, y + 24, x + 86, G - 2, "#8c948c")
-        b.poly([(x + 98, y + 40), (x + 110, y + 34), (x + 109, y + 58), (x + 96, y + 62)], "#0b0f13")
-        b.line(x + 98, y + 40, x + 104, y + 52, "#5c7a80")
-        for k in range(3):  # 안에서 밀고 나온 자국
-            b.oval(x + 98 + k * 3, y + 84 + k * 16, 5, 6, "#3c4242")
-            b.line(x + 94 + k * 3, y + 80 + k * 16, x + 100 + k * 3, y + 78 + k * 16, "#98a098")
-    with s.bit(x + 24, 34, x + 92, 50) as b:
-        b.box(x + 26, 34, 66, 14, "#3a3428")
-        b.text(x + 38, 36, "제한 구역", "#d8b868", TINY)
-    st.light(cx, cy, 70, 0.62, (0.8, 0.95, 0.9))
+    cx, cy = FAN
+    x, y, w = cx - 62, 62, 124
+    with s.bit(x - 4, y - 4, x + w + 4, G + 3, (6, 4)) as b:
+        b.box(x, y, w, G - y + 1, "#4c5456")
+        for u, v, m, n in ((x + 3, y + 3, w - 6, 3), (x + 3, y + 3, 3, 130), (x + w - 6, y + 3, 3, 130)):
+            b.rect(u, v, m, n, "#6a7472")
+        for k in range(8):  # 볼트로 조인 네 귀
+            for u in (x + 5, x + w - 8):
+                b.rect(u, y + 8 + k * 17, 3, 3, "#23292b")
+                b.rect(u, y + 8 + k * 17, 2, 1, "#a8b0a8")
+        for u, v, q in ((x + 14, y + 14, 1), (x + w - 14, y + 14, 1), (x + 13, y + 121, 1), (x + w - 13, y + 121, 1)):
+            b.oval(u, v, 5, 5, "#2a3032")
+            b.oval(u, v, 4, 4, "#788280")
+            b.rect(u - 3, v, 7, 1, "#2a3032")
+        for k in range(-20, w, 12):  # 아래 경고 띠
+            b.poly([(max(x, x + k), G - 10), (max(x, min(x + w, x + k + 6)), G - 10), (max(x, min(x + w, x + k + 11)), G - 3), (max(x, min(x + w, x + k + 5)), G - 3)], "#a88430")
+        b.rect(x, G - 11, w, 1, "#1c2022")
+        for _ in range(54):
+            a, q = r.randint(x, x + w - 6), r.choice([r.randint(y, y + 20), r.randint(G - 30, G - 4), r.randint(y, G - 4)])
+            b.rect(a, q, r.randint(2, 7), r.randint(1, 3), r.choice(["#6e4028", "#54301f", "#8c5834"]))
+            if r.random() < 0.35:
+                b.rect(a + 1, q + 2, 1, r.randint(4, 15), "#4c2e20")
+        b.oval(cx, cy, 59, 59, "#15191b")  # 굴뚝 테
+        b.oval(cx, cy, 58, 58, "#7c8682")
+        b.oval(cx + 1, cy + 1, 57, 57, "#59625f")
+        b.oval(cx, cy, 54, 54, "#14181a")
+        for k in range(20):
+            t = k / 20 * math.tau
+            b.rect(cx + math.cos(t) * 56 - 1, cy + math.sin(t) * 56 - 1, 2, 2, "#23292b")
+            b.rect(cx + math.cos(t) * 56 - 1, cy + math.sin(t) * 56 - 1, 1, 1, "#b4bcb0")
+    for k in range(46):  # 테로 튄 피. 도는 쪽으로 쏠렸다
+        t, q = r.uniform(0.1, 1.9), 52 + abs(r.gauss(0, 9))
+        a, e = cx + math.cos(t) * q, cy + math.sin(t) * q
+        if e < G - 2:
+            s.rect(a, e, r.choice([1, 2, 3]), r.choice([1, 2]), r.choice(["#5e161b", "#47121a", "#7c2226"]))
+    for a, n in ((24, 13), (31, 21), (37, 10), (45, 17)):
+        s.rect(cx + a, cy + 44 - (a - 24) // 2, 2, n, "#541419")
+        s.rect(cx + a, cy + 44 - (a - 24) // 2 + n, 1, 4, "#541419")
+    s.d.ellipse((cx + OFF - 52, cy + TOP - 52, cx + OFF + 52, cy + TOP + 52), fill=(0, 0, 0, 0))
+    # 앞 철망. 오른쪽 아래는 안에서 밀려 뜯겼다
+    for q, c in ((50, "#1c2123"), (37, "#1c2123"), (24, "#1c2123")):
+        for k in range(int(q * 7)):
+            t = k / int(q * 7) * math.tau
+            if 0.2 < t < 1.42 and q < 50:
+                continue
+            a, e = cx + math.cos(t) * q, cy + math.sin(t) * q
+            s.rect(a, e, 2, 2, c)
+            s.rect(a, e, 1, 1, "#727d7a" if t > 3 else "#3f4847")
+    for k in range(10):
+        t = k / 10 * math.tau + 0.1
+        n = 52 if not 0.2 < t < 1.42 else 27
+        s.line(cx + math.cos(t) * 14, cy + math.sin(t) * 14, cx + math.cos(t) * n, cy + math.sin(t) * n, "#1c2123", 2)
+        s.line(cx + math.cos(t) * 14, cy + math.sin(t) * 14 - 1, cx + math.cos(t) * n, cy + math.sin(t) * n - 1, "#5f6967")
+    for t, u in ((0.2, 0.9), (0.5, -0.4), (1.1, 0.5), (1.42, -0.7)):  # 휘어 나온 철망 끝
+        a, e = cx + math.cos(t) * 37, cy + math.sin(t) * 37
+        g, h = a + math.cos(t + u) * 9, e + math.sin(t + u) * 9
+        s.line(a, e, g, h, "#1c2123", 3)
+        s.line(a, e, g, h, "#8f9a94")
+        s.rect(g, h, 2, 1, "#d0d6cc")
+    with s.bit(cx - 24, 42, cx + 24, 58) as b:
+        b.box(cx - 24, 43, 48, 14, "#3a3428")
+        b.text(cx - 15, 45, "배기구", "#d8b868", TINY)
+    st.light(cx + 6, cy, 104, 0.78, (0.92, 0.98, 0.76))
+    st.light(cx + 20, G + 24, 74, 0.42, (0.92, 0.98, 0.76))
 
 
 def cells(st, x):
@@ -961,7 +992,7 @@ def near(back):
     beacon(st, 1950, 40)
     gate(st, 34)
     camp(st, 172)
-    tunnel(st, 312)
+    vent(st)
     cells(st, 452)
     servers(st, 1346)
     fridge(st, 1434)
@@ -1042,6 +1073,7 @@ def near(back):
 
 def build():
     live = lab_beings.build()
+    works = lab_works.build()
     room = rooms()
     a, b = far(), mid()
     # 젖은 바닥에 비칠 뒤쪽 그림. 화면이 가운데 있을 때의 자리로 겹친다
@@ -1050,9 +1082,12 @@ def build():
         back.alpha_composite(im, (int((TANKS[1] - 320) * k - 70 + OFF), 0))
     for k, x in enumerate(TANKS):
         if x != BROKEN:
-            back.paste(room.crop((EYES[2] * 4, 0, EYES[2] * 4 + TW, TB - TT)), (x - TW // 2 + OFF, TT + TOP))
+            back.paste(room, (x - TW // 2 + OFF, TT + TOP))
             back.alpha_composite(live.crop((0, k * lab_beings.CH, lab_beings.CW, (k + 1) * lab_beings.CH)), (x - TW // 2 + OFF, TT + TOP))
-    back.paste(room.crop((0, 0, EYES[2], EYES[3])), (EYES[0] + OFF, EYES[1] + TOP))
+    D = lab_works.D
+    for k in (0, 9):
+        back.alpha_composite(works.crop((k * D, 0, k * D + D, D)), (FAN[0] - D // 2 + OFF, FAN[1] - D // 2 + TOP))
+    back.paste(works.crop((0, D, EYES[2], D + EYES[3])), (EYES[0] + OFF, EYES[1] + TOP))
     near(np.array(back)[..., :3].astype(float))
     return back
 
