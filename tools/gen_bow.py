@@ -72,55 +72,52 @@ def bow(k):
     return outline(im)
 
 
-ARROW = 27  # 오늬에서 촉 끝까지
+ARROW = 33  # 오늬에서 촉 끝까지. 대가 길고 촉과 깃은 작다
 
 
 def arrow(turn):
-    """turn: 날아가며 도는 깃이 넓게 보이는가"""
+    """turn: 날아가며 도는 깃이 눕는가"""
     im = Image.new("RGBA", (40, 15))
     p = im.load()
     x1, y = 36, 7
     x0 = x1 - ARROW + 1
-    for x in range(x0, x1 - 5):
-        p[x, y] = hexa("b88850" if (x // 5) % 2 else "a87844")
-    for x in range(x1 - 8, x1 - 5):
+    for x in range(x0, x1 - 4):
+        p[x, y] = hexa("c89658" if (x // 6) % 2 else "a87844")
+    for x in (x1 - 6, x1 - 5):
         p[x, y] = hexa("e4e0d0" if x % 2 else "8a8478")  # 촉을 묶은 실
-    for x, tall in ((x1, 0), (x1 - 1, 0), (x1 - 2, 1), (x1 - 3, 1), (x1 - 4, 2), (x1 - 5, 2)):  # 강철 촉
+    for x, tall in ((x1, 0), (x1 - 1, 0), (x1 - 2, 1), (x1 - 3, 1), (x1 - 4, 1)):  # 강철 촉
         for j in range(-tall, tall + 1):
-            p[x, y + j] = hexa("f4f8ff" if j < 0 else "b8c0d0" if j == 0 else "747e94")
-    p[x1 - 5, y] = hexa("4a5266")
-    for x in range(x0 + 1, x0 + 7):  # 깃
-        up = 2 if x < x0 + 6 else 1
-        if turn:
-            up -= 1
-        for j in range(1, up + 1):
-            p[x - (j - 1), y - j] = hexa("e85a48" if x % 3 else "ffb0a0")
-            p[x - (j - 1), y + j] = hexa("a83028" if x % 3 else "d86a58")
+            p[x, y + j] = hexa("f4f8ff" if j < 0 else "c8d0de" if j == 0 else "747e94")
+    if not turn:
+        for x in range(x0 + 1, x0 + 6):  # 깃
+            p[x, y - 1] = hexa("e85a48" if x % 3 else "ffb0a0")
+            p[x, y + 1] = hexa("a83028" if x % 3 else "d86a58")
+    else:
+        for x in range(x0 + 1, x0 + 6):
+            p[x, y] = hexa("d84a3a" if x % 3 else "ffb0a0")
     p[x0, y] = hexa("f0e8d8")
     return outline(im)
 
 
 def bomb_arrow(turn):
-    """촉 대신 굵은 탄두를 끼운 화살"""
+    """촉 대신 작은 탄두를 끼운 화살"""
     im = arrow(turn)
     p = im.load()
     x1, y = 36, 7
-    for x in range(x1 - 13, 40):
+    for x in range(x1 - 8, 40):
         for yy in range(15):
             p[x, yy] = (0, 0, 0, 0)
     out = Image.new("RGBA", im.size)
     q = out.load()
-    for x in range(x1 - 12, x1 + 1):
+    for x in range(x1 - 8, x1 + 1):
         left = x1 - x
-        half = 0 if left == 0 else 1 if left < 2 else 2 if left < 4 else 3 if left < 11 else 1
+        half = 0 if left < 2 else 1
         for j in range(-half, half + 1):
-            c = "dfe6ee" if j == -half and half > 1 else "a4aebc" if j < 0 else "7e8898" if j < half - 1 else "4e5668"
-            if left in (7, 8):  # 색 띠
-                c = "ff6a50" if j < 0 else "c8301c" if j < 2 else "84201a"
-            elif left == 4:
-                c = "4e5668" if j else "646e80"
+            c = "e8eef6" if j < 0 else "a4aebc" if j < 1 else "646e80"
+            if left == 5:  # 색 띠
+                c = "ff7a50" if j < 0 else "d8401c" if j < 1 else "8c241a"
             elif left < 2:
-                c = "f0c860" if j <= 0 else "b08030"
+                c = "f0c860"
             q[x, y + j] = hexa(c)
     out = outline(out)
     im.alpha_composite(out)

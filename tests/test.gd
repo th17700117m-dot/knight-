@@ -1395,15 +1395,15 @@ func _foe_rules() -> void:
 		b.dead = true
 		g.zombies.clear()
 	check(birds > 200 and birds < 400, "수류탄 새는 약 10%% (%d/3000)" % birds)
-	# 무기
-	var armed := {"walker": 0, "armor": 0}
-	for id in armed:
-		for i in 2000:
-			var z := Zombie.make(id, 900.0, 30)
-			armed[id] += int(z.arm != "")
-			if id == "armor" and z.arm != "":
-				check(false, "중갑 무기") if z.arm != Data.ARMOR_ARMS[z.row()] else null
-	check(absf(armed.walker / 2000.0 - 0.2) < 0.04 and absf(armed.armor / 2000.0 - 0.4) < 0.05, "무기 든 비율 %s" % armed)
+	# 무기는 무장 좀비만 든다
+	var armed := 0
+	for i in 2000:
+		var z := Zombie.make("armor", 900.0, 30)
+		armed += int(z.arm != "")
+		check(false, "무장 좀비의 무기") if z.arm != "" and z.arm != Data.ARMOR_ARMS[z.row()] else null
+	check(absf(armed / 2000.0 - Data.ARMED_ARMOR) < 0.05, "무기 든 무장 좀비 %d/2000" % armed)
+	for id: String in Lab.FOES:
+		check(id == "armor" or range(60).all(func(_i): return Zombie.make(id, 900.0, 30).arm == ""), id + "은 무기를 들지 않는다")
 	for id in Data.FOE_ARMS:
 		check(Data.FOE_ARMS[id].far + 24.0 + 6.0 + 5.0 < Data.MELEE.knife.reach + 6.0, id + " 는 단검보다 짧다")
 	# 소방관: 불은 안 통하고 총과 폭발은 통한다
@@ -1418,14 +1418,13 @@ func _foe_rules() -> void:
 		g.explode(Vector2(z.x, z.d), 60.0, 40.0)
 		check(z.hp < had, "폭발은 통한다")
 		z.dead = true
-	# 기는 놈은 점프로 넘고, 무기를 놓친다
+	# 기는 놈은 점프로 넘는다
 	g.zombies.clear()
 	var c := g.add_zombie("walker", p.x + 25.0)
-	c.arm = "pan"
 	c.d = p.d
 	c.entered = true
 	g.hurt_legs(c, 99999.0, 1.0, true)
-	check(c.crawl and c.arm == "", "엎어지면 무기를 놓친다")
+	check(c.crawl, "다리를 맞으면 엎어져 긴다")
 	for jump in [true, false]:
 		p.hp = 100.0
 		for i in 200:
@@ -1957,7 +1956,38 @@ func _dummy(g: Game, id := "walker", at := 700.0) -> Zombie:
 
 
 ## 방어구 등급, 고릴라, 원숭이, 거인, 군체 좀비
+## 거인과 보스는 무엇에 맞아도 넘어지지 않는다. 넘어지는 그림이 없어 사라져 보인다
+func _big_stays() -> void:
+	var g := new_game()
+	g.phase = "fight"
+	g.spawn_t = 9999.0
+	g.to_spawn = 5
+	for type: String in ["brute", "fused", "boss", "final", "walker", "armor", "bomber", "spitter", "runner", "dog", "monkey", "bird"]:
+		var gone := ""
+		for id: String in Data.MELEE:
+			g.zombies.clear()
+			g.bullets.clear()
+			g.player.x = 600.0
+			g.player.d = 36.0
+			g.melee_id = id
+			g.player.melee_out = true
+			var z := _dummy(g, type, 636.0)
+			for i in 200:
+				g.player.hp = 100.0
+				g.input.fire = i % 130 > 6 and i % 130 < 100 or i % 130 < 3
+				g.input.aim = z.center()
+				g.tick(1.0 / 60.0)
+				if i == 150:
+					z.topple(1)
+				if z.down > 0.0 and not z.crawl and not z.shy() and not Hitbox.SETS.has(z.type + "_low"):
+					gone = id
+			g.input.fire = false
+		check(gone == "", "%s: 맞아도 그림이 사라지지 않는다 %s" % [type, gone])
+	g.free()
+
+
 func _beast_rules() -> void:
+	_big_stays()
 	var g := new_game()
 	g.armor_grades = true
 	g.phase = "shop"
@@ -2081,7 +2111,7 @@ func _beast_rules() -> void:
 	g.kill_zombie(f)
 	g.tick(1.0 / 60.0)
 	check(g.zombies.is_empty(), "떨 때 죽이면 무리가 안 나온다")
-	# 원숭이: 달러를 훔쳐 달아나고, 죽이면 그대로 돌려준다. 끝까지 가면 사라지고 웨이브는 끝난다
+	# 원숭이: 달러를 훔쳐 물러났다가 다시 덤비고, 죽이면 그대로 돌려준다. 맵 밖으로 나가지 않는다
 	g.player.x = 200.0
 	g.pickups.assign([{"p": Vector2(560.0, Data.GROUND - 3.0), "d": 40.0, "v": Vector2.ZERO, "cash": 37, "pull": false, "age": 1.0}])
 	var m := _dummy(g, "monkey", 640.0)
@@ -2091,17 +2121,36 @@ func _beast_rules() -> void:
 		if m.loot > 0:
 			break
 	check(m.loot == 37 and g.pickups.is_empty(), "원숭이가 달러를 줍는다 (%d)" % m.loot)
-	var from := m.x
-	run.call(1.0)
-	check(m.x > from + 60.0, "주워서 달아난다")
+	var from := absf(m.x - g.player.x)
+	run.call(0.6)
+	check(m.flee > 0.0 and absf(m.x - g.player.x) != from, "주워서 물러난다")
 	g.kill_zombie(m)
 	check(g.pickups.any(func(c): return c.cash == 37), "잡으면 그대로 되찾는다")
 	g.pickups.clear()
 	g.zombies.clear()
-	m = _dummy(g, "monkey", 1500.0)
-	m.loot = 20
-	run.call(8.0)
-	check(m.dead and g.zombies.is_empty(), "끝까지 달아나면 사라진다")
+	for at: float in [200.0, 1000.0, Data.WORLD_W - 60.0]:
+		g.player.x = at
+		m = _dummy(g, "monkey", at - 40.0 if at > 1500.0 else at + 60.0)
+		m.loot = 20
+		m.flee = Data.FLEE_TIME
+		var far := 0.0
+		var near := 9999.0
+		var seen := {}
+		for i in 60 * 12:
+			g.player.hp = 100.0
+			g.player.x = at
+			g.tick(1.0 / 60.0)
+			seen[m.state] = true
+			far = maxf(far, absf(m.x - at))
+			if seen.has("taunt"):
+				near = minf(near, absf(m.x - at))
+		check(not m.dead and far < 300.0 and far > 120.0, "훔친 원숭이는 화면 안에서 멈춘다 (%.0f)" % far)
+		check(seen.has("taunt") and near < 60.0, "약을 올리고 다시 덤빈다 (%.0f)" % near)
+		g.kill_zombie(m)
+		check(g.pickups.any(func(c): return c.cash == 20), "다시 덤빌 때 잡아도 되찾는다")
+		g.pickups.clear()
+		g.zombies.clear()
+	g.player.x = 200.0
 	# 바리케이드와 철조망을 뛰어넘는다
 	g.kit.barricade = 3
 	g.kit.wire = 3
@@ -2838,7 +2887,6 @@ func _guard_rules() -> void:
 	z.max_hp = 200.0
 	z.hp = 200.0
 	z.face = -1
-	z.arm = "pan"
 	_hit(g, z, "head")
 	check(z.guard_t > 0.0 and not z.guarding(), "머리를 맞고 살아 있으면 움찔한 다음 가드를 올린다")
 	z.hurt_t = 0.0
@@ -2857,7 +2905,7 @@ func _guard_rules() -> void:
 	shoot.call(40.0, "rifle")
 	check(z.hp == had and z.arm_dmg == 40.0 and z.arms == 2, "팔이 막으면 몸은 안 다친다")
 	shoot.call(12.0, "rifle")
-	check(z.hp == had and z.arms == 1 and z.arm == "" and g.fx.pieces.size() == 2, "체력의 25%를 맞으면 팔이 떨어지고 무기도 놓친다")
+	check(z.hp == had and z.arms == 1 and g.fx.pieces.size() == 1, "체력의 25%를 맞으면 팔이 떨어진다")
 	shoot.call(20.0, "sniper")
 	check(z.hp < had and z.arm_dmg == 20.0, "꿰뚫는 탄은 팔을 지나 머리에 박힌다")
 	z.hp = 200.0
@@ -3216,7 +3264,6 @@ func _feel_rules() -> void:
 		w.anim = 0.0
 		w.lane = 0.0
 		w.speed = 30.0
-		w.arm = ""
 		var was := w.x
 		for i in 120:
 			g.player.x = 200.0
@@ -3462,6 +3509,7 @@ func _lab_rules() -> void:
 			l.count = 5
 			l.armed = true
 			l._call_foes()
+			check(g.zombies.all(func(z): return (z.arm != "") == (id == "armor")), id + " 무기 들기")
 			check(g.zombies.size() == 5 and g.zombies.all(func(z): return z.type == id and z.row() == look * Art.rows(id) / Lab.kinds(id)), "%s 모습 %d을 부른다" % [id, look])
 			l.still = true
 			var at := g.zombies.map(func(z): return z.x)

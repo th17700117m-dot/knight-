@@ -2052,7 +2052,7 @@ class Hold:
 GUNS = {
     "pistol": ((16, 3), (16, 3)), "smg": ((18, 3), (11, 3)), "bow": ((17, 0), (6, 0)),
     "shotgun": ((18.5, 2), (9, 2)), "rifle": ((18.5, 2), (10.5, 3)), "flame": ((18, 1), (6, 3)),
-    "sniper": ((18, 2), (11, 3)), "rpg": ((18, 3), (11, 3)), "lmg": ((18.5, 1), (9, 3)), "laser": ((18, 2), (13, 4)),
+    "sniper": ((18, 2), (11, 3)), "rpg": ((18, 3), (11, 3)), "lmg": ((14.8, 6), (12, 4)), "laser": ((18, 2), (13, 4)),
     "tesla": ((18, 2), (11.5, 4)), "breaker": ((18.5, 3), (13.5, 4)),
     "spear": ((9, 0), (-9, 0)), "hammer": ((23, 0), (11, 0)),
     "knife": ((9, 5), (15, 0)), "bat": ((16, 0), (12, 0)), "axe": ((25, 0), (13, 0)),
@@ -2144,25 +2144,7 @@ def i_bar(c, broken=False):
 
 
 def held():
-    """좀비가 들고 나오는 무기. 손잡이가 칸의 가운데고, 15도마다 한 칸씩 그려 둔다. 줄 차례는 data.gd 의 FOE_ARMS 와 같다"""
-    def pan(h):
-        h.bar(-3, 0, 9, 0, 1.1, BLACK)
-        h.c.limb(h.at(15, 0), h.at(15.4, 0), 6.0, 6.0, Mat("#4a4c56", spread=0.9))
-        h.c.limb(h.at(15, 0), h.at(15.4, 0), 4.2, 4.2, Mat("#30323a", spread=0.7), False)
-
-    def crowbar(h):
-        red = Mat("#b03a2c", spread=0.8)
-        h.bar(-5, 0, 18, 0, 1.2, red)
-        h.bar(18, 0, 21, 3, 1.2, red)
-        h.bar(21, 3, 20, 5.5, 1.0, LIGHT_STEEL)
-
-    def club(h):
-        h.bar(-4, 0, 6, 0, 1.2, BLACK)
-        h.bar(6, 0, 14, 0, 1.7, WOOD)
-        h.bar(14, 0, 24, 0, 2.6, WOOD)
-        for u in (15, 19, 23):
-            h.c.line(h.at(u, -4), h.at(u, 4), "#c8ccd8")  # 박힌 못
-
+    """무장 좀비가 들고 나오는 무기. 손잡이가 칸의 가운데고, 15도마다 한 칸씩 그려 둔다. 줄 차례는 data.gd 의 FOE_ARMS 와 같다"""
     def baton(h):
         h.bar(-4, 0, 5, 0, 1.3, BLACK)
         h.bar(5, 0, 21, 0, 1.4, Mat("#3a3e4a", spread=1.0))
@@ -2179,7 +2161,7 @@ def held():
         h.q(3, -2.6, 4.4, 2.6, BLACK)
         h.c.poly([h.at(4, -1.6), h.at(12, -1.6), h.at(16, 0.8), h.at(4, 1.5)], LIGHT_STEEL, 0.7)
     rows = []
-    for f in (pan, crowbar, club, baton, fireaxe, dagger):
+    for f in (baton, fireaxe, dagger):
         row = []
         for i in range(24):
             c = Canvas(60, 60, 30, 30)
@@ -2303,6 +2285,9 @@ def muzzles():
     out = {}
     for name in GUNS:
         if name.split("2")[0].split("_")[0] not in GUN_NAMES or "_" in name:
+            continue
+        if name.startswith("bow"):  # 다 당긴 화살의 촉 끝 (holds.gd 의 BOW_FULL + gen_bow.py 의 ARROW)
+            out[name] = [(34.5, 0.0)]
             continue
         f = weapons.drawn(name)
         ys, xs = np.nonzero(f.a)

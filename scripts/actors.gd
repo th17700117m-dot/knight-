@@ -316,25 +316,10 @@ func _gauge(p: Player) -> void:
 		x += wide + 1.0
 
 
-## 모으는 동안 총구에 모이는 도트 전기. 모을수록 길고 많다
+## 모으는 동안 총구에 맺히는 전기공
 func _gather(p: Player) -> void:
-	if p.charge <= 0.0 or p.melee_out:
-		return
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(g.time_played * 22.0)
-	var from := p.muzzle() + Vector2.from_angle(p.aim) * (2.0 + 5.0 * p.charge)
-	for i in 2 + int(p.charge * 5.0):
-		var way := Vector2.from_angle(rng.randf() * TAU)
-		var at := from + way * rng.randf_range(4.0, 7.0 + 10.0 * p.charge)
-		var steps := 3 + int(p.charge * 4.0)
-		for n in steps:  # 바깥에서 총구로 꺾이며 들어온다
-			var to := at.lerp(from, 1.0 / (steps - n)) + Vector2(rng.randf_range(-2.0, 2.0), rng.randf_range(-2.0, 2.0))
-			var far := maxi(1, int(maxf(absf(to.x - at.x), absf(to.y - at.y))))
-			for q in far:
-				var dot := at.lerp(to, float(q) / far).round()
-				_box(dot.x, dot.y, 1, 1, Color("eaf8ff") if n > steps - 3 else Color("7cc8f0") if n > 0 else Color("3f78b8"))
-			at = to
-	Bolt.orb(self, from, p.charge, g.time_played)
+	if p.charge > 0.0 and not p.melee_out:
+		Bolt.orb(self, p.muzzle() + Vector2.from_angle(p.aim) * (2.0 + 7.0 * p.charge), p.charge, g.time_played, p.charge >= 1.0 and p.lit > 0.0)
 
 
 ## 다 모은 근접 무기의 날 끝이 짧게 번쩍인다

@@ -8,7 +8,7 @@ const POUCH := Vector2(-3, 21)  ## 허리의 탄띠
 const CUT := 0.12  ## 장전을 끊었을 때 손이 총으로 돌아가는 시간
 const RACK := 0.32  ## 샷건 펌프를 당기는 시간
 
-## 잔상: c 어두운 것부터 네 색, w 두께(무기 길이의 몫), a 결이 메워진 정도, slim 양 끝이 뾰족한 초승달
+## 잔상: c 어두운 것부터 네 색, w 두께(무기 길이의 몫), a 결이 메워진 정도, slim 양 끝이 뾰족한 초승달, wrap 날에 붙어 끝나고 몸 너머로도 이어진다
 const TRAILS := {
 	"knife": {"c": [Color("3c4454"), Color("7486a0"), Color("c4d0e0"), Color("ffffff")], "w": 0.12, "a": 0.4},
 	"knife2": {"c": [Color("3c4454"), Color("7486a0"), Color("c4d0e0"), Color("ffffff")], "w": 0.24, "a": 0.75, "slim": true},
@@ -21,7 +21,7 @@ const TRAILS := {
 	"shield": {"c": [Color("3c4454"), Color("7486a0"), Color("c4d0e0"), Color("ffffff")], "w": 0.1, "a": 0.4},
 	"shield2": {"c": [Color("1c5a88"), Color("3c9cc8"), Color("8cdcf4"), Color("f0fdff")], "w": 0.14, "a": 0.5},
 	"katana": {"c": [Color("4c6484"), Color("88a8cc"), Color("c8dcf0"), Color("ffffff")], "w": 0.14, "a": 0.95, "slim": true},
-	"katana2": {"c": [Color("08060c"), Color("16121e"), Color("2c2438"), Color("f4f0ff")], "w": 0.2, "a": 1.0, "slim": true},
+	"katana2": {"c": [Color("0a0710"), Color("1e1426"), Color("7a1228"), Color("f4f0ff")], "w": 0.4, "a": 0.9, "slim": true, "wrap": true},
 	"hammer": {"c": [Color("3e342a"), Color("6e5e4c"), Color("a4927a"), Color("cbbfa6")], "w": 0.26, "a": 0.2},
 	"hammer2": {"c": [Color("4a3018"), Color("8c5a28"), Color("d09448"), Color("f4cc84")], "w": 0.28, "a": 0.25},
 	"saw": {"c": [Color("4a060c"), Color("8a0c14"), Color("c82428"), Color("ff8070")], "w": 0.3, "a": 0.4},
@@ -30,7 +30,7 @@ const TRAILS := {
 ## 맞는 거리가 그려진 무기 끝보다 먼 만큼. 자국을 이만큼 더 내보내 보이는 데까지 맞게 한다
 const GAP := {"bat": 9.0, "bat2": 8.0, "spear2": 20.0, "katana2": 4.0}
 ## 총마다 탄창이 들어가는 자리 (x는 총구 쪽, y는 아래쪽)
-const PORTS := {"shotgun": Vector2(14, 5), "pistol": Vector2(17, 7), "rpg": Vector2(40, 0), "lmg": Vector2(17, 9), "flame": Vector2(14, 9), "smg": Vector2(17, 8), "rifle": Vector2(17, 8), "sniper": Vector2(16, 7)}
+const PORTS := {"shotgun": Vector2(14, 5), "pistol": Vector2(17, 7), "rpg": Vector2(40, 0), "lmg": Vector2(24, 5), "flame": Vector2(14, 9), "smg": Vector2(17, 8), "rifle": Vector2(17, 8), "sniper": Vector2(16, 7)}
 
 
 static func ease_out(k: float) -> float:
@@ -48,7 +48,7 @@ static func local(angle: float, face: int) -> float:
 
 ## 노리쇠, 그리고 탄창을 꽂은 뒤 당기는 장전 손잡이의 자리
 const BOLTS := {"sniper": Vector2(13, -3), "breaker": Vector2(13, -3.5)}
-const SLIDES := {"pistol": Vector2(17, -3.5), "smg": Vector2(17, -3.5), "rifle": Vector2(16, -3), "sniper": Vector2(13, -3), "breaker": Vector2(13, -3.5), "lmg": Vector2(16, -5), "tesla": Vector2(16, -4)}
+const SLIDES := {"pistol": Vector2(17, -3.5), "smg": Vector2(17, -3.5), "rifle": Vector2(16, -3), "sniper": Vector2(13, -3), "breaker": Vector2(13, -3.5), "lmg": Vector2(20, -1), "tesla": Vector2(16, -4)}
 const HIP := {"lmg2": Vector2(8, 13)}  ## 어깨에 대지 않고 허리춤에 드는 총
 
 
@@ -231,7 +231,7 @@ static func _draw_bow(c: CanvasItem, id: String, pose: Array, at: Vector2, face:
 static func arrow(c: CanvasItem, at: Vector2, angle: float, face: int, bomb: bool, ahead := 0.0, tint := Color.WHITE, spin := 0.0) -> void:
 	c.draw_set_transform(at, angle * face, Vector2(face, 1))
 	var cell := int(spin * 16.0) % 2 + (2 if bomb else 0)
-	c.draw_texture_rect_region(BOW, Rect2(-10.0 - 27.0 * ahead, -7.5, 40, 15), Rect2(cell * 40, 120, 40, 15), tint)
+	c.draw_texture_rect_region(BOW, Rect2(-4.0 - 33.0 * ahead, -7.5, 40, 15), Rect2(cell * 40, 120, 40, 15), tint)
 	c.draw_set_transform(Vector2.ZERO)
 
 

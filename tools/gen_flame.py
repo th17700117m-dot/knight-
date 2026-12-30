@@ -57,3 +57,23 @@ rgba = np.zeros((*out.shape, 4), np.uint8)
 rgba[..., :3] = 255
 rgba[..., 3] = out * 255
 Image.fromarray(rgba).save("art/flame.png")
+
+# 뿜는 불을 잇는 덩이 -> art/plume.png. 칸 48x48, 반지름 1~20 x 모양 4, 아랫줄은 꺼져 가며 구멍 난 것
+P, SIZES = 48, 20
+sheet = np.zeros((P * 2, P * SIZES * KINDS), bool)
+yy, xx = np.mgrid[0:P, 0:P] - P / 2 + 0.5
+for kind in range(KINDS):
+    turn = rng.random(4) * 6.28
+    a = np.arctan2(yy, xx)
+    edge = 0.13 * np.sin(a * 3 + turn[0]) + 0.09 * np.sin(a * 5 + turn[1]) + 0.07 * np.sin(a * 8 + turn[2])
+    holes = np.kron(rng.random((P // 3, P // 3)), np.ones((3, 3)))
+    for size in range(1, SIZES + 1):
+        m = np.hypot(xx, yy) < size * (1 + edge * min(1, size / 6)) + 0.2
+        torn = m & (holes > 0.16 + 0.3 * np.hypot(xx, yy) / size)
+        for row, q in enumerate((m, torn)):
+            x = (kind * SIZES + size - 1) * P
+            sheet[row * P:(row + 1) * P, x:x + P] = clean(q) if size > 2 else m
+rgba = np.zeros((*sheet.shape, 4), np.uint8)
+rgba[..., :3] = 255
+rgba[..., 3] = sheet * 255
+Image.fromarray(rgba).save("art/plume.png")

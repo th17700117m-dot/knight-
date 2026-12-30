@@ -352,7 +352,7 @@ func _foes() -> void:
 	pic.draw.connect(func(): Art.draw(pic, foe, look * Art.rows(foe) / kinds(foe), 0, Vector2(0, -40) if foe == "bird" else Vector2.ZERO))
 	_turn(Rect2(196, 112, 200, 22), "모습 %d / %d" % [look + 1, looks], func(d): look = posmod(look + d, looks))
 	_turn(Rect2(196, 142, 200, 22), "%d마리" % count, func(d): count = COUNTS[clampi(COUNTS.find(count) + d, 0, COUNTS.size() - 1)])
-	if foe in ["walker", "armor"]:
+	if foe == "armor":
 		_pick(root, Rect2(196, 172, 200, 22), "무기 들기", armed, func(): armed = not armed)
 	Ui.button(root, Rect2(196, 246, 200, 34), "부르기", _do.bind(_call_foes), Ui.GOLD)
 
@@ -372,17 +372,13 @@ func _call_foes() -> void:
 		var z := g.add_zombie(foe, _ahead() + (i % 7) * 26.0 + randf_range(-6.0, 6.0))
 		z.entered = true
 		z.d = 50.0 if count == 1 else clampf(12.0 + fmod(i * 37.0, 80.0), 4.0, Data.DEPTH - 2.0)
-		z.arm = ""
 		if foe == "bird":
 			z.mutant = look >= Data.BIRD_LOOKS
 			z.bomb = look == Data.BIRD_LOOKS
 			z.tint = (look + 0.5) / Data.BIRD_LOOKS
 		else:
 			z.tint = (look + 0.5) / kinds(foe)
-		if armed and foe == "walker" and Data.EMPTY_HANDS.has(look):
-			z.arm = Data.WALKER_ARMS.pick_random()
-		elif armed and foe == "armor":
-			z.arm = Data.ARMOR_ARMS[look]
+		z.arm = Data.ARMOR_ARMS[look] if armed and foe == "armor" else ""
 		z._fit()
 		if foe == "bird":
 			z.pick_alt()

@@ -549,7 +549,6 @@ func split_fused(z: Zombie) -> void:
 	for i in all.size():
 		var one := add_zombie("walker", z.x + (i - mid) * 15.0)
 		one.wear(all[i])
-		one.arm = ""
 		one.d = clampf(z.d + [0.0, 11.0, -11.0, 5.0][i], 0.0, Data.DEPTH)
 		one.y = Data.GROUND - (14.0 if z.row() < 6 else [14.0, 20.0, 58.0, 70.0][i])  # 사람 거인은 몸통과 어깨에서도 떨어진다
 		one.entered = true
@@ -1968,7 +1967,7 @@ func melee_sweep(m: Dictionary, who: RefCounted, power: float) -> bool:
 				freeze = maxf(freeze, 0.06)
 			hud.mark_hit(head, z.dead)
 			_melee_kill(z)
-		if m.has("around") and not m.has("spin") and not z.dead and not z.is_boss() and z.type != "bird" and z.down <= 0.0:
+		if m.has("around") and not m.has("spin") and not z.dead and not z.is_boss() and not z.big() and z.type != "bird" and z.down <= 0.0:
 			z.topple(who.face)
 		# 맞은 놈은 하던 공격이 끊긴다
 		if not z.is_boss() and z.state == "windup":

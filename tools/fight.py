@@ -445,26 +445,31 @@ MOVES["shield2"] = swing(WARD,
     grip=((17.4, 0), None), hit=0.25, time=(0.05, 0.25), frames=[0.12, 0.25, 0.42, 0.6, 0.8])
 
 def flat(yaw, **kw):
-    """가로로 누운 칼을 yaw(도)만큼 돌린 값. 90도면 칼끝이 우리 쪽을 본다"""
-    x, d = math.cos(math.radians(yaw)), math.sin(math.radians(yaw)) * FLAT
-    turn = math.degrees(math.atan2(d, x))
-    return dict(kw, ang=turn + 360.0 * round((yaw - turn) / 360.0), len=max(0.2, math.hypot(x, d)), back=d < -0.05 * FLAT)
+    """가로로 누운 칼을 yaw(도)만큼 돌린 값. 90도면 칼끝이 우리 쪽을 본다. 도는 면이 앞으로 갈수록 조금 들려 허리 높이를 지난다"""
+    c, d = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    y = d * 0.17 - c * 0.13
+    turn = math.degrees(math.atan2(y, c))
+    return dict(kw, ang=turn + 360.0 * round((yaw - turn) / 360.0), len=max(0.24, math.hypot(c, y)), back=d < -0.05)
 
 
-# 흑도: 두 손으로 앞에 세워 겨눈다. 모으면 칼을 허리 옆 뒤로 빼고, 허리를 돌려 앞으로 크게 가로 벤다
+# 흑도: 두 손으로 앞에 세워 겨눈다. 모으면 칼을 허리 옆 뒤로 빼고 웅크린다. 앞발을 내디디면 골반, 어깨, 손, 칼끝 차례로 풀려 나가고,
+# 칼 무게에 몸이 끝까지 끌려 돌았다가 칼을 등 뒤로 돌려 다시 세운다
 KATANA2 = P(hip=(-1, -25.0), lean=0.12, twist=0.25, fb=(-10, 0), ff=(9, 0), hand=(8, 11), ang=-34.0, tail=0.15, follow=0.6)
 MOVES["katana2"] = swing(KATANA2,
-    (0.06, flat(68.0, hip=(-2, -24.2), lean=0.16, twist=0.6, hand=(4, 11), tail=0.1, follow=0.8)),
-    (0.11, flat(128.0, hip=(-4, -23.2), lean=0.2, twist=1.0, fb=(-11, 0), hand=(-3, 10), tail=0.0, follow=1.0)),
-    (0.16, flat(176.0, hip=(-5, -22.4), lean=0.24, twist=1.3, fb=(-11, 0), ff=(8, 0), hand=(-7, 10), tail=0.0, follow=1.0)),
-    (0.27, flat(150.0, hip=(-1, -21.4), lean=0.2, twist=0.9, fb=(-11, 0), ff=(16, 0), hand=(-4, 8), tail=0.4, follow=1.0)),
-    (0.34, flat(88.0, hip=(3, -21.4), lean=0.16, twist=0.2, fb=(-12, 1.6), ff=(16, 0), hand=(6, 9), tail=1.0, follow=1.0)),
-    (0.4, flat(14.0, hip=(6, -21.6), lean=0.12, twist=-0.5, fb=(-12, 2.4), ff=(16, 0), hand=(16, 7), tail=1.4, follow=1.0)),
-    (0.48, flat(-48.0, hip=(6.5, -21.8), lean=0.08, twist=-1.1, fb=(-12, 2.6), ff=(16, 0), hand=(13, 5), tail=1.2, follow=1.0)),
-    (0.6, flat(-136.0, hip=(6.5, -22.0), lean=0.06, twist=-1.4, nod=0.05, fb=(-12, 2.2), ff=(16, 0), hand=(3, 6), tail=0.6, follow=1.0)),
-    (0.76, flat(-150.0, hip=(6, -22.4), lean=0.08, twist=-1.3, fb=(-11, 1.4), ff=(15, 0), hand=(2, 4), tail=0.1, follow=0.8)),
-    (0.88, dict(hip=(2, -23.8), lean=0.12, twist=-0.2, fb=(-10, 0), ff=(11, 0), hand=(4, 1), ang=-92.0)),
-    grip=((10.0, 0), (16.8, 0)), hit=0.4, time=(0.13, 0.4), charge=0.16, frames=[0.04, 0.08, 0.12, 0.16, 0.25, 0.3, 0.335, 0.37, 0.4, 0.435, 0.48, 0.54, 0.62, 0.75, 0.88])
+    (0.05, flat(50.0, hip=(-2, -24.4), lean=0.16, twist=0.55, hand=(5, 10), tail=0.1, follow=0.8)),
+    (0.1, flat(120.0, hip=(-4, -23.2), lean=0.22, twist=1.0, nod=-0.06, fb=(-11, 0), hand=(-2, 9), tail=0.0, follow=1.0)),
+    (0.16, flat(170.0, hip=(-6, -22.0), lean=0.28, twist=1.4, nod=-0.12, fb=(-11, 0), ff=(7, 0), hand=(-7, 8), tail=0.0, follow=1.0)),
+    (0.23, flat(172.0, hip=(-3, -21.6), lean=0.26, twist=1.25, nod=-0.12, fb=(-11, 0), ff=(12, 2.6), hand=(-7, 7), tail=0.25, follow=1.0)),
+    (0.29, flat(150.0, hip=(1, -21.0), lean=0.22, twist=0.8, nod=-0.08, fb=(-11.5, 0.6), ff=(16, 0), hand=(-3, 6), tail=0.6, follow=1.0)),
+    (0.34, flat(100.0, hip=(4, -20.6), lean=0.2, twist=0.2, nod=-0.04, fb=(-12, 1.6), ff=(16, 0), hand=(6, 6), tail=1.0, follow=1.0)),
+    (0.4, flat(16.0, hip=(6.5, -20.8), lean=0.17, twist=-0.55, fb=(-12.5, 2.4), ff=(16, 0), hand=(16, 5), tail=1.5, follow=1.0)),
+    (0.46, flat(-48.0, hip=(7.5, -21.2), lean=0.13, twist=-1.05, nod=0.03, fb=(-12.5, 2.8), ff=(16, 0), hand=(13, 3), tail=1.4, follow=1.0)),
+    (0.54, flat(-105.0, hip=(7.8, -21.6), lean=0.1, twist=-1.35, nod=0.06, fb=(-12.5, 2.8), ff=(16, 0), hand=(6, 2), tail=1.0, follow=1.0)),
+    (0.64, flat(-138.0, hip=(7.2, -22.0), lean=0.09, twist=-1.42, nod=0.06, fb=(-12, 2.2), ff=(16, 0), hand=(2, 1), tail=0.45, follow=1.0)),
+    (0.75, flat(-150.0, hip=(5.5, -22.8), lean=0.1, twist=-1.15, nod=0.03, fb=(-11.5, 1.0), ff=(15, 0), hand=(1, -1), tail=0.1, follow=0.9)),
+    (0.86, dict(hip=(2.5, -24.0), lean=0.12, twist=-0.4, fb=(-10.5, 0), ff=(12, 1.4), hand=(3, 0), ang=-112.0, tail=0.0, follow=0.75)),
+    (0.94, dict(hip=(0, -24.8), lean=0.12, twist=0.1, fb=(-10, 0), ff=(9.4, 0.4), hand=(7, 8), ang=-54.0, tail=0.1, follow=0.65)),
+    grip=((10.0, 0), (16.8, 0)), hit=0.4, time=(0.13, 0.4), charge=0.16, smooth=True, frames=[0.04, 0.08, 0.12, 0.16, 0.23, 0.28, 0.31, 0.335, 0.36, 0.38, 0.4, 0.425, 0.455, 0.49, 0.54, 0.6, 0.68, 0.76, 0.83, 0.89, 0.945])
 
 # 대형 망치: 자루를 목 뒤로 어깨에 걸치고 두 손으로 잡는다. 어깨에서 들어 머리 뒤로 넘기고, 한 발 내디디며 땅까지 내려친 뒤 다시 걸친다
 HAMMER = P(hip=(-1, -26.0), lean=0.1, twist=0.1, nod=0.04, fb=(-8, 0), ff=(7, 0), hand=(11, -3), ang=-172.0, slide=23, back=True)
@@ -532,8 +537,39 @@ AIMS = [math.radians(a) for a in (-90, -67.5, -45, -22.5, 0, 22.5, 45, 67.5, 90)
 COP_AIMS = [math.radians(a) for a in (-32, 0, 28)]
 
 
+def glide(keys, t):
+    """적어 둔 자세들을 멈칫거림 없이 잇는다. 값이 자세 사이를 넘어 튀지는 않는다(단조 3차 곡선)"""
+    n = next(i for i in range(len(keys) - 1) if t <= keys[i + 1][0])
+    (t0, a), (t1, b) = keys[n], keys[n + 1]
+    h, k = t1 - t0, (t - t0) / (t1 - t0)
+
+    def slope(i, get):
+        if i == 0 or i == len(keys) - 1:
+            return 0.0
+        l, r = keys[i][0] - keys[i - 1][0], keys[i + 1][0] - keys[i][0]
+        u, v = (get(keys[i][1]) - get(keys[i - 1][1])) / l, (get(keys[i + 1][1]) - get(keys[i][1])) / r
+        return 0.0 if u * v <= 0 else 3 * (l + r) / ((2 * r + l) / u + (r + 2 * l) / v)
+
+    def curve(get):
+        m0, m1, y0, y1 = slope(n, get) * h, slope(n + 1, get) * h, get(a), get(b)
+        return (2 * k ** 3 - 3 * k ** 2 + 1) * y0 + (k ** 3 - 2 * k ** 2 + k) * m0 + (3 * k ** 2 - 2 * k ** 3) * y1 + (k ** 3 - k ** 2) * m1
+
+    out = {}
+    for key in a:
+        x, y = a[key], b[key]
+        if isinstance(x, tuple) and isinstance(y, tuple):
+            out[key] = tuple(curve(lambda p, i=i, key=key: p[key][i]) for i in range(len(x)))
+        elif isinstance(x, bool) or x is None or y is None:
+            out[key] = x if k < 0.5 else y
+        else:
+            out[key] = curve(lambda p, key=key: p[key])
+    return out
+
+
 def at_time(id, t):
     keys = MOVES[id]["keys"]
+    if MOVES[id].get("smooth"):
+        return glide(keys, t)
     for (t0, a), (t1, b) in zip(keys, keys[1:]):
         if t <= t1:
             return blend(a, b, (t - t0) / (t1 - t0))

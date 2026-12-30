@@ -85,7 +85,7 @@ var fall_dir := 1
 var fall_t := 9.0  ## 넘어지기 시작한 뒤 지난 시간
 var cried := false  ## 변하는 동안 한 번만 울부짖는다
 var crawl := false  ## 다리를 못 쓰게 되어 기어 다닌다
-var arm := ""  ## 들고 나온 근접 무기
+var arm := ""  ## 무장 좀비가 들고 나온 근접 무기
 var arms := 2  ## 남은 팔. 가까운 팔(무기를 쥔 팔)부터 떨어진다
 var arm_dmg := 0.0
 var guard_t := 0.0  ## 팔로 얼굴을 가리는 시간
@@ -121,6 +121,7 @@ var shed := false  ## 막 던졌다. 팔을 거두고 나면 몸이 줄어든다
 var bonus := 0.0  ## 갈라져 나온 좀비가 나눠 가진 군체의 달러
 var slam_at := Vector2.ZERO  ## 거인이 내리찍을 바닥
 var loot := 0  ## 원숭이가 훔친 달러
+var flee := 0.0  ## 훔친 달러를 쥐고 물러나는 남은 시간
 var hurl_from := Vector2.ZERO
 var tall := 0.0  ## 서 있을 때의 키와 폭
 var wide := 0.0
@@ -143,9 +144,6 @@ static func make(id: String, px: float, night: int) -> Zombie:
 	if id == "bird" and night >= 11 and randf() < Data.BOMBER_BIRD:
 		z.mutant = true
 		z.bomb = true
-	elif id == "walker" and randf() < lerpf(Data.ARMED_FIRST, Data.ARMED_LAST, (night - 1) / float(Data.LAST_NIGHT - 1)):
-		z.arm = Data.WALKER_ARMS.pick_random()
-		z.tint = (Data.EMPTY_HANDS.pick_random() + 0.5) / Data.LOOKS  # 이미 소지품을 든 모습과는 손이 겹친다
 	elif id == "armor" and randf() < Data.ARMED_ARMOR:
 		z.arm = Data.ARMOR_ARMS[z.row()]
 	if id == "bird":
@@ -566,6 +564,8 @@ func cripple() -> void:
 
 
 func topple(dir: int) -> void:
+	if is_boss() or big() or type == "bird":  # 넘어지는 그림이 없는 놈들. 무엇에 맞든 넘어지지 않는다
+		return
 	if type == "bomber":
 		bend()
 		return
@@ -1107,7 +1107,15 @@ func perch(at: float) -> void:
 	set_state("perch", randf_range(5.0, 9.0))
 
 
-## 원숭이: 장애물을 뛰어넘고, 덮치기 직전에 잠깐 멈춘다. 바닥의 달러를 보면 주워서 달아난다
+## 훔친 원숭이가 물러설 자리. 늘 총이 닿는 화면 안이고, 맵 오른쪽 끝에 몰리면 반대쪽으로 넘어간다
+func _hideaway(g: Game) -> float:
+	var out := g.player.x + Data.FLEE_FAR
+	if out > Data.WORLD_W - 60.0:
+		out = g.player.x - Data.FLEE_FAR
+	return out
+
+
+## 원숭이: 장애물을 뛰어넘고, 덮치기 직전에 잠깐 멈춘다. 바닥의 달러를 보면 주워서 물러났다가, 약을 올리고 다시 덤빈다
 func _monkey(dist: float, dt: float, g: Game) -> float:
 	match state:
 		"perch":
@@ -1137,12 +1145,24 @@ func _monkey(dist: float, dt: float, g: Game) -> float:
 		"skid":
 			if timer <= 0.0:
 				set_state("walk", 0.0)
+				if loot > 0:
+					flee = Data.FLEE_TIME
 			return way * speed * 0.6 * timer / 0.25
+		"taunt":  # 제자리에서 폴짝거린다
+			face = 1 if g.player.x >= x else -1
+			if y >= Data.GROUND:
+				if timer <= 0.0:
+					set_state("walk", 0.0)
+					cooldown = 0.3
+				else:
+					vy = -118.0
+			return 0.0
 		"grab":
 			if timer <= 0.0:
 				var c := _coin(g, 26.0)
 				if not c.is_empty():
 					loot += int(c.cash)
+					flee = Data.FLEE_TIME
 					c.cash = 0
 					Sfx.play("coin", 0.5)
 				set_state("walk", 0.0)
@@ -1156,7 +1176,8 @@ func _monkey(dist: float, dt: float, g: Game) -> float:
 				set_state("walk", 0.0)
 			return 0.0
 	# 앞을 막은 것은 뛰어넘는다
-	var go := 1 if loot > 0 else face
+	var away := _hideaway(g) if flee > 0.0 else x
+	var go := (1 if away > x else -1) if flee > 0.0 else face
 	if y >= Data.GROUND:
 		for o in g.bars + g.wires:
 			var ahead: float = (o.x - x) * go
@@ -1164,11 +1185,15 @@ func _monkey(dist: float, dt: float, g: Game) -> float:
 				vy = -265.0
 				Sfx.play("dash", 0.25)
 				break
-	if loot > 0:  # 달아난다. 끝까지 가면 그대로 사라진다
-		face = 1
-		if x > Data.WORLD_W - 45.0:
-			dead = true
-		return speed * 1.1
+	if flee > 0.0:
+		flee -= dt
+		face = go
+		if (absf(away - x) < 12.0 or flee <= 0.0) and y >= Data.GROUND:
+			flee = 0.0
+			set_state("taunt", 1.0)
+			Sfx.cry(self)
+			return 0.0
+		return go * speed * 1.1
 	var c := _coin(g, Data.STEAL_RANGE)
 	if not c.is_empty() and dist > 40.0:
 		face = 1 if c.p.x >= x else -1
@@ -1296,7 +1321,6 @@ func _let_go(g: Game) -> void:
 	var look: int = members()[-1]
 	var from: Vector3 = Hitbox.HANDS.fused[row()][frame()]
 	var one := g.add_zombie("walker", x + from.x * face)
-	one.arm = ""
 	one.wear(look)
 	one.d = d
 	one.y = minf(Data.GROUND, Data.GROUND + from.y + 30.0)

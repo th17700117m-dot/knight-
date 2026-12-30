@@ -83,33 +83,31 @@ def scorch(size, look):
 
 
 def nail(big):
-    """칸 64x17, 못 끝이 (60, 8). big: 녹슨 대못"""
+    """칸 64x17, 못 끝이 (60, 8). big: 헤비 브레이커의 멀쩡한 못. 아니면 브레이커의 녹슬고 낡은 못"""
     im = Image.new("RGBA", (64, 17))
     p = im.load()
-    long, half = (46, 2) if big else (36, 1)
-    tones = (("d08a58", "9a5230", "6a3420", "42201a") if big else ("f4f8ff", "b4becc", "788496", "465062"))
+    long, half = (21, 1) if big else (16, 1)
+    tones = (("f4f8ff", "b4becc", "788496", "465062") if big else ("d08a58", "9a5230", "6a3420", "42201a"))
     tones = [tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) + (255,) for h in tones]
     r = random.Random(4)
     x1, y = 60, 8
     x0 = x1 - long + 1
     for x in range(x0, x1 + 1):
         left = x1 - x
-        h = min(half, left * (half + 1) // 9)  # 뾰족한 끝
+        h = min(half, left * (half + 1) // 7)  # 뾰족한 끝
         for j in range(-h, h + 1):
             c = tones[0 if j == -h and h else 2 if j == h and h else 1]
-            if big and r.random() < 0.2:
+            if not big and r.random() < 0.25:
                 c = (124, 118, 116, 255) if r.random() < 0.5 else tones[3]
             p[x, y + j] = c
         if h == 0 and left > 0:
             p[x, y] = tones[0]
-    for n in (5, 8, 11):  # 머리 밑의 미끄럼 홈
+    for n in (2, 4):  # 머리 밑의 미끄럼 홈
         p[x0 + n, y] = tones[3]
-    tall = 6 if big else 4
-    for x in range(x0 - 3, x0):  # 납작한 머리
+    tall = 4 if big else 3
+    for x in range(x0 - 2, x0):  # 납작한 머리
         for j in range(-tall, tall + 1):
-            if abs(j) == tall and x != x0 - 2:
-                continue
-            p[x, y + j] = tones[0 if x == x0 - 3 or j < -tall + 2 else 1 if x == x0 - 2 else 2]
+            p[x, y + j] = tones[0 if x == x0 - 2 and j < tall else 1 if j < 1 else 2]
     out = im.copy()
     o = out.load()
     for yy in range(17):

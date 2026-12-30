@@ -1,4 +1,4 @@
-"""흑도의 검기(art/slash.png). 먹처럼 검은 심에 짙은 붉은 날, 뒤로 찢어진 잔상이 흩어지는 초승달 4장면 (칸 72x96, 날의 한가운데가 (60, 48))."""
+"""흑도의 검기(art/slash.png). 먹처럼 검은 심에 짙은 붉은 날, 뒤로 찢어진 잔상이 흩어지는 초승달 4장면. 아랫두 줄은 뒤에 남는 찢어진 잔상 (칸 72x96, 날의 한가운데가 (60, 48))."""
 import math
 import random
 from pathlib import Path
@@ -48,7 +48,33 @@ def cell(i):
     return Image.fromarray(out, "RGBA")
 
 
-page = Image.new("RGBA", (W * N, H))
+def echo(i, age):
+    """검기가 지나간 자리에 남은 잔상. 초승달이 가로 결을 따라 찢겨 가늘어지고, 두 번째는 조각만 남는다"""
+    r = random.Random(90 + i * 3 + age)
+    out = np.zeros((H, W, 4), np.uint8)
+    R, cx = 46.0, 60 - 46.0
+    y = 6 + r.randint(0, 2)
+    while y < H - 6:
+        tall = r.choice((1, 1, 2, 3) if age == 0 else (1, 1, 1, 2))
+        v = (y + tall / 2 - H / 2) / 43.0
+        if abs(v) < 0.96 and r.random() < (0.86 if age == 0 else 0.6):
+            edge = cx + math.sqrt(max(0.0, R * R - (y - H / 2) ** 2)) - r.uniform(0, 5 + age * 6)
+            long = (r.uniform(8, 24) if age == 0 else r.uniform(4, 13)) * (1.1 - abs(v))
+            for j in range(int(long)):
+                x = int(edge - j)
+                k = j / long
+                for w in range(tall if 0.12 < k < 0.6 else 1):
+                    yy = int(y + w + v * j * 0.2)
+                    if 0 <= x < W and 0 <= yy < H:
+                        col = (RED if age == 0 else WINE) if k < 0.22 else WINE if k < (0.62 if age == 0 else 0.4) and w == 0 else INK
+                        out[yy, x] = (*col, 255)
+        y += tall + (r.randint(0, 2) if age == 0 else r.randint(2, 5))
+    return Image.fromarray(out, "RGBA")
+
+
+page = Image.new("RGBA", (W * N, H * 3))
 for i in range(N):
     page.paste(cell(i), (i * W, 0))
+    page.paste(echo(i, 0), (i * W, H))
+    page.paste(echo(i, 1), (i * W, H * 2))
 page.save(Path(__file__).parent.parent / "art/slash.png")

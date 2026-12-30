@@ -545,23 +545,18 @@ const LOOKS := 10  ## 일반 좀비의 가짓수
 const PERCH_HAND := 85.0  ## 가로등 아래쪽의 높이
 const PERCH := 0.35  ## 원숭이가 가로등에 매달려 기다릴 확률
 const STEAL_RANGE := 130.0
+const FLEE_FAR := 215.0  ## 달러를 훔친 원숭이가 주인공에게서 물러나는 거리
+const FLEE_TIME := 3.0
 
-## 적이 들고 나오는 근접 무기. far: 공격 거리에 더하는 값(단검의 38보다는 짧게), dmg: 피해 배수, wait: 휘두르기까지
+## 무장 좀비가 들고 나오는 근접 무기. far: 공격 거리에 더하는 값(단검의 38보다는 짧게), dmg: 피해 배수, wait: 휘두르기까지
 const FOE_ARMS := {
-	"pan": {"far": 1.0, "dmg": 1.15, "wait": 0.36},
-	"crowbar": {"far": 3.0, "dmg": 1.3, "wait": 0.36},
-	"club": {"far": 4.0, "dmg": 1.25, "wait": 0.38},
 	"baton": {"far": 3.0, "dmg": 1.2, "wait": 0.32},
 	"fireaxe": {"far": 4.0, "dmg": 1.45, "wait": 0.44},
 	"dagger": {"far": 0.0, "dmg": 1.2, "wait": 0.24},
 }
-const EMPTY_HANDS := [2, 6]  ## 일반 좀비 가운데 손에 든 것이 없는 모습
-const WALKER_ARMS := ["pan", "crowbar", "club"]
 const ARMOR_ARMS := ["baton", "fireaxe", "dagger"]  ## 중갑 그림의 줄 차례: 경찰, 소방관, 군인
 const FIREMAN := 1
-const ARMED_FIRST := 0.05  ## 일반 좀비가 무기를 들 확률: 첫날과 마지막 날
-const ARMED_LAST := 0.2
-const ARMED_ARMOR := 0.4
+const ARMED_ARMOR := 0.4  ## 무장 좀비가 무기를 들 확률
 ## 산성 침: 하늘로 쏘고, 표시된 자리에 조금 뒤 떨어진다
 const ACID_TIME := 1.6
 const ACID_RADIUS := 36.0

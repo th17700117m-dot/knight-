@@ -155,35 +155,42 @@ def flame(f):
     f.scratch(4, -2.8, 15, 2, 5)
 
 
+REDWOOD = Stuff("#823820", "wood", spread=0.72, gloss=0.9)
+AMMO_GREEN = Stuff("#465a2a", "paint", spread=0.72, gloss=0.8)
+
+
+BLUED = Stuff("#3b404d", gloss=1.2)
+
+
 def lmg(f):
-    f.poly([(0, -2.2), (7.4, -2.2), (7.4, 2.4), (3, 3.6), (0, 3.8)], POLY)
-    f.box(-0.6, -2.4, 0.8, 4, RUBBER, 0.3, "flat")
-    grip(f, 8.4, 1.8, 7.2, 2.9, 1.1)
-    guard(f, 11.2, 13, 2, 4)
-    f.box(11.6, 2.2, 21.4, 10.6, OLIVE, 0.7, "flat")
-    f.seam((12.2, 4.6), (20.8, 4.6))
-    f.seam((14.6, 5), (14.6, 10))
-    f.seam((18.4, 5), (18.4, 10))
-    f.box(23, -2.6, 43, 0.3, SILVER, 0.4)
-    f.box(23, 0.4, 35, 1.7, GUNMETAL, 0.4)
-    f.box(23.4, -3.2, 33.6, 0.6, DARK, 0.5)
-    for u in np.arange(24.4, 32.6, 1.9):
-        f.slot(u, -2.2, u + 1.0, -0.6, 0.45)
-    f.box(40.4, -3.2, 44, 0.9, DARK, 0.4)
-    f.slot(41.3, -2.4, 42.9, -1.5)
-    f.box(6.8, -3.8, 23.8, 2.5, GUNMETAL, 0.6)
-    f.box(8, -4.6, 21, -3.2, DARK, 0.3)
-    for i in range(6):  # 탄띠
-        f.tube(12.8 + i * 1.45, 1.3, 12.8 + i * 1.45, 3.4, 0.5, BRASS)
-        f.tube(12.8 + i * 1.45, 0.6, 12.8 + i * 1.45, 1.1, 0.35, COPPER, 0.15, shadow=0)
-    f.box(11.8, -6.4, 18.4, -5.4, DARK, 0.4)
-    f.box(12.4, -5.6, 13.2, -4.4, DARK, 0.1, "flat")
-    f.box(17, -5.6, 17.8, -4.4, DARK, 0.1, "flat")
-    f.slot(9, -1.8, 11, -0.6)
-    f.stroke((36.6, 0.4), (35.2, 8.4), 0.65, "#3a3f4c", free=True)
-    f.stroke((37.6, 0.4), (39.6, 8.2), 0.65, "#555c6c", free=True)
-    f.screw(21.8, -0.6, 0.45)
-    f.scratch(8, -3, 23, 2, 7)
+    """구멍 뚫린 나무 개머리판, 나무 손잡이 둘, 초록 탄통, 길고 가는 총열과 높은 가늠쇠, 양각대. 한 칸이 게임의 한 도트에 가깝다"""
+    f.poly([(-1.6, -2.6), (3, -2.5), (10.6, -1.7), (10.6, 1.4), (8.2, 1.9), (7.0, 3.6), (4.6, 4.0), (3.4, 4.0), (-1.6, 5.4)], REDWOOD)
+    f.a[f.mask([(0.9, -0.3), (6.4, -0.1), (5.6, 1.9), (0.9, 2.6)])] = False  # 뚫린 구멍
+    f.box(-2.4, -2.9, -1.0, 5.7, DARK, 0.3, "flat")
+    f.poly([(10.8, 1.4), (13.6, 1.4), (13.1, 7.0), (10.4, 7.0)], REDWOOD, lift=0.3)  # 권총 손잡이
+    guard(f, 13.8, 16.0, 1.4, 3.6)
+    f.box(17.0, 1.6, 23.4, 9.0, AMMO_GREEN, 0.5, "flat")  # 탄통
+    f.box(17.0, 1.6, 23.4, 2.7, DARK, 0.2, "flat")
+    f.seam((17.4, 3.6), (23.0, 3.6))
+    f.box(19.3, 4.8, 21.1, 7.6, OLIVE, 0.6, "flat")
+    f.box(24, -1.4, 42.6, 0.1, BLUED, 0.3)  # 총열
+    f.box(24, 0.9, 32.2, 2.0, DARK, 0.3)  # 가스관
+    f.box(31.4, -1.6, 33.0, 2.1, DARK, 0.2)
+    f.box(42.2, -1.9, 44.6, 0.6, DARK, 0.3)  # 소염기
+    f.poly([(39.2, -1.2), (39.7, -5.4), (40.7, -5.4), (41.0, -1.2)], DARK)  # 가늠쇠
+    f.stroke((32.2, 1.8), (30.6, 9.0), 0.75, "#2c303c", free=True)  # 양각대
+    f.stroke((32.4, 1.8), (34.2, 8.6), 0.75, "#4a5060", free=True)
+    f.box(29.2, 8.6, 31.6, 9.8, DARK, 0.2)
+    f.box(33.2, 8.2, 35.6, 9.4, GUNMETAL, 0.2)
+    f.box(9.8, -2.6, 25.2, 1.9, BLUED, 0.5)  # 몸통
+    f.box(11.0, -3.6, 22.6, -1.6, DARK, 0.4)  # 덮개
+    f.box(12.6, -4.7, 15.0, -3.4, DARK, 0.2)  # 가늠자
+    f.slot(14.2, -0.7, 17.4, 0.2)
+    f.stroke((23.6, -2.0), (24.6, -5.4), 0.6, "#2c303c", free=True)  # 운반 손잡이
+    f.box(24.0, -6.7, 30.0, -5.0, REDWOOD, 0.7)
+    f.screw(11.4, 0.6, 0.4)
+    f.screw(23.4, 0.8, 0.4)
+    f.scratch(11, -2, 24, 1.4, 5)
 
 
 def rpg(f, loaded=True):
@@ -225,10 +232,10 @@ def bow(f, loaded=True):
     for s in (-1, 1):
         f.stroke((8.6, 21.8 * s), (pull, 0), 0.32, "#e8e8f0", free=True)
     if loaded:
-        f.tube(pull, 0, 25, 0, 0.42, ASH)
-        f.poly([(24.4, -1.5), (28.6, 0), (24.4, 1.5), (25.2, 0)], CHROME)
+        f.tube(pull, 0, 32, 0, 0.4, ASH)
+        f.poly([(30.6, -1.7), (35.4, 0), (30.6, 1.7), (31.6, 0)], CHROME)
         for s in (-1, 1):
-            f.poly([(pull + 0.4, 0), (pull + 1.6, 1.4 * s), (pull + 4.6, 1.4 * s), (pull + 4, 0)], REDP, shadow=0)
+            f.poly([(pull + 0.4, 0), (pull + 0.8, 1.7 * s), (pull + 4.8, 1.7 * s), (pull + 3.6, 0)], REDP, shadow=0)
 
 
 def laser(f):
@@ -660,12 +667,12 @@ def bow2(f, loaded=True):
     for s in (-1, 1):
         f.stroke((5.6, 21 * s), (pull, 0), 0.35, "#e8e8f0", free=True)
     if loaded:
-        f.tube(pull, 0, 22, 0, 0.42, ASH)
-        f.poly([(20.4, -1.4), (22, -2.9), (27, -2.9), (30, -1.2), (31.4, 0), (30, 1.2), (27, 2.9), (22, 2.9), (20.4, 1.4)], SILVER, "cyl")
-        f.box(23.4, -2.9, 25, 2.9, REDP, 0.1, "cyl", shadow=0)
-        f.tube(30, 0, 31.6, 0, 0.6, BRASS, shadow=0)
+        f.tube(pull, 0, 30, 0, 0.42, ASH)
+        f.poly([(28.6, -0.9), (29.6, -1.8), (33, -1.8), (35, -0.8), (36, 0), (35, 0.8), (33, 1.8), (29.6, 1.8), (28.6, 0.9)], SILVER, "cyl")
+        f.box(30.6, -1.8, 31.8, 1.8, REDP, 0.1, "cyl", shadow=0)
+        f.tube(35, 0, 36.4, 0, 0.5, BRASS, shadow=0)
         for s in (-1, 1):
-            f.poly([(pull + 0.4, 0), (pull + 1.6, 1.4 * s), (pull + 4.6, 1.4 * s), (pull + 4, 0)], REDP, shadow=0)
+            f.poly([(pull + 0.4, 0), (pull + 0.8, 1.7 * s), (pull + 4.8, 1.7 * s), (pull + 3.6, 0)], REDP, shadow=0)
 
 
 def lmg2(f, turn=0.0, belt=True):
@@ -1335,7 +1342,7 @@ DROPS = {
     "shell": lambda f: _case(f, 5.4, 1.25, REDP), "slug": lambda f: _case(f, 6.4, 1.5, OLIVE), "long": lambda f: _case(f, 6.8, 0.95, BRASS), "huge": lambda f: _case(f, 9, 1.35, BRASS),
     "sniper": lambda f: _clip(f, 7, 4, DARK, 0, 2), "sniper2": lambda f: _clip(f, 9, 5.4, GUNMETAL, 0, 2),
     "breaker": lambda f: _case(f, 8.4, 1.9, COPPER), "breaker2": lambda f: _case(f, 10, 2.4, CHROME, REDP),
-    "can": lambda f: _ammo_box(f, OLIVE), "links": _links, "flame": _tank, "flame2": _phosphor(False), "flame2_full": _phosphor(True), "tube": _tube,
+    "can": lambda f: _ammo_box(f, AMMO_GREEN), "links": _links, "flame": _tank, "flame2": _phosphor(False), "flame2_full": _phosphor(True), "tube": _tube,
     "cell": lambda f: _cell(f, CYAN), "cell2": lambda f: _cell(f, CYAN, 12),
 }
 
@@ -1350,7 +1357,7 @@ REAL = {  # 이름: (길이, 높이, 배율)
     "bow": (68, 133, 1), "bow2": (66, 112, 1), "shotgun": (100, 20, 1), "shotgun2": (106, 22, 1),
     "rifle": (85, 28, 1), "rifle2": (90, 32, 1), "flame": (100, 28, 1), "flame2": (112, 32, 1),
     "sniper": (118, 26, 1), "sniper2": (145, 33, 1), "rpg": (134, 29, 1), "rpg2": (118, 34, 1),
-    "lmg": (104, 32, 1), "lmg2": (108, 48, 1), "laser": (95, 28, 1), "laser2": (108, 33, 1),
+    "lmg": (130, 46, 1), "lmg2": (108, 48, 1), "laser": (95, 28, 1), "laser2": (108, 33, 1),
     "tesla": (95, 28, 1), "tesla2": (108, 33, 1), "breaker": (95, 28, 1), "breaker2": (112, 34, 1),
     "knife": (34, 8, SMALL), "knife2": (30, 16, SMALL), "bat": (85, 9, 1), "bat2": (85, 17, 1),
     "axe": (90, 28, 1), "axe2": (120, 48, 1), "katana": (115, 32, 1), "katana2": (122, 36, 1),
@@ -1375,7 +1382,7 @@ def fitted(name, u, v):
     return round(float(u * a) + SHIFT.get(name.replace("_empty", ""), 0.0), 1), round(float(v * b), 1)
 
 
-SHIFT = {}  # 줄인 뒤 앞으로 내미는 거리
+SHIFT = {"lmg": 4.0}  # 줄인 뒤 앞으로 내미는 거리. 경기관총은 나무 개머리판이 몸에 가리지 않게 한다
 
 
 def drawn(name):

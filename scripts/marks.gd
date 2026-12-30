@@ -81,7 +81,7 @@ func tick(dt: float) -> void:
 		var s := smoke[i]
 		s.t += dt
 		s.p += s.v * dt
-		s.v = Vector2(s.v.x * (1.0 - 1.4 * dt) + sin(s.t * 5.0 + s.turn) * 9.0 * dt, s.v.y * (1.0 - 0.7 * dt))
+		s.v = Vector2(s.v.x * (1.0 - 1.4 * dt) + sin(s.t * 5.0 + s.look * 1.57) * 9.0 * dt, s.v.y * (1.0 - 0.7 * dt))
 		if s.t >= s.life:
 			smoke.remove_at(i)
 	for i in range(ripples.size() - 1, -1, -1):
@@ -253,7 +253,7 @@ func _puff(at: Vector2, v: Vector2, c: Color, size: float, life: float) -> void:
 		return
 	if smoke.size() >= MAX_SMOKE:
 		smoke.pop_front()
-	smoke.append({"p": at, "v": v, "c": c, "s": size, "life": life, "t": 0.0, "turn": r.randf() * TAU})
+	smoke.append({"p": at, "v": v, "c": c, "s": size, "life": life, "t": 0.0, "look": r.randi() % 4})
 
 
 ## 근접 무기로 베었다. actors.gd 가 묻은 피를 날에 덧그린다
@@ -282,17 +282,17 @@ func _weapon(dt: float) -> void:
 		var o := Vector2(cos(a) * p.spin_face, sin(a) * 0.42)
 		if r.randf() < dt * 34.0:
 			g.fx.puffs.append({"p": at + o * r.randf_range(16.0, 30.0), "v": o * 90.0 + Vector2(-sin(a) * p.spin_face, cos(a) * 0.42) * 70.0, "t": 0.0, "life": r.randf_range(0.3, 0.5), "r": r.randf_range(2.0, 4.0)})
-	if p.act.begins_with("hammer2") and g.melee_id == "hammer2":  # 뜨거운 망치 머리에서 새는 김
+	if p.act.begins_with("hammer2") and p.slam == Vector2.ZERO and g.melee_id == "hammer2":  # 뜨거운 망치 머리에서 새는 김
 		if p.act.ends_with("_land"):
 			if p.swung < last_swing:
-				_steam(at + Vector2(p.face * 30.0, -4), 20, 60.0)
+				_steam(at + Vector2(p.face * 30.0, -4), 14, 60.0)
 		else:
 			var wait := Fight.wait("hammer2", p.pace)
 			var head := func(t: float) -> Vector2:
 				var tipped: Vector2 = Fight.path("hero", "hammer2", Fight.row("hero", "hammer2", Holds.local(p.stab(), p.face)), t)[1]
 				return at + Vector2(tipped.x * p.face, tipped.y)
 			if p.swung >= wait and last_swing < wait:
-				_steam(head.call(Moves.LIST.hammer2.hit), 15, 34.0)
+				_steam(head.call(Moves.LIST.hammer2.hit), 11, 34.0)
 			elif p.swung < wait and p.swung > wait * 0.3 and r.randf() < dt * 34.0:
 				_puff(head.call(Fight.at("hammer2", p.swung, p.pace)), Vector2(r.randf_range(-6, 6), -10), Color(0.86, 0.88, 0.9, 0.4), 2.0, 0.4)
 	last_swing = p.swung
@@ -301,7 +301,7 @@ func _weapon(dt: float) -> void:
 func _steam(at: Vector2, n: int, wide: float) -> void:
 	for i in n:
 		var side := r.randf_range(-1.0, 1.0)
-		_puff(at + Vector2(side * 13.0, r.randf_range(-9, 4)), Vector2(side * wide * 2.0, r.randf_range(-46, -14)), Color(0.88, 0.9, 0.93, r.randf_range(0.45, 0.8)), r.randf_range(2.0, 4.6), r.randf_range(0.45, 0.9))
+		_puff(at + Vector2(side * 9.0, r.randf_range(-6, 3)), Vector2(side * wide * 1.6, r.randf_range(-40, -12)), Color(0.74, 0.73, 0.74, r.randf_range(0.3, 0.55)), r.randf_range(2.6, 5.4), r.randf_range(0.4, 0.8))
 
 
 ## 지금 무기에 묻은 피 [덧그릴 조각 이름, 색]. 마르면 갈색이 되고 옅어진다
@@ -371,12 +371,15 @@ func torch() -> bool:
 
 
 func _draw_air() -> void:
-	for s in smoke:
-		var k: float = s.t / s.life
-		var c: Color = s.c
-		c.a *= [1.0, 0.8, 0.55, 0.28][mini(3, int(k * 4.0))]
-		var w := maxf(1.0, roundf(s.s * (0.7 + 1.3 * k)))
-		air.draw_rect(Rect2((s.p - Vector2(w, w) / 2.0).round(), Vector2(w, w)), c)
+	for layer in 3:  # 뭉게뭉게한 덩이: 그늘, 몸, 빛 받은 위쪽. 겹치는 덩이끼리 한 구름이 된다
+		for s in smoke:
+			var k: float = s.t / s.life
+			var wide: float = s.s * (0.8 + 1.2 * k) * [1.0, 0.8, 0.46][layer]
+			if layer == 2 and wide < 1.2:
+				continue
+			var c: Color = s.c
+			c = Color(c * [0.76, 0.9, 1.04][layer], c.a * [1.0, 0.85, 0.6, 0.32][mini(3, int(k * 4.0))])
+			Fx.blob(air, s.p + [Vector2.ZERO, Vector2(-0.6, -0.8), Vector2(-1.0, -1.6)][layer] * minf(1.0, wide / 3.0), wide, s.look + layer, k > 0.5, c)
 	if not torch():
 		return
 	var from := g.player.pivot()

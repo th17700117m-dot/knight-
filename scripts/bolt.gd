@@ -84,13 +84,10 @@ static func crackle(c: CanvasItem, box: Rect2, n: int, seed_: int, now: float) -
 		ribbon(c, pts, 1.0, 0.3, HOT, 0)
 
 
-## 모으는 전기 구슬. k: 모은 정도
-static func orb(c: CanvasItem, at: Vector2, k: float, now: float) -> void:
-	var r := 2.0 + 7.0 * k + sin(now * 30.0) * 0.6 * k
-	at = at.round()
-	for layer in [[r + 1.0, RIM], [r, BLUE], [r * 0.72, SKY], [r * 0.4, HOT]]:
-		var far: float = layer[0]
-		for y in range(-int(far), int(far) + 1):
-			var half := floorf(sqrt(maxf(0.0, far * far - y * y)))
-			c.draw_rect(Rect2(at.x - half, at.y + y, half * 2.0 + 1.0, 1), layer[1])
-	crackle(c, Rect2(at - Vector2.ONE * r * 1.3, Vector2.ONE * r * 2.6), 1 + int(k * 3.0), 5, now)
+const ORB := preload("res://art/orb.png")  ## tools/gen_orb.py. 칸 64x64, 가로 8칸이 이어져 돌고 세로는 모은 정도 여섯 단계와 번쩍임
+
+
+## 모으는 전기공. k: 모은 정도, flash: 막 다 모였다
+static func orb(c: CanvasItem, at: Vector2, k: float, now: float, flash := false) -> void:
+	var row := 6 if flash else 5 if k >= 1.0 else mini(4, int(k * 5.0))
+	c.draw_texture_rect_region(ORB, Rect2(at.round() - Vector2(32, 32), Vector2(64, 64)), Rect2(posmod(int(now * (13.0 + 9.0 * k)), 8) * 64, row * 64, 64, 64))

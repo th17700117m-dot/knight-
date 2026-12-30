@@ -131,7 +131,7 @@ static func trail(c: CanvasItem, who: String, move: String, line: int, t: float,
 	var look: Dictionary = Holds.TRAILS[id]
 	var hit: float = Moves.LIST[move].hit
 	var first := hit - 0.12
-	var last := hit + (0.24 if id == "knife2" else 0.14)
+	var last := hit + (0.24 if id == "knife2" else 0.08 if look.has("wrap") else 0.14)
 	if t <= first or t >= last + 0.2:
 		return
 	var fade := 1.0 - clampf((t - last + 0.06) / 0.24, 0.0, 1.0)
@@ -147,8 +147,8 @@ static func trail(c: CanvasItem, who: String, move: String, line: int, t: float,
 		var hand: Vector2 = p[0]
 		var far: Vector2 = hand + (p[1] - hand) * grow + (p[1] - hand).normalized() * float(Holds.GAP.get(id, 0.0))
 		outer.append(far + shift)
-		inner.append(far.lerp(hand, float(look.w) * (sin(q * PI) if look.has("slim") else 0.15 + 0.85 * q)) + shift)
-		hidden.append(p[2])
+		inner.append(far.lerp(hand, float(look.w) * (sin(minf(1.0, q * 1.12) * PI * 0.62) if look.has("wrap") else sin(q * PI) if look.has("slim") else 0.15 + 0.85 * q)) + shift)
+		hidden.append(p[2] and not (look.has("wrap") and far.x > 12.0))
 	c.draw_set_transform(feet.round(), 0.0, Vector2(face, 1))
 	Swath.draw(c, who + move, int(t * 40.0) + line * 1000, outer, inner, hidden, look.c, look.a, 1.0 - fade)
 	c.draw_set_transform(Vector2.ZERO)
