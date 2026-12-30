@@ -66,6 +66,7 @@ var tapped := false  ## 이번에 누른 동안 보통 공격이 나갔는가
 var tap_t := 0.0  ## 쉬는 틈에 짧게 누른 것이 아직 살아 있는 시간
 var owed := 0.0  ## 쉬는 틈에 놓아서 아직 못 내보낸 모으기
 var lit := 0.0  ## 게이지가 다음 색으로 넘어가며 번쩍이는 시간
+var fire_was := false
 var charge := 0.0  ## 모은 정도: 0에서 1까지
 var full := false  ## 다 모은 소리를 한 번만 내려고
 var combo := false  ## 할버드의 다음 공격이 휘두르기인가
@@ -296,6 +297,15 @@ func tick(dt: float, g: Game) -> void:
 			_laser(g, w)
 		else:
 			_gun(dt, g, w)
+	var pressed: bool = inp.fire and not fire_was
+	fire_was = inp.fire
+	if melee_out and pressed and strike_t < 0.0 and melee_cd <= 0.0 and warding(g) and g.ward_pool >= Data.WARD_LEAST:
+		melee_cd = 0.4  # 막아 모은 것을 방패로 밀어 터뜨린다
+		swing = Data.SWING
+		swung = 0.0
+		_act("shield2", 9.0)
+		strike = ["burst", 1.0, 1.0]
+		strike_t = Fight.wait("shield2", pace)
 	if melee_out and (inp.fire or tap_t > 0.0) and owed <= 0.0 and not running and melee_cd <= 0.0 and spin_t <= 0.0 and slam == Vector2.ZERO and not g.melee().has("ward") and g.blade.is_empty() and (held <= Data.TAP or not g.melee().has("charge")):
 		tapped = true
 		tap_t = 0.0

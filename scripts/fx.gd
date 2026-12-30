@@ -77,6 +77,7 @@ func reset() -> void:
 	for list: Array in [parts, bursts, splats, strikes, goos, drips, quakes, heaves, puffs, stomps, gouges, stones, brands, frosts, flakes, stains, scorches, gashes, coils, balls, hits, lights, rings, nums, ghosts, corpses, arrows, pieces, cracks, junk, flashes, brass]:
 		list.clear()
 	aids.clear()
+	shocks.clear()
 	mends.clear()
 	mend_t = 0.0
 	flare = {}
@@ -1515,6 +1516,38 @@ func _draw_aids() -> void:
 				Spray.prop(self, "cross", (a.p + Vector2([-13, 9, -3, 14, -17][i] - 3.0 + sin(q * 5.0 + i) * 2.0, [6, 0, -8, 12, 16][i] - 30.0 * q)).round(), Color(1, 1, 1, 1.0 if q < 0.7 else 0.5))
 
 
+const BURST_ART := preload("res://art/burst.png")  ## tools/gen_burst.py
+const SHOCK_PACE := 0.042
+static var _shock_cells := {}
+var shocks: Array[Dictionary] = []  ## 플라즈마 방패의 충격파 {at, k, zoom, t}
+
+
+## k: 모은 단계 (0~2)
+func shockwave(at: Vector2, k: int, zoom: float) -> void:
+	shocks.append({"at": at.round(), "k": k, "zoom": zoom, "t": 0.0})
+	var r: float = Data.BURST_REACH[k] * zoom
+	light(at + Vector2(0, -30), r * 0.5, Color("2a6ea0"), 0.16)
+	dust_ring(at, r * 0.8, 8 + 6 * k)
+	for i in 5 + 4 * k:  # 바닥을 기는 번개
+		var out := Vector2.from_angle(randf() * TAU) * Vector2(1.0, 0.3)
+		g.zap(at + out * r * 0.25, at + out * r * randf_range(0.6, 0.95), [2.0, 1.4][i % 2], randf_range(0.0, 0.1), randf_range(0.14, 0.26))
+
+
+func _draw_shock(on: CanvasItem, kind: String) -> void:
+	for s in shocks:
+		var id: String = kind + str(s.k)
+		if not _shock_cells.has(id):
+			_shock_cells[id] = Art.unpack(BurstCells.DATA[id][2])
+		var q: PackedInt32Array = _shock_cells[id]
+		var c := mini(BurstCells.FRAMES - 1, int(s.t / SHOCK_PACE)) * 6
+		if q[c + 2] == 0:
+			continue
+		var foot := Vector2(BurstCells.DATA[id][0], BurstCells.DATA[id][1])
+		on.draw_set_transform(s.at, 0.0, Vector2.ONE * float(s.zoom))
+		on.draw_texture_rect_region(BURST_ART, Rect2(Vector2(q[c + 4], q[c + 5]) - foot, Vector2(q[c + 2], q[c + 3])), Rect2(q[c], q[c + 1], q[c + 2], q[c + 3]))
+		on.draw_set_transform(Vector2.ZERO)
+
+
 ## 전기 충격: 몸에서 사방으로 번개가 뻗고 바닥을 타고 고리가 퍼진다
 func pulse(p: Player, r: float) -> void:
 	var foot := Vector2(p.x, Data.GROUND + p.d)
@@ -1621,6 +1654,9 @@ func tick(dt: float) -> void:
 		b.t += dt
 	for f in frosts:
 		f.t += dt
+	for s in shocks:
+		s.t += dt
+	shocks = shocks.filter(func(s): return s.t < SHOCK_PACE * BurstCells.FRAMES)
 	for a in aids:
 		a.t += dt
 	aids = aids.filter(func(a): return a.t < 0.9)
@@ -1711,6 +1747,7 @@ func _draw_ground() -> void:
 	_draw_splats()
 	_draw_frosts()
 	_draw_quakes()
+	_draw_shock(ground, "floor")
 	_draw_craters()
 	_draw_gouges()
 	_draw_pools()
@@ -2019,6 +2056,7 @@ func _draw() -> void:
 			_tracer(b, 0)
 	_draw_flashes()
 	_draw_fires()
+	_draw_shock(self, "dome")
 	_draw_bolts()
 	_draw_clash()
 	for b in g.bullets:

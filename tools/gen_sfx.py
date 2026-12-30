@@ -164,3 +164,9 @@ if __name__ == "__main__":
     wind_up = sum(np.sin(2 * np.pi * np.cumsum(f * 2 ** (x / 0.5 * 1.5)) / SR) for f in (147, 220, 294)) * (x / 0.5) ** 1.5 * (0.7 + 0.3 * np.sin(2 * np.pi * (8 + 40 * x) * x))
     chord = [at(1.05 + i * 0.035, np.sin(2 * np.pi * f * t(1.3)) * env(1.3, 3.6)) for i, f in enumerate((294, 440, 587, 740, 1175))]
     save("combo", mix(whoosh, at(0.52, ring(520, 0.4, 14) * 0.6), at(0.55, wind_up * 0.28), at(1.03, noise(0.7, 5) * env(0.7, 8) * 0.8), at(1.03, sweep(0.7, 200, 45) * env(0.7, 7)), *[c * 0.38 for c in chord]), 0.6)
+    # 플라즈마 충격파: 낮게 밀어내는 울림 위로 전기가 갈라진다
+    x = t(1.1)
+    push = sweep(1.1, 210, 26) * env(1.1, 4.2) * 1.5
+    hum = sum(np.sin(2 * np.pi * np.cumsum(f * (1.0 + 1.6 * np.exp(-x * 9))) / SR) for f in (92, 138.6, 277)) * env(1.1, 5) * (0.7 + 0.3 * np.sin(2 * np.pi * 31 * x))
+    crack = noise(0.7, 1) * (noise(0.7, 260) > 0.12) * env(0.7, 7)
+    save("shockwave", mix(push, hum * 0.42, noise(0.5, 7) * env(0.5, 11), at(0.03, crack * 0.32), at(0.0, ring(1240, 0.5, 9) * 0.14)), 0.85)

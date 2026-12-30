@@ -6,7 +6,7 @@ const IDS := ["pistol", "smg", "shotgun", "rifle", "sniper", "sniper2", "sniper_
 	"hit", "head", "die", "explode", "coin", "gold", "buy", "deny", "nope", "hurt", "dash", "jump",
 	"spit", "roar", "stomp", "night", "win", "lose", "click", "turret", "swing", "saw", "tesla", "breaker", "rpg", "radio", "clank", "acid", "evolve", "burst",
 	"shield", "heart", "gasp", "step_road1", "step_road2", "step_road3", "step_subway1", "step_subway2", "step_subway3", "step_ward1", "step_ward2", "step_ward3",
-	"intro_radio", "intro_water", "intro_step", "tink1", "tink2", "tink3", "tink4", "hull", "crate", "latch", "crate_open", "chain", "chain_snap", "combo"]
+	"intro_radio", "intro_water", "intro_step", "tink1", "tink2", "tink3", "tink4", "hull", "crate", "latch", "crate_open", "chain", "chain_snap", "combo", "shockwave"]
 const MIN_GAP_MS := 35
 ## 파일마다 다른 크기를 맞추는 배수. 없으면 1
 const GAIN := {"bolt": 1.4, "bolt2": 1.4, "night": 0.7, "tesla": 1.7, "saw": 1.5, "reload": 1.6, "click": 1.5, "radio": 1.4}

@@ -115,7 +115,7 @@ const BLADES_2 := {
 	"bat": {"name": "철조망 배트", "desc": "넉백이 강하다", "gain": "[클릭 꾹] 적을 3명까지 날려 버린다", "evo": 150, "dmg": 78.0, "reach": 53.0, "hits": 4, "charge": {"kind": "launch", "time": 0.8, "sweet": true}},
 	"spear": {"name": "할버드", "desc": "공격 범위가 가장 길다", "gain": "찌르기와 휘두르기를 번갈아 한다", "evo": 200, "dmg": 120.0, "reach": 96.0, "cd": 0.5, "hits": 4, "knock": 170.0, "combo": {"style": "swing", "reach": 80.0, "hits": 99, "wide": 16.0, "knock": 260.0}},
 	"axe": {"name": "참수 도끼", "desc": "공격력이 높고 중갑을 쪼갠다", "gain": "[클릭 꾹] 돌면서 사방을 벤다", "evo": 300, "dmg": 230.0, "reach": 58.0, "hits": 3, "charge": {"kind": "spin", "time": 0.8, "sweet": true}},
-	"shield": {"name": "플라즈마 방패", "desc": "정면에서 받는 피해를 막는다", "gain": "[클릭] 막은 피해를 모아 충격파로 날린다", "evo": 350, "dmg": 0.0, "block": 1.0, "ward": true},
+	"shield": {"name": "플라즈마 방패", "desc": "정면에서 받는 피해를 막는다", "gain": "[클릭] 막은 피해를 모아 충격파로 날린다", "evo": 350, "dmg": 0.0, "block": 1.0, "ward": true, "burst": 95.0},
 	"katana": {"name": "흑도", "desc": "닿는 적을 모두 공격한다", "gain": "[클릭 꾹] 끝까지 모으면 검기를 날린다", "evo": 500, "dmg": 115.0, "reach": 68.0, "wave": 0.7, "charge": {"kind": "wave", "time": 0.9}},
 	"hammer": {"name": "지진 망치", "desc": "주변의 적을 넘어뜨린다", "gain": "[Space + 클릭] 내리꽂아 모두 넘어뜨린다", "evo": 550, "dmg": 185.0, "reach": 58.0, "cd": 1.0, "quake": 2, "slam": 115.0},
 	"saw": {"name": "도살 전기톱", "desc": "누르는 동안 계속 공격한다", "gain": "이동 속도가 느려지지 않는다", "evo": 700, "dmg": 36.0, "reach": 54.0, "hits": 4, "slow": 1.0},
@@ -129,6 +129,11 @@ const SWEET_HOLD := 0.4  ## 타이밍 무기가 초록에 머무는 시간
 const LAUNCH_MAX := 3  ## 철조망 배트로 한 번에 날리는 수
 const WARD_ANGLE := 1.05  ## 플라즈마 방패가 겨눈 쪽에서 위아래로 막는 각도
 const WARD_SLOW := 0.7
+const WARD_FULL := 0.5  ## 막은 피해가 최대 체력의 이만큼 쌓이면 가득 찬다
+const WARD_LEAST := 0.2  ## 이만큼은 모여야 충격파가 나간다
+const BURST_REACH := [85.0, 130.0, 190.0]  ## 충격파가 닿는 거리: 빨강, 주황, 초록 (gen_burst.py 의 SIZES)
+const BURST_FLING := [430.0, 560.0, 720.0]  ## 날려 버리는 속도
+const BURST_DMG := [1.0, 2.0, 3.2]
 const WARD_CROWD := 4  ## 방패 앞이 이만큼 막히면 그다음 좀비는 뒤로 돌아간다
 const SLAM_HANG := 0.16  ## 내리꽂기 전에 머리 위로 들고 떠 있는 시간
 const SLAM_DROP := 0.25  ## 떨어지는 시간

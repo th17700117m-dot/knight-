@@ -32,6 +32,7 @@ var bullets: Array[Dictionary] = []
 var blade := {}  ## 던진 카람빗 {p, v, far, gone, back, t, dmg, hit}
 var around_cd := 0.0  ## 다음 좀비가 방패를 돌아가기까지
 var ward_t := 0.0  ## 플라즈마 방패가 방금 막았다
+var ward_pool := 0.0  ## 플라즈마 방패가 막아서 모은 피해 (0~1)
 var dodge_t := 0.0  ## 굴러서 공격을 흘린 순간의 번쩍임
 var ward_y := 0.0  ## 방패에서 맞은 자리(위아래)
 var acids: Array[Dictionary] = []  ## 하늘로 쏜 산성 침. 표시된 자리에 떨어진다
@@ -327,6 +328,7 @@ func start_night() -> void:
 	day_start = _state("night")
 	night += 1
 	phase = "fight"
+	ward_pool = 0.0
 	event = next_event
 	next_event = ""
 	plan = Data.waves(night, int(Data.night_count(night) * (2.0 if event == "blood" else 1.0)))
@@ -1809,6 +1811,8 @@ func _scrape(b: Dictionary, dt: float) -> void:
 func melee_release(kind: String, charge: float, best: float) -> void:
 	var m := melee()
 	match kind:
+		"burst":
+			ward_burst()
 		"launch":
 			Sfx.play("dash", 0.8)
 			if melee_sweep(m.merged({"hits": 99, "knock": 0.0}, true), player, 2.4 * best):
@@ -1913,7 +1917,13 @@ func warded(at: Vector2) -> bool:
 	return absf(Vector2.from_angle(player.stab()).angle_to(v)) <= Data.WARD_ANGLE
 
 
-func _ward(at: Vector2) -> void:
+func _ward(at: Vector2, dmg: float) -> void:
+	if melee().has("burst"):
+		var was := ward_grade()
+		ward_pool = minf(1.0, ward_pool + dmg / (max_hp() * Data.WARD_FULL))
+		if ward_grade() > was:
+			player.lit = 0.14
+			Sfx.play("ready", 1.0 if ward_grade() == 2 else 0.6)
 	if ward_t <= 0.0:
 		Sfx.play("tesla", 0.45)
 		Sfx.play("clank", 0.5)
@@ -1922,6 +1932,34 @@ func _ward(at: Vector2) -> void:
 	var hit := player.pivot() + (at - player.pivot()).limit_length(30.0)
 	for i in 6:
 		fx.part(hit, Vector2.from_angle(randf() * TAU) * randf_range(30, 120), Color("a8ecff"), randf_range(1, 2), 0.3)
+
+
+func ward_grade() -> int:
+	return 2 if ward_pool >= 1.0 else 1 if ward_pool >= 0.5 else 0
+
+
+## 플라즈마 방패가 모은 것을 터뜨린다. 둘레의 적이 배트에 맞은 것처럼 바깥으로 날아간다
+func ward_burst() -> void:
+	var k := ward_grade()
+	var r: float = Data.BURST_REACH[k] * (1.0 + share("wide"))
+	var at := Vector2(player.x + player.face * 6.0, player.d)
+	ward_pool = 0.0
+	fx.shockwave(Vector2(at.x, Data.GROUND + at.y), k, r / float(Data.BURST_REACH[k]))
+	shake([6.0, 10.0, 15.0][k])
+	freeze = maxf(freeze, [0.04, 0.07, 0.11][k])
+	Sfx.play("shockwave", [0.65, 0.85, 1.0][k])
+	for z: Zombie in zombies.duplicate():
+		if z.dead or floor_dist(at, z.x, z.d) > r + z.w / 2.0:
+			continue
+		var dir := 1 if z.x >= player.x else -1
+		if not z.is_boss():
+			z.fling(dir * Data.BURST_FLING[k])
+		damage_zombie(z, float(melee().burst) * Data.BURST_DMG[k] * damage_mult() * melee_mult() * first_mult(z) * giant_mult(z), dir * 160.0, z.center(), {"dir": Vector2(dir, -0.6)})
+		_melee_kill(z)
+	acids = acids.filter(func(a): return acid_at(a).distance_to(player.pivot()) > r)
+	for s in spits:
+		if s.p.distance_to(player.pivot()) < r:
+			s.gone = true
 
 
 ## 휠윈드의 날이 side 쪽을 지나간다
@@ -2623,7 +2661,7 @@ func hurt_player(dmg: float, from_x: float, by: Zombie = null, above := false) -
 	if above:
 		source = player.pivot() + Vector2(0, -30)
 	if warded(source):
-		_ward(source)
+		_ward(source, dmg)
 		return
 	if player.spin_t > 0.0 and by != null:  # 휠윈드를 도는 동안엔 아무도 못 붙는다
 		by.shove(by.max_hp * 0.3, signf(by.x - player.x) * 200.0)
@@ -2866,7 +2904,7 @@ func _spits(dt: float) -> void:
 		s.d = clampf(s.d + s.vd * dt, 0.0, Data.DEPTH)
 		var at := Vector2(s.p.x, s.p.y + s.d)
 		if s.p.distance_to(Vector2(player.x, player.y - 34.0)) < 34.0 and warded(at):
-			_ward(at)
+			_ward(at, s.dmg)
 			s.gone = true
 		elif absf(s.p.x - player.x) < 11.0 and absf(s.d - player.d) < Data.LANE and s.p.y > player.y - 62.0 and s.p.y < player.y and player.iframe <= 0.0:
 			hurt_player(s.dmg, s.p.x - signf(s.v.x) * 20.0)
@@ -2956,7 +2994,7 @@ func _projectiles(dt: float) -> void:
 		a.t += dt
 		var p := acid_at(a)
 		if a.t > Data.ACID_TIME - 0.32 and p.distance_to(player.pivot()) < 44.0 and warded(p):
-			_ward(p)
+			_ward(p, max_hp() * 0.1)
 			fx.splash(p)
 			a.t = 99.0
 			a.gone = true

@@ -299,9 +299,9 @@ const GAUGE := [[Color("70231f"), Color("a8402f")], [Color("8f5a1e"), Color("c98
 
 ## 꾹 누르기 게이지. 머리 바로 위의 작은 쇠틀에 빨강, 주황, 초록 세 칸이 찬다. 다 차면 세 칸이 모두 초록이다
 func _gauge(p: Player) -> void:
-	if p.charge <= 0.0:
+	var k := g.ward_pool if p.melee_out and g.melee().has("burst") else p.charge  # 플라즈마 방패는 막아서 모은 피해를 보인다
+	if k <= 0.0:
 		return
-	var k := p.charge
 	var at := Vector2(p.x - 12, p.y + p.d - 71).round()
 	_box(at.x - 1, at.y - 2, 26, 7, Color("0b0b0e"))
 	_box(at.x - 2, at.y - 1, 28, 5, Color("0b0b0e"))
@@ -573,11 +573,7 @@ func _turn(p: Player, move: String, feet: Vector2, t: float, a: float, white: bo
 		if absf(set.at[i] - t) < absf(set.at[cell] - t):
 			cell = i
 	if not _cells.has(move):
-		var raw := Marshalls.base64_to_raw(set.cells)
-		var nums := PackedInt32Array()
-		for i in raw.size() / 2:
-			nums.append(raw.decode_s16(i * 2))
-		_cells[move] = nums
+		_cells[move] = Art.unpack(set.cells)
 	var q: PackedInt32Array = _cells[move]
 	var k: int = ((row + (rows if g.gear.has("vest") else 0)) * set.at.size() + cell) * 6
 	var tall := Vector2(q[k + 2] + 2, q[k + 3] + 2)
@@ -615,7 +611,7 @@ func _wake(move: String, row: int, t: float, feet: Vector2, face: int, back: boo
 		var tip := Vector2(path[j + 2], path[j + 3]).lerp(Vector2(path[j + 7], path[j + 8]), f)
 		var far := hand + (tip - hand) * grow + (tip - hand).normalized() * float(Holds.GAP[id])
 		outer.append(far)
-		inner.append(far.lerp(hand, float(look.w) * sin(minf(1.0, q * 1.12) * PI * 0.62)))
+		inner.append(far.lerp(hand, float(look.w) * (1.0 if id == "katana2" else 1.5) * sin(minf(1.0, q * 1.12) * PI * 0.62)))
 		hidden.append((int(path[j + 4]) == 1) != back)
 	draw_set_transform(feet.round(), 0.0, Vector2(face, 1))
 	Swath.draw(self, move + str(int(back)), int(t * 60.0) + row * 1000, outer, inner, hidden, look.c, look.a, gone)

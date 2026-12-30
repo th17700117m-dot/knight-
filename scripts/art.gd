@@ -65,14 +65,20 @@ static func sharpen(on: CanvasItem) -> void:
 static func info(id: String) -> Dictionary:
 	if not _info.has(id):
 		var data: Array = Cells.DATA[id]
-		var bytes := Marshalls.base64_to_raw(data[3])
-		var cells := PackedInt32Array()
-		cells.resize(bytes.size() / 2)
-		for i in cells.size():
-			cells[i] = bytes.decode_s16(i * 2)
+		var cells := unpack(data[3])
 		var home := id if SHEETS.has(id) else id.left(id.length() - 3)
 		_info[id] = {"tex": SHEETS[home].tex, "foot": SHEETS[home].foot, "cols": data[0], "rows": data[1], "under": data[2], "cells": cells}
 	return _info[id]
+
+
+## 두 바이트씩 묶어 둔 자리표를 숫자로 푼다
+static func unpack(text: String) -> PackedInt32Array:
+	var bytes := Marshalls.base64_to_raw(text)
+	var out := PackedInt32Array()
+	out.resize(bytes.size() / 2)
+	for i in out.size():
+		out[i] = bytes.decode_s16(i * 2)
+	return out
 
 
 static func rows(id: String) -> int:
