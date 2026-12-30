@@ -41,6 +41,13 @@ const VAT_Y := 60.0
 const FLESH_X := 1112.0
 const FLESH := Vector2(196, 214)
 const SACS := [Vector3(13, 146, 30), Vector3(-38, 164, 24), Vector3(-2, 182, 22), Vector3(48, 186, 20), Vector3(-9, 82, 20), Vector3(5, 48, 16)]
+## 복도 끝에 선 것 (키 69 칸 기준). 몸, 머리, 너무 긴 두 팔
+const GHOST := [
+	[Vector2(-6, 0), Vector2(-7, -26), Vector2(-10, -44), Vector2(-7, -53), Vector2(7, -54), Vector2(10, -42), Vector2(7, -26), Vector2(6, 0), Vector2(2, 0), Vector2(0, -22), Vector2(-2, 0)],
+	[Vector2(-4, -52), Vector2(-6, -60), Vector2(-2, -68), Vector2(4, -68), Vector2(7, -60), Vector2(4, -52)],
+	[Vector2(-8, -52), Vector2(-13, -34), Vector2(-14, -6), Vector2(-11, -6), Vector2(-8, -32)],
+	[Vector2(8, -52), Vector2(13, -36), Vector2(15, -8), Vector2(12, -7), Vector2(8, -34)],
+]
 const WATCH := Rect2(1178, 60, 124, 70)
 const FIRE := Vector2(742, 188)  ## 불타는 차 (tools/scene_city.py 의 FIRE_X)
 const SIGNS := [Rect2(159, 130, 166, 19), Rect2(783, 130, 143, 19), Rect2(932, 130, 121, 19), Rect2(1075, 130, 144, 19), Rect2(1345, 130, 156, 19), Rect2(1784, 130, 144, 19)]  ## 불이 들어온 간판
@@ -398,9 +405,66 @@ func _throb() -> float:
 	return fmod(time / 1.9, 1.0)
 
 
+## 실험실 양 끝에서 움직이는 것: 촛불, 복도 끝의 그림자, 격리실의 눈, 서버 등
+func _lab_ends() -> void:
+	if _seen(216.0, 30.0):
+		for k in 3:
+			var at := Vector2([224, 230, 236][k], [204, 200, 206][k])
+			var lean := roundf(sin(time * 5.0 + k * 2.0) * 0.8)
+			var tall := 5 + int(time * 11.0 + k * 3) % 3
+			live.draw_rect(Rect2(at + Vector2(-1, -2), Vector2(4, 3)), Color("e8722c"))
+			live.draw_rect(Rect2(at + Vector2(0, -tall + 1), Vector2(2, tall)), Color("ffb84c"))
+			live.draw_rect(Rect2(at + Vector2(0, -2), Vector2(2, 2)), Color("fff0b8"))
+			live.draw_rect(Rect2(at + Vector2(lean, -tall), Vector2(1, 1)), Color("ffb84c"))
+	if _seen(330.0, 90.0):  # 복도 끝. 등이 깜빡이는 사이에 다가온다
+		var t := fmod(time, 13.0)
+		var lit_ := t < 3.0 or (t > 3.4 and t < 6.4) or (t > 6.9 and t < 8.6) or int(t * 17.0) % 5 == 0
+		if lit_ and t < 9.4:
+			var step := 0 if t < 3.0 else 1 if t < 6.4 else 2
+			var c := Color("8cb4ac")
+			live.draw_rect(Rect2(364, 113, 20, 1), Color("d8f4ec"))
+			for k in 6:
+				live.draw_rect(Rect2(363 - k, 115 + k * 4, 22 + k * 2, 4), Color(c, 0.34 - k * 0.045))
+			var h: float = [16.0, 24.0, 38.0][step]
+			var feet := Vector2(374, [139.0, 145.0, 157.0][step])
+			var w := h / 8.0
+			var k := h / 69.0
+			for body in GHOST:
+				var pts := PackedVector2Array()
+				for q in body:
+					pts.append(feet + q * k)
+				live.draw_colored_polygon(pts, Color("05070a"))
+			if step > 0:
+				live.draw_rect(Rect2((feet + Vector2(-0.4 * w, -0.92 * h)).round(), Vector2.ONE), Color("f0e4a0"))
+				live.draw_rect(Rect2((feet + Vector2(0.4 * w, -0.92 * h)).round(), Vector2.ONE), Color("f0e4a0"))
+	if _seen(460.0, 40.0):  # 격리실 구멍으로 내다보는 눈
+		var t := fmod(time + 3.0, 8.3)
+		if t > 3.0 and not (t > 5.2 and t < 5.34):
+			var x := 470.0 + clampf((t - 4.4) * 9.0, 0.0, 7.0)
+			for q in 2:
+				live.draw_rect(Rect2(roundf(x) + q * 6, 89, 3, 2), Color("c8b070"))
+				live.draw_rect(Rect2(roundf(x) + q * 6 + 1, 89, 1, 2), Color("1a0c08"))
+	if _seen(1346.0, 80.0):
+		for j in 24:
+			if j == 16 or j == 17:
+				continue
+			var at := Vector2(1346 + (j / 12) * 40 + 7, 88 + (j / 12) * 4 + (j % 12) * 10)
+			var f := int(time * (3.0 + j % 4) + j * 7)
+			live.draw_rect(Rect2(at, Vector2(2, 2)), Color("4cf0a8") if f % 5 else Color("123428"))
+			live.draw_rect(Rect2(at + Vector2(4, 0), Vector2(2, 2)), Color("ffa038") if f % 7 < 2 else Color("3a2410"))
+			if j == 5 or j == 20:
+				live.draw_rect(Rect2(at, Vector2(6, 2)), Color("ff4030") if fmod(time, 0.9) < 0.5 else Color("3a100c"))
+	if _seen(1640.0, 40.0):  # 열린 서랍 안
+		var t := fmod(time, 9.4)
+		if t > 4.0 and not (t > 6.0 and t < 6.12) and not (t > 7.4 and t < 7.5):
+			for q in 2:
+				live.draw_rect(Rect2(1656 + q * 7, 124 + q, 2, 1), Color("d8ecc8"))
+
+
 func _paint_lab() -> void:
 	if _seen(FLESH_X - FLESH.x / 2.0, FLESH.x):
 		live.draw_texture_rect_region(LAB_LIVE, Rect2(Vector2(FLESH_X - FLESH.x / 2.0, 0), FLESH), Rect2(Vector2(int(_throb() * 8.0) * FLESH.x, VAT.y * 3.0), FLESH))
+	_lab_ends()
 	if _seen(1274.0, 23.0):  # 깨진 화면에 이는 잡음
 		if int(time * 9.0) % 13 < 9:
 			for k in 16:
@@ -482,7 +546,9 @@ func _paint_glow() -> void:
 			for q in SACS:
 				_halo(Vector2(FLESH_X + q.x, q.y), q.z, Color(1.0, 0.34, 0.12, 0.12 + 0.3 * beat))
 			_halo(Vector2(FLESH_X, 226), 96.0, Color(0.9, 0.12, 0.06, 0.05 + 0.12 * beat))
-		for q in [Vector2(906, 41), Vector2(560, 53)]:  # 숨 쉬듯 밝아지는 비상등
+		if _seen(130.0, 200.0):
+			_halo(Vector2(231, 200), 80.0, Color(1.0, 0.56, 0.2, 0.2 + 0.05 * sin(time * 9.0) + 0.04 * sin(time * 23.0)))
+		for q in [Vector2(906, 41), Vector2(572, 53), Vector2(1950, 41)]:  # 숨 쉬듯 밝아지는 비상등
 			if _seen(q.x - 64.0, 128.0):
 				_halo(q, 64.0, Color(1.0, 0.16, 0.08, 0.16 + 0.3 * maxf(0.0, sin(time * 2.1 + q.x))))
 	if stage != 0:

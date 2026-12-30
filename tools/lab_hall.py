@@ -13,8 +13,8 @@ import lab_beings
 from gen_scenes import OFF, WORLD, shade
 from pixel import ART, blotch, noise, rgb
 from scene_city import blob, grid
-from scene_kit import (G, TINY, TOP, W, Room, Stage, bag, drag, floor_tiles, left_wall, save_alpha, shoe, surface)
-from scene_lab import bench, biohazard, dead, fridge, radio_desk, zone
+from scene_kit import (G, TINY, TOP, W, Room, Stage, bag, drag, floor_tiles, left_wall, save_alpha, sheet_body, shoe, surface)
+from scene_lab import dead, fridge, radio_desk, zone
 
 TANKS = [776, 862, 992]  # 가운데 것은 안에서 깨졌다
 BROKEN = 862
@@ -658,6 +658,293 @@ def beacon(st, x, y=52):
     st.light(x, y + 14, 96, 0.6, BLOOD)
 
 
+def gate(st, x):
+    """지상으로 가는 방폭문. 안쪽에서 긁고 두드린 자국뿐이다"""
+    s, r = st.s, st.s.r
+    y, w = 64, 120
+    with s.bit(x - 8, y - 10, x + w + 8, G + 3, (6, 4)) as b:
+        b.box(x - 6, y - 8, w + 12, G - y + 10, "#43484e")
+        for k in range(0, w + 12, 12):  # 문틀의 띠
+            b.poly([(x - 6 + k, y - 1), (x - 1 + k, y - 7), (x + 5 + k, y - 7), (x + k, y - 1)], "#a88430")
+        b.rect(x - 6, y - 1, w + 12, 1, "#14171b")
+        for u in (0, 1):
+            a = x + u * (w // 2)
+            b.rect(a, y, w // 2, G - y, "#6a6e6c")
+            b.rect(a, y, 2, G - y, "#a0a49c")
+            b.rect(a + w // 2 - 2, y, 2, G - y, "#262a2e")
+            for j, (q, n) in enumerate(((6, 38), (52, 40), (100, 38))):  # 두꺼운 보강판
+                b.box(a + 6, y + q, w // 2 - 12, n, "#5a5e5e")
+                b.rect(a + 8, y + q + 2, w // 2 - 16, n - 4, "#4c5052")
+                b.line(a + 9, y + q + n - 5, a + w // 2 - 11, y + q + 4, "#686c6a", 3)
+                b.line(a + 9, y + q + n - 3, a + w // 2 - 11, y + q + 6, "#303438")
+                for c, d in ((8, 2), (w // 2 - 10, 2), (8, n - 4), (w // 2 - 10, n - 4)):
+                    b.rect(a + c, y + q + d, 2, 2, "#b0b4a8")
+        for _ in range(60):  # 녹
+            a, q = r.randint(x, x + w - 8), r.randint(y + 2, G - 6)
+            b.rect(a, q, r.randint(2, 8), r.randint(1, 3), r.choice(["#6e4028", "#54301f", "#8c5834"]))
+            if r.random() < 0.3:
+                b.rect(a + 1, q + 2, 1, r.randint(4, 16), "#4c2e20")
+        # 손잡이 바퀴
+        cx, cy = x + w // 2, y + 72
+        for q, c in ((19, "#1a1d21"), (18, "#8c5430"), (15, "#5c3420"), (13, "#33373a")):
+            b.oval(cx, cy, q, q, c)
+        for k in range(4):
+            t = k / 4 * math.pi + 0.3
+            b.line(cx - math.cos(t) * 16, cy - math.sin(t) * 16, cx + math.cos(t) * 16, cy + math.sin(t) * 16, "#9c6038", 3)
+        b.oval(cx, cy, 5, 5, "#a86c40")
+        b.oval(cx - 1, cy - 1, 2, 2, "#d8a070")
+    for a, q, n in ((16, 52, 26), (28, 60, 30), (84, 48, 34), (96, 66, 22), (74, 96, 24)):  # 손톱자국
+        for k in range(4):
+            c = "#c0bcae" if k % 2 else "#94948a"
+            s.line(x + a + k * 3, y + q + k, x + a + k * 3 - 5, y + q + n + k * 2, c)
+    for a, q in ((36, 84), (70, 60), (90, 92), (22, 106), (104, 40)):
+        s.hand(x + a, y + q, r.choice(["#6c1c20", "#541619"]))
+    s.splat(x + 58, y + 116, 17, "#4c1418")
+    with s.bit(x + 26, 40, x + 94, 56) as b:
+        b.box(x + 28, 40, 64, 14, "#1c4434")
+        b.text(x + 43, 42, "지하 2층", "#9cf0b8", TINY)
+    st.em().rect(x + 32, 45, 6, 4, "#70e89c")
+    st.light(x + 60, 50, 74, 0.5, (0.4, 1.0, 0.62))
+    st.light(x + 60, 126, 110, 0.62, (0.72, 0.92, 0.86))
+
+
+def camp(st, x):
+    """구조를 기다리던 사람들의 자리. 서른 날을 센 금, 가족사진, 다 타 가는 초"""
+    s, r = st.s, st.s.r
+    for k in range(6):
+        a, y = x + 6 + (k % 3) * 24, 76 + (k // 3) * 22
+        for q in range(4):
+            s.line(a + q * 4, y + r.randint(-1, 1), a + q * 4 + r.randint(-1, 1), y + 14, "#c4c4b4")
+        s.line(a - 3, y + 11, a + 16, y + 3, "#c4c4b4" if k < 5 else "#a03028")
+    s.text(x + 82, 82, "살려", "#8c2a28", TINY)
+    s.text(x + 82, 92, "주세요", "#8c2a28", TINY)
+    for a, y, c in ((86, 108, "#8c8468"), (98, 112, "#786c5c"), (76, 118, "#948c74")):  # 붙여 둔 사진
+        with s.bit(x + a, y, x + a + 11, y + 13, (1, 2)) as b:
+            b.rect(x + a, y, 11, 13, "#c8c0a8")
+            b.rect(x + a + 1, y + 1, 9, 8, c)
+            b.oval(x + a + 4, y + 5, 1, 2, "#3c2c28")
+            b.oval(x + a + 7, y + 5, 1, 1, "#3c2c28")
+    with s.bit(x - 4, 190, x + 124, 216) as b:  # 깔아 둔 종이 상자와 담요
+        b.poly([(x, 214), (x + 6, 207), (x + 118, 207), (x + 122, 214)], "#5c4a34")
+        b.rect(x + 6, 207, 112, 1, "#8c7450")
+        b.poly([(x + 66, 213), (x + 70, 205), (x + 96, 203), (x + 112, 208), (x + 114, 213)], "#4c4450")
+        b.line(x + 72, 207, x + 96, 205, "#7c7080")
+    dead(s, x + 18, 210, 0, "#6a4a40", "#3c4454", "#241c1a", 1)
+    dead(s, x + 82, 211, 1, "#4c6478", "#5a5040", "#5c4430", 1)
+    dead(s, x + 114, 212, 4, "#7a6a48", "#343c44", "#1c1a1e", -1)
+    with s.bit(x + 48, 196, x + 68, 216, (2, 1)) as b:  # 초 셋
+        for a, n in ((50, 7), (56, 11), (62, 5)):
+            b.rect(x + a, 214 - n, 4, n, "#c8bc98")
+            b.rect(x + a, 214 - n, 1, n, "#f0e8c8")
+            b.rect(x + a + 1, 212 - n, 1, 2, "#2c2420")
+        b.rect(x + 48, 213, 20, 2, "#948868")
+    st.light(x + 58, 184, 112, 1.25, (1.0, 0.68, 0.34))
+
+
+def tunnel(st, x):
+    """끝이 안 보이는 복도. 안쪽 등 하나가 깜빡인다. 그 밑에 선 것은 backdrop.gd 가 그린다"""
+    s, r = st.s, st.s.r
+    y, w = 58, 118
+    cx, cy = x + 62, 124
+    P = lambda k, a, b: (cx + (x + a - cx) * k, cy + (y + b - cy) * k)  # k: 1 이면 입구, 0 이면 소실점
+    h = G - y
+    ks = [1, 0.72, 0.52, 0.38, 0.28, 0.21]
+    for i, (k, n) in enumerate(zip(ks, ks[1:])):
+        v = [0.62, 0.5, 0.4, 0.44, 0.62][i]
+        for a, b, c in (((0, 0), (w, 0), "#3c444c"), ((0, h), (w, h), "#56605e"), ((0, 0), (0, h), "#66706e"), ((w, 0), (w, h), "#525c5c")):
+            s.poly([P(k, *a), P(k, *b), P(n, *b), P(n, *a)], shade(c, v))
+        for a, b in (((0, 0), (w, 0)), ((w, 0), (w, h)), ((w, h), (0, h)), ((0, h), (0, 0))):
+            s.line(*P(n, *a), *P(n, *b), shade("#1c2226", v + 0.3), 2 if i < 2 else 1)
+        for t in (0.34, 0.62):  # 벽 타일 줄과 배관
+            s.line(*P(k, 0, h * t), *P(n, 0, h * t), shade("#3a4442", v))
+            s.line(*P(k, w, h * t), *P(n, w, h * t), shade("#3a4442", v))
+        s.line(*P(k, 22, 0), *P(n, 22, 0), "#6e4a34", max(1, int(5 * k)))
+        s.line(*P(k, 30, 0), *P(n, 30, 0), "#20262b", max(1, int(3 * k)))
+        for q, col in ((0, 1), (w, -1)):  # 양옆의 문
+            if i % 2 == 0:
+                m = k * 0.7 + n * 0.3
+                o = k * 0.3 + n * 0.7
+                s.poly([P(m, q, h), P(m, q, h * 0.3), P(o, q, h * 0.3), P(o, q, h)], "#0a0d11")
+                s.line(*P(m, q, h * 0.3), *P(o, q, h * 0.3), "#4c5658")
+    a, b = P(ks[-1], 0, 0), P(ks[-1], w, h)
+    s.rect(a[0], a[1], b[0] - a[0], b[1] - a[1], "#05070a")
+    for k in range(9):  # 바닥을 끌고 들어간 핏자국
+        u, v = 1 - k * 0.08, 1 - (k + 1) * 0.08
+        for q in (44, 54):
+            s.line(*P(u, q + math.sin(k) * 3, h), *P(v, q + math.sin(k + 1) * 3, h), "#5a181c", max(1, int(4 * u)))
+    for a, q in ((8, 84), (17, 76), (25, 88)):
+        s.hand(x + a, y + q, "#5c1a1e")
+    # 문틀과 뜯겨 매달린 문짝
+    with s.bit(x - 9, y - 9, x + w + 10, G + 3, (0, 0)) as b:
+        for a, q, m, n in ((x - 8, y - 8, w + 16, 9), (x - 8, y, 9, G - y + 1), (x + w - 1, y, 9, G - y + 1)):
+            b.box(a, q, m, n, "#4c5256")
+        for k in range(0, w + 8, 14):
+            b.rect(x - 5 + k, y - 5, 2, 2, "#989e9a")
+        for k in range(18):
+            b.rect(x + r.choice([-7, w]), y + r.randint(0, h - 6), r.randint(2, 6), r.randint(1, 3), "#6e4028")
+    with s.bit(x + 84, y + 6, x + w + 6, G + 4, (5, 2)) as b:
+        b.poly([(x + w - 2, y + 9), (x + 93, y + 24), (x + 86, G - 2), (x + w - 6, G + 2)], "#59605e")
+        b.line(x + w - 2, y + 9, x + 93, y + 24, "#a4aca4")
+        b.line(x + 93, y + 24, x + 86, G - 2, "#8c948c")
+        b.poly([(x + 98, y + 40), (x + 110, y + 34), (x + 109, y + 58), (x + 96, y + 62)], "#0b0f13")
+        b.line(x + 98, y + 40, x + 104, y + 52, "#5c7a80")
+        for k in range(3):  # 안에서 밀고 나온 자국
+            b.oval(x + 98 + k * 3, y + 84 + k * 16, 5, 6, "#3c4242")
+            b.line(x + 94 + k * 3, y + 80 + k * 16, x + 100 + k * 3, y + 78 + k * 16, "#98a098")
+    with s.bit(x + 24, 34, x + 92, 50) as b:
+        b.box(x + 26, 34, 66, 14, "#3a3428")
+        b.text(x + 38, 36, "제한 구역", "#d8b868", TINY)
+    st.light(cx, cy, 70, 0.62, (0.8, 0.95, 0.9))
+
+
+def cells(st, x):
+    """격리실 둘. 하나는 잠겨 있고, 하나는 안에서 찢겼다"""
+    s, r = st.s, st.s.r
+    y = 72
+    for u in (0, 1):
+        a = x + u * 54
+        w = 46
+        if u:  # 찢긴 문 너머의 푹신한 벽
+            s.rect(a, y, w, G - y, "#14100f")
+            s.im.paste(surface(w - 6, G - y - 14, "#8c8468", 11, 13, 41, lost=0.12, dirt=1.6, under="#3a2c24"), (int(a + 3 + OFF), y + 4 + TOP))
+            for q in range(6):  # 벽을 긁은 자국
+                s.line(a + 10 + q * 5, y + 30 + q % 3 * 8, a + 6 + q * 5, y + 62 + q % 2 * 12, "#3a241e", 2)
+            s.splat(a + 24, y + 74, 14, "#5a1a1c")
+            s.poly([(a, G), (a + 6, G - 14), (a + w - 6, G - 14), (a + w, G)], "#4c4840")
+            s.poly(blob(r, a + 24, G - 6, 17, 4, 16), "#48161a")
+            cable(s, a + 9, y + 5, a + 12, y + 70, 0, "#50565a", 2)  # 끊긴 사슬
+            for q in range(0, 64, 6):
+                s.rect(a + 8 + q % 4, y + 6 + q, 3, 3, "#889094")
+                s.rect(a + 9 + q % 4, y + 7 + q, 1, 1, "#14100f")
+        with s.bit(a - 5, y - 6, a + w + 6, G + 3, (4, 3)) as b:
+            for p, q, m, n in ((a - 4, y - 5, w + 8, 6), (a - 4, y, 5, G - y + 1), (a + w - 1, y, 5, G - y + 1)):
+                b.box(p, q, m, n, "#4c5458")
+            if u == 0:
+                b.box(a, y, w, G - y, "#5a6262")
+                for q in (4, 58, 104):
+                    b.box(a + 4, y + q, w - 8, 28 if q != 58 else 40, "#4a5254")
+                b.rect(a + 9, y + 13, w - 18, 11, "#04060a")  # 들여다보는 구멍
+                b.rect(a + 9, y + 12, w - 18, 1, "#9ca4a0")
+                for q in range(3):
+                    b.rect(a + 14 + q * 8, y + 13, 1, 11, "#6c7676")
+                b.box(a + w - 12, y + 66, 7, 18, "#8c8c7c")
+                b.box(a + 3, y + 88, w - 6, 8, "#7c5a30")  # 가로지른 빗장
+                for _ in range(24):
+                    b.rect(a + r.randint(0, w - 7), y + r.randint(2, 130), r.randint(2, 6), r.randint(1, 2), r.choice(["#6e4028", "#54301f"]))
+            else:  # 바깥으로 말려 찢긴 철판
+                for pts in ([(0, 0), (w, 0), (w, 18), (34, 12), (26, 24), (16, 10), (8, 26), (0, 20)], [(0, 40), (9, 58), (4, 78), (13, 96), (3, 112), (8, 138), (0, 138)], [(w, 30), (w - 11, 48), (w - 5, 70), (w - 14, 92), (w - 4, 110), (w - 9, 138), (w, 138)]):
+                    b.poly([(a + p, y + q) for p, q in pts], "#5a6262")
+                    for p, q in zip(pts, pts[1:]):
+                        b.line(a + p[0], y + p[1], a + q[0], y + q[1], "#b4bcb4")
+        with s.bit(a + 8, 50, a + 38, 64) as b:
+            b.box(a + 8, 51, 30, 12, "#6c5424" if u else "#2c3c48")
+            b.text(a + 12, 52, "격리%d" % (u + 1), "#f0d890" if u else "#a8c4d0", TINY)
+    st.em().rect(x + 38, y + 70, 3, 3, "#ff4030")
+    st.light(x + 40, y + 70, 40, 0.4, BLOOD)
+    st.light(x + 80, 108, 70, 0.7, (1.0, 0.82, 0.54))
+    st.light(x + 20, 110, 64, 0.4, (0.7, 0.86, 1.0))
+
+
+def servers(st, x):
+    """아직 돌아가는 서버 두 대. 등은 backdrop.gd 가 깜빡인다"""
+    s, r = st.s, st.s.r
+    for u in (0, 1):
+        a, y = x + u * 40, 78 + u * 4
+        with s.bit(a, y, a + 38, G + 3, (5, 3)) as b:
+            b.box(a, y, 37, G - y + 1, "#30363e")
+            b.rect(a, y, 1, G - y, "#6c7884")
+            b.rect(a + 4, y + 5, 29, G - y - 12, "#0c1015")
+            for j in range(12):
+                q = y + 7 + j * 10
+                if u and j in (4, 5):  # 뽑혀 나간 칸
+                    for k in range(5):
+                        b.line(a + 7 + k * 5, q, a + 5 + k * 6, q + r.randint(6, 16), r.choice(["#8c3c34", "#3c6c8c", "#8c7c3c"]))
+                    continue
+                b.box(a + 5, q, 27, 8, "#3a424a")
+                for k in range(5):
+                    b.rect(a + 14 + k * 3, q + 3, 2, 3, "#12161a")
+    for k in range(4):
+        cable(s, x + 10 + k * 17, 36, x + 8 + k * 18, 80, 0, "#101418", 2)
+    st.light(x + 38, 130, 84, 0.6, (0.4, 0.9, 1.0))
+
+
+def morgue(st, x):
+    """보관실. 서랍 열둘 가운데 하나는 뽑혀 있고 하나는 안에서 밀려 열렸다"""
+    s, r = st.s, st.s.r
+    y, w, h = 66, 162, 114
+    with s.bit(x - 6, y - 6, x + w + 6, G + 3, (6, 4)) as b:
+        b.box(x - 5, y - 5, w + 10, G - y + 7, "#4a5258")
+        b.rect(x - 1, y - 1, w + 2, h + 2, "#14181c")
+        for j in range(3):
+            for i in range(4):
+                a, q = x + 1 + i * 41, y + 1 + j * 38
+                if (i, j) == (2, 1):  # 밀려 열린 문. 안이 캄캄하다
+                    b.rect(a, q, 37, 35, "#050709")
+                    b.poly([(a, q), (a + 9, q + 4), (a + 9, q + 37), (a, q + 35)], "#5c666a")
+                    b.line(a, q, a + 9, q + 4, "#b4c0c0")
+                    b.line(a + 9, q + 4, a + 9, q + 37, "#8c989a")
+                    continue
+                b.box(a, q, 38, 35, "#7c888a")
+                b.rect(a + 2, q + 2, 34, 31, "#6a7678")
+                b.rect(a + 2, q + 2, 34, 1, "#a4b0b0")
+                b.box(a + 11, q + 14, 16, 5, "#aab4b2")
+                b.rect(a + 13, q + 17, 12, 1, "#2c3438")
+                b.rect(a + 13, q + 6, 12, 5, "#c0baa0")
+                b.glyphs(a + 15, q + 7, 8, 1, "#4c4438")
+                if r.random() < 0.5:
+                    b.rect(a + r.randint(4, 30), q + 33, 1, r.randint(4, 14), "#5a1a1c")
+                for _ in range(4):
+                    b.rect(a + r.randint(2, 28), q + r.randint(3, 30), r.randint(2, 7), 1, r.choice(["#54605f", "#6e4028"]))
+        b.rect(x - 1, y + h + 2, w + 2, 24, "#363e44")
+        for k in range(26):
+            b.rect(x + 3 + k * 6, y + h + 8, 3, 12, "#191e22")
+    s.hand(x + 90, y + 58, "#6c1c20")
+    s.hand(x + 104, y + 94, "#6c1c20")
+    s.splat(x + 98, y + 80, 12, "#541619")
+    # 뽑힌 서랍: 천을 덮은 몸. 발목에 꼬리표
+    with s.bit(x - 20, y + 82, x + 62, G + 8, (5, 3)) as b:
+        q = y + 108
+        for a in (-10, 46):
+            b.rect(x + a, q + 5, 3, G - q, "#586268")
+            b.rect(x + a, q + 5, 1, G - q, "#9ca8a8")
+        b.box(x - 16, q, 74, 6, "#8c9898")
+        b.poly([(x - 13, q), (x - 11, q - 9), (x - 3, q - 13), (x + 6, q - 9), (x + 18, q - 13), (x + 32, q - 11), (x + 44, q - 8), (x + 49, q - 11), (x + 54, q)], "#a8aca0")
+        for p, m in (((-11, -9), (-3, -13)), ((-3, -13), (6, -9)), ((6, -9), (18, -13)), ((18, -13), (32, -11)), ((32, -11), (44, -8))):
+            b.line(x + p[0], q + p[1], x + m[0], q + m[1], "#dce0d0")
+        for a in (0, 12, 26, 38):
+            b.line(x + a, q - 9, x + a + 3, q - 1, "#74786e")
+        b.poly([(x + 2, q), (x + 4, q + 13), (x + 9, q + 8), (x + 13, q + 17), (x + 20, q + 10), (x + 24, q)], "#94988c")
+        b.oval(x + 14, q - 7, 7, 4, "#6c1e20")
+        b.oval(x + 13, q - 7, 4, 2, "#8c2c2a")
+        b.line(x + 28, q - 2, x + 32, q + 13, "#b0a890", 3)  # 천 밖으로 떨어진 팔
+        for k in range(3):
+            b.line(x + 31 + k, q + 13, x + 30 + k * 2, q + 18, "#c8c0a4")
+    zone(s, x, 41, "5", "보관실", 46)
+
+
+def overgrown(st, x):
+    """보관장 오른쪽 문을 뚫고 나온 뿌리"""
+    s, em = st.s, st.em()
+    r = random.Random(77)
+    hole = blob(r, x + 72, 150, 17, 26, 18)
+    em.poly(hole, "#08161e")
+    for p, q in zip(hole, hole[1:]):
+        em.line(*p, *q, "#b8e0ec")
+    for k in range(9):
+        a, b, t = x + 72 + r.uniform(-8, 8), 152 + r.uniform(-12, 16), r.uniform(0.5, 1.5)
+        if k % 3 == 0:
+            t = math.pi - t + 0.4
+        n = r.randint(9, 17)
+        for q in range(n):
+            e, f = a + math.cos(t) * 3.6, b + math.sin(t) * 3.6 + 0.9
+            if f > 208:
+                f = 208
+            em.line(a, b, e, f, "#1a080c", max(2, 7 - q * 6 // n))
+            em.line(a, b - 1, e, f - 1, shade("#4e1a22", 1.0 - q / n * 0.35), max(1, 5 - q * 5 // n))
+            em.line(a, b - 2, e, f - 2, shade("#8a3834", 1.0 - q / n * 0.5), 1)
+            a, b, t = e, f, t + r.uniform(-0.45, 0.45)
+
+
 def feet(f, x, y, n, c="#1c5c5c"):
     """수조에서 걸어 나온 젖은 맨발자국"""
     for k in range(n):
@@ -676,6 +963,8 @@ def near(back):
     wall(s)
     ceiling(s)
     torn(s, *HALL)
+    torn(s, 1890, 44, 210, 160)
+    rib(s, 1874)
     theatre(st)
     for k, x in enumerate(TANKS):
         tank(st, x, k + 1)
@@ -685,16 +974,34 @@ def near(back):
     rib(s, 1038 - 8, 18)
     rib(s, 1322)
     beacon(st, 906, 40)
-    beacon(st, 560)
-    zone(s, 1530, 48, "5", "백신 연구", 68)
-    fridge(st, 1430)
-    bench(st, 1542)
+    beacon(st, 572)
+    beacon(st, 1950, 40)
+    gate(st, 34)
+    camp(st, 172)
+    tunnel(st, 312)
+    cells(st, 452)
+    servers(st, 1346)
+    fridge(st, 1434)
+    overgrown(st, 1434)
+    morgue(st, 1556)
     radio_desk(st, 1744)
-    dead(s, 190, 211, 0, "#6a4a40", "#3c4454", "#241c1a", 1)
-    dead(s, 254, 212, 1, "#4c6478", "#5a5040", "#5c4430", 1)
-    dead(s, 324, 213, 4, "#7a6a48", "#343c44", "#1c1a1e", -1)
-    st.light(1640, 56, 150, 0.8, (0.74, 0.92, 1.0), "b")
-    st.light(230, 150, 130, 0.45, (0.6, 0.72, 0.9))
+    with s.bit(1604, 34, 1672, 60, None) as b:  # 한쪽이 떨어져 비스듬히 매달린 등
+        b.line(1612, 34, 1612, 44, "#5c6a6e")
+        b.line(1664, 34, 1664, 50, "#5c6a6e")
+        b.poly([(1606, 44), (1670, 50), (1670, 55), (1606, 49)], "#6c7a80")
+    st.em().line(1609, 50, 1667, 56, "#28343a", 2)
+    st.em("b").line(1609, 50, 1667, 56, "#ecfcf8", 2)
+    st.light(1638, 74, 170, 1.05, (0.74, 0.96, 0.94), "b")
+    st.light(1640, 130, 90, 0.3, (0.6, 0.8, 0.9))
+    st.light(1800, 130, 110, 0.55, (1.0, 0.66, 0.34))
+    # 오른쪽 끝: 좀비가 넘어오는 뜯긴 벽
+    with s.bit(1908, 150, 1990, G + 6, (4, 2)) as b:
+        sheet_body(b, 1916, 182, 60, "#7c8480")
+        b.box(1908, 182, 78, 4, "#8c9898")
+        for a in (1912, 1978):
+            b.rect(a, 186, 3, 22, "#58646a")
+            b.oval(a + 1, 210, 3, 3, "#14181c")
+        b.rect(1912, 199, 68, 2, "#58646a")
 
     # 바닥
     f.rect(-OFF, G, W, 1, "#5c6864")
@@ -711,6 +1018,12 @@ def near(back):
         for k in range(-11, 12, 4):
             f.rect(x + k, G + 52, 2, 7, "#0a0d0e")
     drag(f, 640, G + 6, 46, 0.7, "#5c181c")
+    drag(f, 366, G + 4, 40, 1.2, "#561a1c")
+    drag(f, 1530, G + 12, 64, 0.4, "#4c1418")
+    f.poly(blob(r, 226, G + 8, 40, 5, 20), "#38121a")
+    f.poly(blob(r, 1640, G + 10, 30, 5, 20), "#3c1216")
+    for k in range(19):  # 주인 없는 신발
+        shoe(s, 286 + (k * 37) % 40, 219 + (k * 5) % 7, ["#5c4438", "#74746c", "#7c3834", "#3c485c", "#8c866c"][k % 5], 1 if k % 3 else -1)
     drag(f, 980, G + 40, 74, -0.36, "#4c1418")
     f.poly(blob(r, FLESH - 6, G + 7, 78, 9, 30), "#1e0a0e")
     f.poly(blob(r, FLESH + 6, G + 6, 56, 6, 26), "#32121a")
@@ -735,7 +1048,7 @@ def near(back):
         f.rect(x + 3, y + 3, 4, 1, shade(c, 0.6))
     xx, yy = grid(W, 150)  # 수조에서 쏟아진 물이 홀 앞을 덮었다
     wet = np.zeros((150, W))
-    for cx, cy, a, b in ((BROKEN, 34, 175, 40), (FLESH + 60, 62, 150, 22), (640, 70, 90, 18)):
+    for cx, cy, a, b in ((BROKEN, 34, 175, 40), (FLESH + 60, 62, 150, 22), (640, 70, 90, 18), (380, 40, 110, 20), (1500, 50, 130, 24), (1960, 40, 120, 30)):
         d = np.hypot((xx - OFF - cx) / a, (yy - cy) / b) + 0.55 * (blotch(xx, yy * 3, 26, 4) - 0.5)
         wet = np.maximum(wet, np.clip((1.0 - d) * 5, 0, 1))
     st.wet = wet
