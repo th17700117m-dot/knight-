@@ -42,6 +42,13 @@ static func star(c: CanvasItem, at: Vector2, k: float, look: int, face := 1) -> 
 	c.draw_set_transform(Vector2.ZERO)
 
 
+## 납덩이가 찌그러지며 박힌 자국. k: 0~1
+static func crush(c: CanvasItem, at: Vector2, k: float, look: int, angle: float) -> void:
+	c.draw_set_transform(at.round(), angle, Vector2(1, -1 if cos(angle) < 0.0 else 1))
+	c.draw_texture_rect_region(SHEET, Rect2(-24, -24, 48, 48), Rect2((look % 2 * 6 + clampi(int(k * 6.0), 0, 5)) * 48, 824, 48, 48))
+	c.draw_set_transform(Vector2.ZERO)
+
+
 ## 섬광탄. k: 0~1
 static func flare(c: CanvasItem, at: Vector2, k: float) -> void:
 	c.draw_texture_rect_region(SHEET, Rect2(at.round() - Vector2(64, 64), Vector2(128, 128)), Rect2(clampi(int(k * 5.0), 0, 4) * 128, 664, 128, 128))

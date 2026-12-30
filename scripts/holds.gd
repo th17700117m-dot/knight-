@@ -291,7 +291,8 @@ static func _rocket_pose(id: String, a: float, tilt: float, q: float) -> Array:
 ## 쌍권총 장전: 쓰던 두 자루를 앞뒤로 던져 버리고, 허리에서 새 두 자루를 한꺼번에 뽑아 한 바퀴 돌려 겨눈다
 const TOSS := 0.14  ## 두 총이 손을 떠나는 때
 const GRAB := 0.44  ## 새 총을 쥐는 때
-const TWIN := [Vector2(24.0, -3.2), Vector2(19.5, 0.4)]  ## 겨눈 총의 한가운데
+const TWIN := [Vector2(35.0, -3.4), Vector2(26.5, 0.6)]  ## 겨눈 총의 한가운데. 두 팔을 쭉 뻗고, 먼 어깨를 앞으로 내밀어 먼 총이 더 나가 있다
+const REACH := [Vector2(5.0, -0.5), Vector2(-1.0, 0.5)]  ## 두 어깨
 const BUTT := Vector2(-2.9, 2.4)  ## 그 총의 손잡이
 const HOLSTER := [Vector2(3.5, 17.5), Vector2(-4.0, 17.0)]
 
@@ -330,10 +331,10 @@ static func draw_twin(c: CanvasItem, a: float, q: float, at: Vector2, face: int,
 		two[i][1] -= kick[i] * 0.05
 	for i in 2:
 		if i == 0:
-			_arm(c, Vector2(1.5, 0), two[0][3], at, face, white, who)
+			_arm(c, REACH[0], two[0][3], at, face, white, who)
 		if two[i][2]:
 			Art.draw(c, "drops", 0, Hitbox.DROPS.find("twin%d" % (i + 1)), at + _flip(two[i][0], face), face, two[i][1] * face, Color(0.74, 0.74, 0.8) if i == 0 else Color.WHITE, white)
-	_arm(c, Vector2(-0.5, 0), two[1][3], at, face, white, who)
+	_arm(c, REACH[1], two[1][3], at, face, white, who)
 
 
 static func base(id: String) -> String:

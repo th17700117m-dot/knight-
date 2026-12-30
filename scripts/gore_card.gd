@@ -7,41 +7,20 @@ const DARK := Color("4a060c")
 const FLESH := Color("a8434a")
 const BONE := Color("d8cfb4")
 
-var burst := false  ## 받아들인 순간 화면 전체에 튀는 효과
 var age := 0.0
-var bits: Array[Dictionary] = []
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip_contents = true
-	if burst:
-		for i in 90:
-			bits.append({"p": size / 2.0, "v": Vector2.from_angle(randf() * TAU) * randf_range(80, 620),
-				"s": randf_range(3, 11), "c": [BLOOD, BLOOD, DARK, FLESH, BONE].pick_random(), "r": randf() * TAU})
 
 
 func _process(dt: float) -> void:
 	age += dt
-	if burst and age > 1.6:
-		queue_free()
-		return
-	for b in bits:
-		b.v = Vector2(b.v.x * (1.0 - dt), b.v.y + 700.0 * dt)
-		b.p += b.v * dt
-		b.r += dt * 6.0
 	queue_redraw()
 
 
 func _draw() -> void:
-	if burst:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.5, 0.0, 0.03, maxf(0.0, 0.7 - age)))
-		for b in bits:
-			draw_set_transform(b.p.round(), b.r)
-			var long: float = 3.0 if b.c == BONE else 1.0
-			draw_rect(Rect2(-b.s * long / 2.0, -b.s / 2.0, b.s * long, b.s), b.c)
-		draw_set_transform(Vector2.ZERO)
-		return
 	var w := size.x
 	var h := size.y
 	draw_rect(Rect2(Vector2.ZERO, size), Color("1a0508"))

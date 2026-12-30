@@ -48,7 +48,7 @@ func _draw() -> void:
 		var sink := 0.0 if c.pull else roundf(7.0 * clampf((c.age - Data.CASH_LIFE) / Data.CASH_SINK, 0.0, 1.0))
 		var tall := 9.0 - sink
 		if tall > 0.0:
-			draw_texture_rect_region(Fx.THINGS, Rect2(roundf(c.p.x) - 8.0, roundf(y) - 7.0 + sink, 16, tall), Rect2(160 + int(c.cash + int(c.get("look", 0))) % 3 * 16, 752, 16, tall), Color(1, 1, 1, a))
+			draw_texture_rect_region(Fx.THINGS, Rect2(roundf(c.p.x) - 8.0, roundf(y) - 7.0 + sink, 16, tall), Rect2(160 + int(c.cash + int(c.get("look", 0))) % 3 * 16, 848, 16, tall), Color(1, 1, 1, a))
 	if g.placing != "":
 		_place_area()
 	for c in g.decoys:

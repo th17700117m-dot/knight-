@@ -8,7 +8,7 @@ from PIL import Image
 
 from pixel import blotch
 
-W, H = 640, 824
+W, H = 640, 872
 page = np.zeros((H, W, 4), np.uint8)
 rgb = lambda c: np.array([int(c[i:i + 2], 16) for i in (1, 3, 5)], np.uint8)
 GREY = ["#5a5a5a", "#a4a4a4", "#d8d8d8", "#ffffff"]
@@ -63,8 +63,22 @@ def tail(kind, k):
     b, y = 64 - x, y - 6
     n = blotch(b + k * 23, y * 1.4 + kind * 40, 3.2, k) - 0.5
     t = np.full(x.shape, -1)
-    if kind in (0, 6, 7, 9, 10):  # 불꽃 꼴: 속이 희고 끝이 갈라진다
-        long, wide = {0: (30, 3.2), 6: (19, 3.6), 7: (19, 3.4), 9: (52, 5.4), 10: (52, 5.2)}[kind]
+    if kind == 0:  # 슬러그: 납덩이가 밀어낸 공기 고리가 뒤로 갈수록 벌어지며 끊긴다
+        for i in range(4):
+            at = 2.0 + i * 12 + k * 3
+            q = at / 50
+            ry, thick = 3.2 + 2.6 * q ** 0.8, 3.4 - 1.9 * q
+            bow = at + 3.4 * (y / ry) ** 2  # 가운데가 앞서고 두 끝이 뒤로 처진 초승달
+            fat = thick * np.sqrt(np.clip(1 - (y / ry) ** 2, 0, 1))
+            m = (b > bow) & (b < bow + fat) & (np.abs(y) < ry)
+            worn = q > 0.62
+            m &= ~(worn & (blotch(x + k * 7, y * 2 + i * 9, 2.0, i) < 0.42))
+            t = np.where(m, np.where(b < bow + 1.2, 3 - int(q * 2.4), max(0, 2 - int(q * 2.4))), t)
+        for row, off, long in ((-3, 1, 15), (2, 3, 13)):  # 옆구리를 스치는 바람
+            seg = (b.astype(int) + row * 3 + k * 3) % 8
+            t = np.where((np.floor(y) == row) & (b > off) & (b < off + long) & (seg < 5) & (t < 0), np.where(b < off + 6, 2, 1), t)
+    elif kind in (6, 7, 9, 10):  # 불꽃 꼴: 속이 희고 끝이 갈라진다
+        long, wide = {6: (19, 3.6), 7: (19, 3.4), 9: (52, 5.4), 10: (52, 5.2)}[kind]
         long += [0, 3, -2, 1][k]
         q = b / long
         if kind >= 9:  # 총구에서 나와 갈수록 굵어진다
@@ -107,7 +121,7 @@ FIRE = ["#8a2412", "#e0561c", "#ffb03c", "#fff4bc"]
 ICE = ["#1f4f86", "#3c98d4", "#93d8f4", "#f2fcff"]
 SMOKE = ["#4a464c", "#77727a", "#a29ca2", "#ccc6c8"]
 WIND = ["#5f6874", "#8d98a4", "#c4ced6", "#eef3f8"]
-TAILS = [["#5c3428", "#b05c28", "#f0a848", "#fff0b8"], ["#4c3e34", "#7a624c", "#a88c6c", "#a88c6c"], WIND, WIND, WIND, SMOKE, FIRE, ICE, WIND, FIRE, ICE]
+TAILS = [WIND, ["#4c3e34", "#7a624c", "#a88c6c", "#a88c6c"], WIND, WIND, WIND, SMOKE, FIRE, ICE, WIND, FIRE, ICE]
 
 
 def star(look, k):
@@ -132,6 +146,30 @@ def star(look, k):
     if k < 3:  # 한가운데 번쩍임은 각진 덩어리
         rim = [6.5, 5.0, 2.6][k] * (1 + 0.3 * np.cos(a * 5 + look) + 0.18 * np.cos(a * 9))
         t = np.where(d < rim, 3, np.where((d < rim + 1.4) & (t < 2), 2, t))
+    return t
+
+
+def crush(look, k):
+    """납덩이가 찌그러지며 박힌다. 오른쪽으로 날아온 것: 세로로 선 압력 고리와 뒤로 튀는 납 조각"""
+    r = np.random.default_rng(70 + look)
+    x, y = grid(48, 48)
+    x, y = x - 24, y - 24
+    q = (k + 0.6) / 6
+    t = np.full(x.shape, -1)
+    n = blotch(x + look * 30, y + k, 3.0, look) - 0.5
+    ry, rx = 4 + 17 * q ** 0.6, 1.6 + 6.5 * q ** 0.8
+    d = np.hypot(x / rx, y / ry)
+    t = np.where((np.abs(d - 1) < (0.42 - 0.3 * q) + n * 0.3 * (1 + q)) & (n > -0.5 + q * 0.62), np.where(x < 0, 3 - (k > 3), 2 - (k > 2)), t)
+    if k < 3:  # 납작해진 납
+        t = np.where((np.hypot((x + 1) / (3.4 - 0.5 * k), y / (5.0 + 1.6 * k)) < 1 + n * 0.5), np.where(x < -1.5, 3, np.where(y < 1, 2, 1)), t)
+    for i in range(11):  # 조각
+        a = math.pi + r.uniform(-1.25, 1.25)
+        far = r.uniform(9, 23) * q ** 0.62
+        size = r.uniform(1.0, 2.4) * (1 - 0.55 * q)
+        cx, cy = math.cos(a) * far, math.sin(a) * far * 0.95 + 7 * q * q
+        u, v = (x - cx) * math.cos(a) + (y - cy) * math.sin(a), -(x - cx) * math.sin(a) + (y - cy) * math.cos(a)
+        m = np.abs(u) / (size * 1.7) + np.abs(v) / size < 1
+        t = np.where(m, np.where(v * math.cos(a) > 0.1, 3, 1 + i % 2), t)
     return t
 
 
@@ -373,6 +411,9 @@ for kind, ramp in enumerate(TAILS):
 for look in range(2):
     for k in range(6):
         put((look * 6 + k) * 48, 152, star(look, k), ["#b8481c", "#f08a28", "#ffd060", "#fffbe8"])
+for look in range(2):
+    for k in range(6):
+        put((look * 6 + k) * 48, 824, crush(look, k), ["#4a5262", "#7e8898", "#bcc6d2", "#ffffff"])
 for k in range(6):
     put(k * 32, 792, burning(k), ["#7c1410", "#e03a20", "#ffa060", "#fff4e0"])
 for k in range(5):

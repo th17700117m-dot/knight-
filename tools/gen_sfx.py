@@ -147,3 +147,20 @@ if __name__ == "__main__":
     x = t(0.13)
     beep = sum(np.sin(2 * np.pi * 370 * k * x) / k ** 1.5 for k in (1, 2, 3, 5)) * np.minimum(1, x * 900) * np.minimum(1, (0.13 - x) * 160)
     save("nope", beep, 0.24)
+    # --- 상점 연출 (새 소리는 늘 맨 끝에) ---
+    ring = lambda f, s, k: sum(np.sin(2 * np.pi * f * r * t(s)) * env(s, k * (1 + i * 0.4)) / (1 + i) for i, r in enumerate((1, 2.76, 5.4, 8.93)))
+    wood = lambda s, k, f: mix(noise(s, 9) * env(s, k), sweep(s, f, f * 0.45) * env(s, k * 0.8) * 1.3)
+    save("crate", mix(wood(0.45, 16, 150), at(0.045, wood(0.25, 30, 260) * 0.45), at(0.02, ring(610, 0.25, 26) * 0.12)), 0.75)
+    save("latch", mix(click(1500), at(0.018, ring(2100, 0.16, 40) * 0.35), at(0.05, click(700))), 0.4)
+    creak = square(0.32, 74) * noise(0.32, 3) * (0.4 + 0.6 * np.sin(2 * np.pi * 21 * t(0.32)) ** 2) * np.sin(np.pi * t(0.32) / 0.32)
+    save("crate_open", mix(creak * 0.5, at(0.16, wood(0.3, 26, 190) * 0.7), at(0.05, noise(0.5, 2) * np.sin(np.pi * t(0.5) / 0.5) ** 2 * 0.14)), 0.5)
+    links = [at(rng.uniform(0, 0.3), ring(rng.uniform(900, 1900), 0.12, 45) * rng.uniform(0.15, 0.4)) for _ in range(12)]
+    save("chain", mix(*links, at(0.3, ring(420, 0.25, 22) * 0.5)), 0.42)
+    fall = [at(0.05 + rng.uniform(0, 0.4), ring(rng.uniform(1000, 2300), 0.12, 42) * rng.uniform(0.12, 0.34)) for _ in range(12)]
+    save("chain_snap", mix(noise(0.05, 2) * env(0.05, 90), ring(330, 0.4, 14) * 0.8, sweep(0.2, 240, 70) * env(0.2, 20) * 0.8, *fall), 0.6)
+    # 조합: 두 장이 날아오고(0.55초) 감겨 돌다가(1.05초) 터진다
+    x = t(0.5)
+    whoosh = noise(0.55, 4) * np.sin(np.pi * np.minimum(1, t(0.55) / 0.55) ** 2) ** 2 * 0.5
+    wind_up = sum(np.sin(2 * np.pi * np.cumsum(f * 2 ** (x / 0.5 * 1.5)) / SR) for f in (147, 220, 294)) * (x / 0.5) ** 1.5 * (0.7 + 0.3 * np.sin(2 * np.pi * (8 + 40 * x) * x))
+    chord = [at(1.05 + i * 0.035, np.sin(2 * np.pi * f * t(1.3)) * env(1.3, 3.6)) for i, f in enumerate((294, 440, 587, 740, 1175))]
+    save("combo", mix(whoosh, at(0.52, ring(520, 0.4, 14) * 0.6), at(0.55, wind_up * 0.28), at(1.03, noise(0.7, 5) * env(0.7, 8) * 0.8), at(1.03, sweep(0.7, 200, 45) * env(0.7, 7)), *[c * 0.38 for c in chord]), 0.6)

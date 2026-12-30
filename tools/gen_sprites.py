@@ -2376,7 +2376,7 @@ def muzzles():
         ys, xs = np.nonzero(f.a)
         tip = xs.max()
         if name == "pistol2":  # weapons.py 에서 두 총을 놓은 자리
-            out[name] = [weapons.fitted(name, 31.4, -4.2), weapons.fitted(name, 26.9, -0.6)]
+            out[name] = [weapons.fitted(name, 42.4, -4.4), weapons.fitted(name, 33.9, -0.4)]
         else:
             end = ys[xs > tip - armory.S * 0.8]
             out[name] = [(round(float(tip) / armory.S + f.u0, 1), round(float(end.min() + end.max()) / 2 / armory.S + f.v0, 1))]

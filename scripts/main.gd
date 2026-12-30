@@ -145,17 +145,22 @@ func pause() -> void:
 	map.day = game.night
 	map.position = Vector2(110, 60)
 	root.add_child(map)
-	Ui.button(root, Rect2(334, 66, 194, 44), "계속하기", resume, Ui.HOT)
-	if game.lab != null:
-		Ui.button(root, Rect2(334, 118, 194, 28), "연습장 나가기", show_menu, Ui.RED)
-		Ui.settings(root, Vector2(169, 248), 24.0)
-		return
-	Ui.button(root, Rect2(334, 118, 194, 28), "저장하고 나가기", func():
-		if game.phase in ["fight", "final"]:
-			game.save_day()
-		show_menu(), Ui.TEXT, game.can_save())
-	Ui.button(root, Rect2(334, 154, 194, 28), "포기하기", _ask_give_up, Ui.RED)
-	Ui.settings(root, Vector2(169, 248), 24.0)
+	Ui.settings(root, Rect2(112, 244, 416, 66))
+	# 버튼들은 지도와 같은 높이를 똑같이 나눠 쓴다
+	var all := [["계속하기", resume, Ui.HOT, true], ["연습장 나가기", show_menu, Ui.RED, true]] if game.lab != null else [["계속하기", resume, Ui.HOT, true],
+		["저장하고 나가기", _save_out, Ui.TEXT, game.can_save()], ["포기하기", _ask_give_up, Ui.RED, true]]
+	var tall := 48.0
+	var gap := 16.0
+	var y := 60.0 + (176.0 - all.size() * (tall + gap) + gap) / 2.0
+	for it in all:
+		Ui.button(root, Rect2(334, y, 194, tall), it[0], it[1], it[2], it[3])
+		y += tall + gap
+
+
+func _save_out() -> void:
+	if game.phase in ["fight", "final"]:
+		game.save_day()
+	show_menu()
 
 
 ## 큰 창. 제목을 주면 띠가 위에 붙는다
@@ -231,7 +236,7 @@ func show_menu() -> void:
 	for i in Data.STAT_ORDER.size():
 		_stat_row(41 + i * 39, Data.STAT_ORDER[i])
 	Ui.panel(root, Rect2(318, 288, 308, 64), Color(Ui.PANEL, 0.7), Color(Ui.LINE, 0.6))
-	Ui.settings(root, Vector2(321, 291), 19.0)
+	Ui.settings(root, Rect2(323, 293, 298, 54), 3.0)
 
 
 func show_codex() -> void:

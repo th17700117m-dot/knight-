@@ -9,6 +9,7 @@ var room := 99.0  ## 글자 앞의 빈 폭
 var gore := false  ## 구석에 옅은 피
 var a := 1.0
 var down := false  ## 눌려서 들어간 모양
+const CALM := -1  ## 녹과 흠집이 없는 판. 글자가 끝까지 차는 낮은 칸에 쓴다
 var grain := 0  ## 흠집 자리를 고르는 수. 같은 크기라도 판마다 다르다
 
 
@@ -124,7 +125,7 @@ static func _forge(size: Vector2, grain: int, blood: bool) -> Dictionary:
 	for y in ceili((size.y + from.y) / TILE.y):
 		for x in ceili((size.x + from.x) / TILE.x):
 			_bit(out, face, Vector2(x, y) * TILE - from, Rect2(Vector2.ZERO, TILE))
-	if not wide:
+	if not wide or grain == CALM:
 		made[key] = out
 		return out
 	var many := clampi(int((size.x + size.y) / 75.0), 1, 9)

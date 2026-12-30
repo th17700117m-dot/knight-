@@ -45,6 +45,7 @@ static func label(parent: Node, r: Rect2, text: String, col := TEXT, font: Font 
 	l.size = r.size  # 줄바꿈 폭이 정해진 뒤에 글을 넣어야 높이가 맞는다
 	l.text = text
 	l.size = r.size
+	l.set_meta("box", r)
 	return l
 
 
@@ -147,20 +148,24 @@ static func center(layer: CanvasLayer) -> void:
 	layer.offset = (layer.get_viewport().get_visible_rect().size - Vector2(640, 360)) / 2.0
 
 
-## 소리, 음악, FPS, 화면. 메뉴와 일시정지에서 같이 쓴다. gap: 줄 사이
-static func settings(parent: Node, at: Vector2, gap := 22.0) -> void:
+## 소리, 음악, FPS, 화면, 해상도. 메뉴와 일시정지에서 같이 쓴다. 넓이를 두 칸씩 세 줄로 나누고 마지막 줄은 한 칸이 다 쓴다
+static func settings(parent: Node, area: Rect2, gap := 4.0) -> void:
 	var all: Array[Callable] = []  # 하나를 바꾸면 다른 칸도 다시 읽는다
-	_setting(parent, at, all, func(): return "소리", func(d: int):
+	var one := Vector2(floorf((area.size.x - gap) / 2.0), floorf((area.size.y - gap * 2.0) / 3.0))
+	var cell := func(x: int, y: int) -> Rect2: return Rect2(area.position + Vector2(x, y) * (one + Vector2(gap, gap)), one)
+	_setting(parent, cell.call(0, 0), all, "소리", func(): return "%d%%" % roundi(Save.volume * 100.0), func(d: int):
 		Save.volume = clampf(snappedf(Save.volume + d * 0.1, 0.1), 0.0, 1.0)
 		Sfx.apply_volume(), Callable(), func(): return Save.volume)
-	_setting(parent, at + Vector2(154, 0), all, func(): return "음악", func(d: int):
+	_setting(parent, cell.call(1, 0), all, "음악", func(): return "%d%%" % roundi(Save.music * 100.0), func(d: int):
 		Save.music = clampf(snappedf(Save.music + d * 0.1, 0.1), 0.0, 1.0)
 		Sfx.apply_volume(), Callable(), func(): return Save.music)
-	_setting(parent, at + Vector2(0, gap), all, func(): return "FPS %d" % Save.fps, func(d: int):
+	_setting(parent, cell.call(0, 1), all, "FPS", func(): return str(Save.fps), func(d: int):
 		Save.fps = Save.FPS[clampi(Save.FPS.find(Save.fps) + d, 0, Save.FPS.size() - 1)]
 		Save.apply_fps())
-	_setting(parent, at + Vector2(154, gap), all, func(): return Save.MODES[Save.mode], Save.step_mode)
-	_setting(parent, at + Vector2(77, gap * 2.0), all, Save.screen_text, Save.step_screen, func(): return Save.mode == Save.WINDOW)
+	_setting(parent, cell.call(1, 1), all, "화면", func(): return Save.MODES[Save.mode], Save.step_mode)
+	var last: Rect2 = cell.call(0, 2)
+	last.size.x = one.x * 2.0 + gap
+	_setting(parent, last, all, "해상도", Save.screen_text, Save.step_screen, func(): return Save.mode == Save.WINDOW)
 	var refresh := func():
 		for f in all:
 			f.call()
@@ -170,41 +175,47 @@ static func settings(parent: Node, at: Vector2, gap := 22.0) -> void:
 	parent.get_child(-1).tree_exiting.connect(func(): win.size_changed.disconnect(refresh))
 
 
-const BASE := 15.0  ## 설정 한 줄의 글자 밑선
-
-
-## bar가 있으면 0~1 값을 숫자와 막대로 보인다
-static func _setting(parent: Node, at: Vector2, all: Array[Callable], text: Callable, step: Callable, usable := Callable(), bar := Callable()) -> void:
-	var l := label(parent, Rect2(at.x + 22, at.y + 1, 104, 20), "", TEXT, FONT, SIZE, HORIZONTAL_ALIGNMENT_CENTER)
+## 움푹 들어간 철판 한 칸: 이름은 왼쪽, 값은 오른쪽. bar가 있으면 0~1 값을 막대로도 보인다
+static func _setting(parent: Node, r: Rect2, all: Array[Callable], title: String, text: Callable, step: Callable, usable := Callable(), bar := Callable()) -> void:
+	var bed := panel(parent, r, Color("14161a"), Color("3d434b"))
+	var plate := bed.get_theme_stylebox("panel") as Plate
+	plate.down = true
+	plate.grain = Plate.CALM
+	bed.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var name_ := label(parent, Rect2(r.position.x + 22, r.position.y, 50, r.size.y), title, Color("a9aeb6"))
+	var value := label(parent, Rect2(r.end.x - 122, r.position.y, 100, r.size.y), "", TEXT, FONT, SIZE, HORIZONTAL_ALIGNMENT_RIGHT)
 	var line: Control = null
-	if not bar.is_null():  # 이름, 막대, 숫자가 같은 밑선에 선다. 숫자는 오른쪽 끝이 고정이라 자리가 안 흔들린다
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if not bar.is_null():
 		line = Control.new()
-		line.position = at
-		line.size = Vector2(148, 20)
+		line.size = Vector2(10.0 * floorf((r.size.x - 112.0) / 10.0), 9)
+		line.position = Vector2(r.position.x + 50, r.position.y + roundf((r.size.y - 9.0) / 2.0))
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		parent.add_child(line)
 		line.draw.connect(func():
 			var v: float = bar.call()
+			var wide := line.size.x / 10.0
 			for i in 10:
 				var on: bool = i < roundi(v * 10.0)
-				var tall := 5.0 + i * 0.5
-				line.draw_rect(Rect2(49.0 + i * 4.0, BASE - tall, 3.0, tall), HOT.darkened(0.25 - i * 0.025) if on else Color("30343a"))
-			line.draw_string(FONT, Vector2(88, BASE), "%d%%" % roundi(v * 100.0), HORIZONTAL_ALIGNMENT_RIGHT, 38, SIZE, TEXT))
+				var tall := 4.5 + i * 0.5
+				var at := Vector2(i * wide, 9.0 - tall)
+				line.draw_rect(Rect2(at, Vector2(wide - 1.5, tall)), HOT.darkened(0.25 - i * 0.025) if on else Color("2c3036"))
+				line.draw_rect(Rect2(at, Vector2(wide - 1.5, 1)), HOT.lightened(0.3) if on else Color("3c4149"))
+				line.draw_rect(Rect2(at + Vector2(0, tall - 1.0), Vector2(wide - 1.5, 1)), HOT.darkened(0.55) if on else Color("1f2227")))
 	var press := func(d: int):
 		step.call(d)
 		Save.save_settings()
 		Sfx.play("click")
 		for f in all:
 			f.call()
-	var less := arrow(parent, Rect2(at.x, at.y, 20, 20), -1, press.bind(-1))
-	var more := arrow(parent, Rect2(at.x + 128, at.y, 20, 20), 1, press.bind(1))
+	var less := arrow(parent, Rect2(r.position.x + 1, r.position.y, 20, r.size.y), -1, press.bind(-1))
+	var more := arrow(parent, Rect2(r.end.x - 21, r.position.y, 20, r.size.y), 1, press.bind(1))
 	all.append(func():
 		var ok: bool = usable.is_null() or usable.call()
-		l.text = text.call()
+		value.text = text.call()
 		if line != null:
 			line.queue_redraw()
-		l.modulate.a = 1.0 if ok else 0.45
+		for l: Label in [name_, value]:
+			l.modulate.a = 1.0 if ok else 0.45
 		less.disabled = not ok
 		more.disabled = not ok
 		less.queue_redraw()

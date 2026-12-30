@@ -21,7 +21,6 @@ var melee_id := ""  ## 3번에 든 근접 무기
 var perks := {}
 var offers: Array[Dictionary] = []  ## {kind, id, tier, price}, 산 자리는 빈 사전
 var early: Array[String] = []  ## 순서를 건너뛰고 골드로 바로 연 무기
-var gold_evos := 0  ## 이번 판에 골드로 진화한 수
 var ranks := {}  ## 능력치와 스킬을 산 등급 가운데 가장 높은 것
 var rerolls := 0
 var revived := false
@@ -1111,7 +1110,7 @@ func can_save() -> bool:
 func _state(at: String) -> Dictionary:
 	return {"version": Save.RUN_VERSION, "phase": at, "curses": curses.duplicate(), "combos": combos.duplicate(), "curse_day": curse_day, "next_event": next_event, "streak": streak,
 		"night": night, "dollars": dollars, "bosses": bosses, "kills": kills,
-		"time": time_played, "weapons": weapons.duplicate(), "slots": slots.duplicate(), "gear": gear.duplicate(), "bought": bought.duplicate(), "melees": melees.duplicate(), "melee": melee_id, "early": early.duplicate(), "gold_evos": gold_evos, "pets": pets.duplicate(), "pet": pet_id, "ally_gun": ally_gun, "ally_melee": ally_melee, "perks": perks.duplicate(),
+		"time": time_played, "weapons": weapons.duplicate(), "slots": slots.duplicate(), "gear": gear.duplicate(), "bought": bought.duplicate(), "melees": melees.duplicate(), "melee": melee_id, "early": early.duplicate(), "pets": pets.duplicate(), "pet": pet_id, "ally_gun": ally_gun, "ally_melee": ally_melee, "perks": perks.duplicate(),
 		"ranks": ranks.duplicate(), "offers": offers.duplicate(true), "rerolls": rerolls, "revived": revived, "actives": actives.duplicate(true), "hp": player.hp, "weapon": player.weapon}
 
 
@@ -1132,7 +1131,6 @@ func _load_run(r: Dictionary) -> void:
 	melees.assign(r.get("melees", []))
 	melee_id = r.get("melee", "")
 	early.assign(r.get("early", []))
-	gold_evos = int(r.get("gold_evos", 0))
 	pets.assign(r.get("pets", []))
 	pet_id = r.get("pet", "")
 	ally_gun = r.get("ally_gun", "")
@@ -1372,7 +1370,7 @@ func weapon_stats(kind: String, id: String) -> Array:
 	if kind == "melee":
 		return out + [["공격 범위", w.reach / Data.METER, w.reach / Data.METER, melee_reach(w) / Data.METER, 1, "m"], ["동시 타격", w.hits, w.hits, w.hits, 0, "마리"]]
 	out.append(["치명타 확률", 0.0, crit_chance(true, false) * 100.0, crit_chance() * 100.0, 0, "%"])
-	out.append(["냉각" if w.has("heat") else "장전", w.reload, w.reload * reload_mult(true, false), w.reload * reload_mult(), 2, "초/발" if w.has("shell") else "초"])
+	out.append(["냉각" if w.has("heat") else "장전", w.reload, w.reload * reload_mult(true, false), w.reload * reload_mult(), 2, "초/발" if w.has("shell") else "초", "사거리", "%dm" % roundi(Data.gun_range(w) / Data.METER)])
 	var crit := ["치명타", "x%s" % snappedf(crit_mult(), 0.01)]  # 줄이 모자라 마지막 줄에 같이 적는다
 	if w.has("heat"):
 		out.append(["연속 발사", 1.0 / w.heat / w.rate, 1.0 / w.heat / w.rate, mag_mult() / w.heat / w.rate / steady_rate(), 1, "초"] + crit)
@@ -1401,34 +1399,24 @@ func current(kind: String, id: String) -> String:
 	return id + "2" if evolved(kind, id) else id
 
 
-## 진화 칸이 열렸는가. 전부 모으면 모든 무기에, 그 전에는 골드로 바로 연 무기에만 열린다
+## 진화 칸이 열렸는가. 전부 모으면 모든 무기에, 그 전에는 골드로 산 무기에만 열린다
 func evo_open(kind: String, id: String) -> bool:
 	return kind in ["weapon", "melee"] and owns(kind, id) and not evolved(kind, id) and (_order(kind).all(func(w): return owns(kind, w)) or early.has(id))
 
 
-## 달러 진화: 전부 모은 뒤 앞에서부터 차례대로
+## 진화할 차례인가. 골드로 산 무기는 아무 때나, 나머지는 전부 모은 뒤 앞에서부터 차례대로. 진화는 달러로만 한다
 func evo_turn(kind: String, id: String) -> bool:
 	var order := _order(kind)
-	return order.all(func(w): return owns(kind, w)) and order.slice(0, order.find(id)).all(func(w): return evolved(kind, w))
+	return early.has(id) or order.all(func(w): return owns(kind, w)) and order.slice(0, order.find(id)).all(func(w): return evolved(kind, w) or early.has(w))
 
 
-## 골드 진화: 이번 판에 잡은 중간 보스 수만큼
-func evo_gold_left() -> int:
-	return bosses - gold_evos
-
-
-func evolve(kind: String, id: String, gold: bool) -> bool:
-	if not evo_open(kind, id):
+func evolve(kind: String, id: String) -> bool:
+	if not evo_open(kind, id) or not evo_turn(kind, id):
 		return false
-	var next := item(kind, id + "2")
-	if gold:
-		if evo_gold_left() <= 0 or not (early.has(id) or evo_turn(kind, id)) or not Save.spend_gold(Data.evo_gold(next)):
-			return false
-		gold_evos += 1
-	else:
-		if not evo_turn(kind, id) or dollars < int(next.evo):
-			return false
-		dollars -= int(next.evo)
+	var price := int(item(kind, id + "2").evo)
+	if dollars < price:
+		return false
+	dollars -= price
 	_evolve(kind, id)
 	return true
 
@@ -1490,7 +1478,7 @@ func buy_with_cash(kind: String, id: String) -> bool:
 func buy_with_gold(kind: String, id: String) -> bool:
 	if owns(kind, id) or not item(kind, id).has("gold") or not Save.spend_gold(item(kind, id).gold):
 		return false
-	if kind in ["weapon", "melee"] and not unlocked(kind, id):
+	if kind in ["weapon", "melee"]:
 		early.append(id)
 	_gain(kind, id)
 	return true
@@ -2299,6 +2287,8 @@ func _bullets(dt: float) -> void:
 		b.o = a
 		b.p = e
 		b.life -= dt
+		if b.life <= 0.0 and alive and not b.flame and not b.has("slash") and not b.has("bolt") and b.blast <= 0.0:
+			fx.spent(e, b.v)
 		if b.life > 0.0 and e.x > Data.WALL_X - 6.0 and e.x < Data.WORLD_W + 60.0:
 			keep.append(b)
 	# 맞는 도중 새로 생긴 총알(도탄)도 남긴다

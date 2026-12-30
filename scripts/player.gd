@@ -37,6 +37,7 @@ var recoil := 0.0
 var melee_out := false  ## 3번: 근접 무기를 들고 있다
 var running := false
 var moving := false
+var wander := 0.0  ## 연사하는 총구가 지금 쏠린 쪽 (-1~1)
 var bloom := 0.0  ## 연사로 벌어진 각도(도)
 var burst := 0  ## 쉬지 않고 이어 쏜 발 수
 var rest := 0.0
@@ -551,7 +552,7 @@ func _shoot(g: Game, w: Dictionary, power := 0.0) -> void:
 		m = pivot()
 	for shot in 2 if randf() < Data.DOUBLE_SHOT * g.perk("double") else 1:
 		for i in int(w.pellets):
-			var a := aim_of(hand, g.input.aim) + deg_to_rad(randf_range(-1.0, 1.0) * spread_now())
+			var a := aim_of(hand, g.input.aim) + (_shake(w) if int(w.pellets) == 1 and not w.has("flame") else deg_to_rad(randf_range(-1.0, 1.0) * spread_now()))
 			if w.has("slug") and i == 0:  # 부채꼴 한가운데로 곧게 나가는 큰 탄환
 				g.add_bullet(m - Vector2.from_angle(aim) * 14.0 * shot, aim, w, dmg * float(w.slug), opt)
 				g.bullets[-1].life *= 2.0
@@ -585,6 +586,13 @@ func _shoot(g: Game, w: Dictionary, power := 0.0) -> void:
 	if racked:
 		g.fx.casing(pivot() + Vector2.from_angle(aim) * 13.0, face, weapon, Data.GROUND + d)
 	Sfx.shot(weapon, w.base, Data.stage(g.night) > 0)
+
+
+## 한 발이 빗나가는 각도. 첫 발은 거의 곧고, 연사하면 총구가 들리면서 앞 발의 자리에서 이어 흔들린다
+func _shake(w: Dictionary) -> float:
+	wander = clampf(wander * 0.72 + randfn(0.0, 0.42), -1.15, 1.15)
+	var off := float(w.spread) * (0.45 * randf_range(-1.0, 1.0) + 0.55 * wander) + bloom * (wander * Data.WANDER + randf_range(-0.2, 0.2))
+	return deg_to_rad(off - (bloom * Data.CLIMB) * (1.0 if cos(aim) >= 0.0 else -1.0))
 
 
 func _kickback(g: Game, w: Dictionary) -> void:

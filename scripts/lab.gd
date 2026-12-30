@@ -187,10 +187,10 @@ func _arms() -> void:
 		_pick(root, Rect2(80 + i * 62, 43, 58, 18), "%d번 칸" % (i + 1), slot == i, func(): slot = i)
 	var two := func(list: Array) -> Array: return list + list.map(func(id): return id + "2")
 	_grid(two.call(Data.WEAPON_ORDER), Vector2(32, 66), 6, Vector2(92, 21), func(id): return Data.WEAPONS[id].name,
-		func(id): return g.slots.has(id), _take, func(id): return Data.WEAPONS[id].desc)
+		func(id): return g.slots.has(id), _take, func(id): return Data.WEAPONS[id].get("gain", Data.WEAPONS[id].desc))
 	_head(Vector2(34, 172), "근접 무기")
 	_grid(two.call(Data.MELEE_ORDER), Vector2(32, 190), 6, Vector2(92, 21), func(id): return Data.MELEE[id].name,
-		func(id): return g.melee_id == id, _blade, func(id): return Data.MELEE[id].desc)
+		func(id): return g.melee_id == id, _blade, func(id): return Data.MELEE[id].get("gain", Data.MELEE[id].desc))
 
 
 func _take(id: String) -> void:

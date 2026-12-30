@@ -77,7 +77,7 @@ static func buy(g: Game) -> void:
 	for id in Data.WEAPON_ORDER:
 		g.buy_with_cash("weapon", id)
 	for id in Data.WEAPON_ORDER:
-		g.evolve("weapon", id, false)
+		g.evolve("weapon", id)
 	guns += had - g.dollars
 	had = g.dollars
 	for id in ["knife", "bat"]:

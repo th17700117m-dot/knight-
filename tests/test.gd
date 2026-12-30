@@ -41,7 +41,7 @@ func _ready() -> void:
 	Save.load_game()
 	# ONLY=_evo_rules,_wave_rules 처럼 고르면 그것만 돌린다. 여러 개를 나눠 한꺼번에 돌릴 때 쓴다
 	var only := OS.get_environment("ONLY")
-	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_sound_rules", "_full_runs", "_bestiary_rules", "_intro_rules", "_detail_rules", "_laser_rules", "_wound_rules", "_frame_rules", "_feel_rules", "_hold_rules", "_lab_rules", "_polish_rules"]:
+	for rule in ["_save_rules", "_shop_rules", "_combat_rules", "_v2_rules", "_v3_rules", "_review_rules", "_daily_rules", "_cash_rules", "_spear_rules", "_rank_rules", "_order_rules", "_skill_rules", "_foe_rules", "_stat_rules", "_sixty_rules", "_melee_evo_rules", "_evo_rules", "_guard_rules", "_wave_rules", "_beast_rules", "_sound_rules", "_full_runs", "_bestiary_rules", "_intro_rules", "_detail_rules", "_laser_rules", "_wound_rules", "_frame_rules", "_feel_rules", "_hold_rules", "_lab_rules", "_polish_rules", "_show_rules"]:
 		if only == "" or only.split(",").has(rule):
 			call(rule)
 	for spare in ["", ".bak", ".tmp", ".broken"]:
@@ -220,7 +220,7 @@ func _laser_rules() -> void:
 				for x in q[k + 2]:
 					if row >= 0 and row < q[k + 3] and pic.get_pixel(q[k] + x, q[k + 1] + row).a > 0.5:
 						end = maxf(end, (x + 1.0 + q[k + 4]) / Cells.K - 40.0 + 27.0)
-			if not Data.WEAPONS[id].has("sink") and not (id == "pistol2" and spot != Hitbox.MUZZLES[id][0]):  # 뒤쪽 권총의 총구는 앞 총에 가려진다
+			if not Data.WEAPONS[id].has("sink") and id != "pistol2":  # 쌍권총은 그림 한 장이 아니라 한 자루씩 따로 그린다
 				check(spot.x > end - 1.7 and spot.x < end + 1.2, "%s: 총구 자리가 그림의 총 끝과 맞는다 (%.1f, %.1f)" % [id, end, spot.x])
 		p.weapon = id
 		g.slots[0] = id
@@ -1801,7 +1801,7 @@ func _skill_rules() -> void:
 ## 달러는 순서대로, 골드는 아무거나
 func _order_rules() -> void:
 	var g := new_game()
-	g.night = 5
+	g.night = 10
 	g._open_shop()
 	g.dollars = 100000
 	Save.gold = 50
@@ -2748,6 +2748,49 @@ func _sixty_rules() -> void:
 	many.rest_t = 0.0
 	many._actives(1.0)
 	check(many.turning == -1 and many.actives[1].id == "flare", "싸우는 중에는 못 바꾼다")
+	# 사거리: 짧은 총부터 순서대로이고, 넘어가면 안 맞는다
+	var far := ["flame", "flame2", "pistol", "pistol2", "smg", "smg2"].map(func(id): return Data.gun_range(Data.WEAPONS[id]))
+	check(far[0] < far[1] and far[1] < far[2] and far[2] < far[3] and far[3] < far[5] and far[4] < Data.gun_range(Data.WEAPONS.lmg) and Data.gun_range(Data.WEAPONS.lmg) < Data.gun_range(Data.WEAPONS.rifle) and Data.gun_range(Data.WEAPONS.rifle) < Data.gun_range(Data.WEAPONS.sniper), "사거리 순서")
+	for id in ["pistol", "smg", "rifle", "sniper"]:
+		for past in [false, true]:
+			many.zombies.clear()
+			many.bullets.clear()
+			var reach := Data.gun_range(Data.WEAPONS[id])
+			var mark := _dummy(many, "walker", 200.0 + reach + (60.0 if past else -30.0))
+			mark.hp = 9e5
+			many.add_bullet(mark.center() - Vector2(mark.x - 200.0, 0), 0.0, Data.WEAPONS[id], 10.0)
+			for i in 90:
+				many._bullets(1.0 / 60.0)
+			check((mark.hp < 9e5) != past, "%s 사거리 %.0f" % [id, reach])
+	# 기관단총: 첫 발은 거의 곧고, 이어 쏘면 앞 발의 자리에서 이어서 흔들린다
+	many._gain("weapon", "smg")
+	many.player.weapon = "smg"
+	many.player.bloom = 0.0
+	var smg: Dictionary = Data.WEAPONS.smg
+	var step := 0.0
+	var wide := 0.0
+	many.player.bloom = 13.0
+	var last := many.player._shake(smg)
+	for i in 400:
+		var now := many.player._shake(smg)
+		step += absf(now - last)
+		wide += absf(now + deg_to_rad(13.0 * Data.CLIMB))
+		last = now
+	check(wide / 400.0 > deg_to_rad(4.0) and wide / 400.0 < deg_to_rad(10.0) and step < wide * 1.1, "총구가 이어서 흔들린다 (%.1f도, %.1f도)" % [rad_to_deg(wide / 400.0), rad_to_deg(step / 400.0)])
+	# 맵마다 나오는 모습이 다르고, 빠지는 모습이 없다. 빠르기는 날마다 같다
+	for id in Data.HOMES:
+		check(Data.HOMES[id].size() == (Data.BIRD_LOOKS if id == "bird" else Bestiary.KINDS[id].size()), id + " 모습 수")
+		var met := {}
+		for day in range(1, 30):
+			for look in Data.looks(id, day):
+				met[look] = met.get(look, []) + [Data.stage(day)]
+		for look in Data.HOMES[id].size():
+			check(met.has(look) and met[look].min() == met[look].max(), "%s %d번 모습은 한 맵에서만 나온다" % [id, look])
+		if id != "bird":
+			for i in 40:
+				var born := Zombie.make(id, 100.0, 22)
+				check(Data.looks(id, 22).has(born.row() / (3 if id == "fused" else 1)), id + " 병원의 모습")
+	check(Data.hp_mult(11) > Data.hp_mult(10) * 1.2 and Data.hp_mult(29) < 9.0 and Data.dmg_mult(29) > 3.0, "날마다 세진다")
 	# 동료는 날짜가 되어야 달러로 산다. 골드는 상관없다
 	many.dollars = 99999
 	Save.gold = 9999
@@ -2779,11 +2822,13 @@ func _sixty_rules() -> void:
 	g._gain("perk", "fire", 2)
 	g._gain("active", "aid", 0)
 	g.night = 25
+	var seen := {}
 	for i in 600:
 		g.roll_offers(false)
 		for o in g.offers:
 			if o.kind == "active":
-				check(o.id in ["grenade", "aid"], "칸이 차면 다른 액티브는 안 뜬다")
+				seen[o.id] = true
+	check(seen.size() > 4, "둘을 가져도 다른 액티브가 나온다")
 	g.free()
 	Save.run = {}
 
@@ -2936,6 +2981,48 @@ func _melee_evo_rules() -> void:
 	Save.run = {}
 
 
+## 상점 연출: 산 것 → 조합 → 진화 해금 순서로 뜨고, 넘길 수 있고, 가게를 나가면 남지 않는다
+func _show_rules() -> void:
+	Save.gold = 100
+	var g := new_game()
+	g.phase = "shop"
+	g.night = 4
+	g.dollars = 99999
+	g._gain("perk", "fire", 0)
+	g.offers.assign([g._offer("boom", 0), g._offer("crit", 0), g._offer("rate", 0), {}])
+	g.shop.open()
+	var kinds := func(): return g.shop.get_children().filter(func(c): return c is ShopShow and not c.is_queued_for_deletion()).map(func(c): return c.get_script().get_global_name())
+	var o := g.offers[0].duplicate()
+	g.shop._buy(func(): return g.buy_offer(0), g.shop._card_show.bind(o, Rect2(326, 43, 150, 71)))
+	check(kinds.call() == [&"ShowCard"] and g.shop.waiting.size() == 1 and g.synergy("inferno"), "카드 연출이 먼저, 조합은 기다린다")
+	g.shop._next()
+	check(kinds.call() == [&"ShowCard", &"ShowCombo"], "조합 연출")
+	g.shop.showing.skip()
+	check(g.shop.showing.t >= ShowCombo.BURST, "누르면 마무리로 건너뛴다")
+	g.shop.showing.t += 1.0
+	g.shop.showing.skip()
+	check(g.shop.showing.is_queued_for_deletion(), "한 번 더 누르면 닫힌다")
+	g.shop._buy(func(): return false, g.shop._weapon_show.bind("weapon", "smg", false))
+	check(not kinds.call().has(&"ShowWeapon") and g.shop.waiting.is_empty(), "못 사면 연출도 없다")
+	for id in Data.MELEE_ORDER.slice(0, -1):
+		g._gain("melee", id)
+	g.shop._buy(func(): return g.buy_with_cash("melee", "saw"), g.shop._weapon_show.bind("melee", "saw", false))
+	check(g.shop.showing is ShowWeapon and g.shop.waiting.size() == 1, "마지막 근접 무기를 사면 진화 해금이 뒤따른다")
+	g.shop.showing.end()
+	g.shop._next()
+	check(g.shop.showing is ShowUnlock and g.shop.showing.rows.size() == 4 and g.shop.tab == 1 and g.shop.page == 0, "첫 쪽 네 칸의 사슬이 끊어진다")
+	g.shop.showing.end()
+	g.shop._buy(func(): return g.buy_with_gold("weapon", "breaker"), g.shop._weapon_show.bind("weapon", "breaker", true), true)
+	g.shop.showing.end()
+	g.shop._next()
+	check(g.shop.showing is ShowUnlock and g.shop.showing.rows.size() == 1 and g.shop.showing.rows[0] == Vector2(10, 49) and g.shop.tab == 0 and g.shop.page == 2, "골드로 산 무기는 그 칸만")
+	g.shop.close()
+	check(kinds.call().is_empty() and g.shop.waiting.is_empty(), "나가면 연출도 끝난다")
+	g.free()
+	Save.run = {}
+	Save.codex = []
+
+
 func _evo_rules() -> void:
 	Save.gold = 0
 	var g := new_game()
@@ -2944,7 +3031,7 @@ func _evo_rules() -> void:
 		for id in order:
 			var one := g.item(kind, id)
 			var two := g.item(kind, id + "2")
-			check(one.base == id and two.base == id and two.evolved and one.name != two.name and one.desc != two.desc, id + " 진화")
+			check(one.base == id and two.base == id and two.evolved and one.name != two.name and two.has("gain") and not one.has("gain"), id + " 진화")
 			check(two.dmg * (two.rate * (1.0 + float(two.get("ramp", 0.0))) / one.rate if kind == "weapon" else 1.0) > one.dmg or two.has("ward"), id + " 진화하면 더 세다")
 			check(Hitbox.ITEMS.has(id + "2") and (kind == "weapon" or Holds.TRAILS.has(id + "2")) and Hitbox.ICONS.has(id + "2"), id + " 그림")
 	# 달러: 전부 모은 뒤 앞에서부터
@@ -2953,29 +3040,25 @@ func _evo_rules() -> void:
 	for id in Data.WEAPON_ORDER:
 		g.buy_with_cash("weapon", id)
 	check(g.evo_open("weapon", "smg") and g.evo_turn("weapon", "pistol") and not g.evo_turn("weapon", "smg"), "권총부터")
-	check(not g.evolve("weapon", "smg", false), "순서를 못 건너뛴다")
+	check(not g.evolve("weapon", "smg"), "순서를 못 건너뛴다")
 	g.set_slot(0, "pistol")
 	g.set_slot(1, "smg")
 	g.player.weapon = "pistol"
 	var had := g.dollars
-	check(g.evolve("weapon", "pistol", false) and had - g.dollars == int(Data.WEAPONS.pistol2.evo), "권총 진화")
+	check(g.evolve("weapon", "pistol") and had - g.dollars == int(Data.WEAPONS.pistol2.evo), "권총 진화")
 	check(g.weapons.has("pistol2") and not g.weapons.has("pistol") and g.slots[0] == "pistol2" and g.player.weapon == "pistol2" and g.player.ammo.pistol2 == 24, "자리를 이어받는다")
-	check(g.owns("weapon", "pistol") and g.unlocked("weapon", "laser") and not g.buy_with_cash("weapon", "pistol") and not g.evolve("weapon", "pistol", false), "한 번만 진화한다")
-	# 골드: 차례가 온 것도 보스 수만큼
-	Save.gold = 1000
-	check(not g.evolve("weapon", "smg", true), "보스를 잡기 전엔 골드로 못 한다")
-	g.bosses = 1
-	check(g.evolve("weapon", "smg", true) and Save.gold == 1000 - 16 and not g.evolve("weapon", "bow", true), "보스 하나에 한 번")
+	check(g.owns("weapon", "pistol") and g.unlocked("weapon", "laser") and not g.buy_with_cash("weapon", "pistol") and not g.evolve("weapon", "pistol"), "한 번만 진화한다")
+	check(g.evolve("weapon", "smg"), "둘째는 기관단총")
 	g._gain("melee", "knife")
 	g._gain("pet", "survivor")
 	g.give_ally("weapon", "bow")
-	check(g.ally_gun == "bow" and g.evolve("weapon", "bow", false) and g.ally_gun == "bow2", "동료가 든 무기도 바뀐다")
+	check(g.ally_gun == "bow" and g.evolve("weapon", "bow") and g.ally_gun == "bow2", "동료가 든 무기도 바뀐다")
 	g.phase = "shop"
 	g.save_run()
 	var c := Game.new()
 	add_child(c)
 	c.set_process(false)
-	check(c.weapons.has("bow2") and c.ally_gun == "bow2" and c.gold_evos == 1 and c.slots == g.slots and c.player.ammo.has("pistol2"), "저장해도 진화가 남는다")
+	check(c.weapons.has("bow2") and c.ally_gun == "bow2" and c.slots == g.slots and c.player.ammo.has("pistol2"), "저장해도 진화가 남는다")
 	c.free()
 	g.free()
 	Save.run = {}
@@ -2984,9 +3067,10 @@ func _evo_rules() -> void:
 	Save.gold = 1000
 	g.dollars = 99999
 	check(g.buy_with_gold("weapon", "laser") and g.early == ["laser"] and g.evo_open("weapon", "laser") and not g.evo_open("weapon", "pistol"), "골드로 연 것만 진화 칸이 열린다")
-	check(not g.evolve("weapon", "laser", true) and not g.evolve("weapon", "laser", false), "첫날엔 못 한다")
-	g.bosses = 1
-	check(g.evolve("weapon", "laser", true) and Save.gold == 1000 - 50 - 100, "레이저 50G, 진화 100G")
+	Save.gold = 1000
+	had = g.dollars
+	check(g.evolve("weapon", "laser") and Save.gold == 1000 and had - g.dollars == int(Data.WEAPONS.laser2.evo), "골드로 산 무기는 순서와 상관없이 달러로 진화한다")
+	check(g.buy_with_gold("melee", "bat") and g.evo_turn("melee", "bat") and not g.evo_open("melee", "knife"), "근접 무기도 같다")
 	g.free()
 
 	# 싸움: 진화한 무기를 전부 실제로 쏴 본다

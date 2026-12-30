@@ -138,15 +138,18 @@ var kind := 0  ## 보스가 나온 날. 기술이 다르다
 static func make(id: String, px: float, night: int) -> Zombie:
 	var z := Zombie.new()
 	z.type = id
+	if Data.HOMES.has(id):
+		z.tint = (Data.looks(id, night).pick_random() + randf_range(0.05, 0.95)) / Data.HOMES[id].size()
 	z.info = Data.ZOMBIES[id]
 	z.x = px
 	z.d = randf_range(4.0, Data.DEPTH - 2.0)
-	z.max_hp = z.info.hp * Data.hp_mult(night)
+	var growth: Array = Data.boss_mult(night) if z.is_boss() else [Data.hp_mult(night), Data.dmg_mult(night)]
+	z.max_hp = z.info.hp * growth[0]
 	z.hp = z.max_hp
 	z.speed = z.info.speed * randf_range(0.85, 1.15)
 	z.kind = night
 	z.gait = randi() % int(Hitbox.SETS[z.sheet()].get("gaits", 1))
-	z.dmg = z.info.dmg * Data.dmg_mult(night)
+	z.dmg = z.info.dmg * growth[1]
 	z._fit()
 	if id == "bird" and night >= 11 and randf() < Data.BOMBER_BIRD:
 		z.mutant = true

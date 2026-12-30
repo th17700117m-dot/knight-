@@ -45,16 +45,16 @@ const WEAPON_ORDER := ["pistol", "smg", "bow", "shotgun", "rifle", "flame", "sni
 const GUNS := {
 	"pistol": {"kick": 2.4, "kick_max": 8.0, "name": "권총", "desc": "장전 속도가 가장 빠르다", "price": 0, "gold": 0,
 		"dmg": 13.0, "rate": 5.0, "mag": 12, "reload": 0.8, "spread": 1.5, "pellets": 1,
-		"speed": 720.0, "knock": 70.0, "shake": 1.6, "recoil": 3.0, "pierce": 0, "len": 25, "life": 0.7, "fall": [220.0, 480.0, 0.7]},
+		"speed": 720.0, "knock": 70.0, "shake": 1.6, "recoil": 3.0, "pierce": 0, "len": 25, "life": 0.555, "fall": [220.0, 480.0, 0.7]},
 	"smg": {"kick": 1.6, "kick_max": 13.0, "name": "기관단총", "desc": "공격 속도가 빠르지만 탄 퍼짐이 심하다", "price": 250, "gold": 8,
 		"dmg": 8.0, "rate": 14.0, "mag": 32, "reload": 1.2, "spread": 6.0, "pellets": 1,
-		"speed": 700.0, "knock": 35.0, "shake": 1.0, "recoil": 2.0, "pierce": 0, "len": 28, "life": 0.6, "fall": [160.0, 400.0, 0.6]},
+		"speed": 700.0, "knock": 35.0, "shake": 1.0, "recoil": 2.0, "pierce": 0, "len": 28, "life": 0.63, "fall": [160.0, 400.0, 0.6]},
 	"shotgun": {"kick": 6.0, "kick_max": 9.0, "name": "샷건", "desc": "가까울수록 공격력이 높다. 한 발씩 장전한다", "price": 420, "gold": 15,
 		"dmg": 11.0, "rate": 1.5, "mag": 6, "reload": 0.42, "shell": true, "spread": 11.0, "pellets": 8,
 		"speed": 720.0, "knock": 120.0, "shake": 5.0, "recoil": 7.0, "pierce": 0, "len": 38, "life": 0.3, "fall": [70.0, 210.0, 0.5]},
 	"rifle": {"kick": 0.7, "kick_max": 8.0, "steady": 3, "name": "돌격소총", "desc": "거리에 따른 피해 감소가 없다", "price": 620, "gold": 25,
 		"dmg": 18.0, "rate": 9.0, "mag": 30, "reload": 1.4, "spread": 1.2, "pellets": 1,
-		"speed": 850.0, "knock": 65.0, "shake": 2.3, "recoil": 4.0, "pierce": 1, "len": 36, "life": 0.8},
+		"speed": 850.0, "knock": 65.0, "shake": 2.3, "recoil": 4.0, "pierce": 1, "len": 36, "life": 0.73},
 	"sniper": {"kick": 9.0, "kick_max": 12.0, "name": "저격총", "desc": "공격력이 높고 여러 적을 관통한다", "price": 850, "gold": 35,
 		"dmg": 130.0, "rate": 1.2, "mag": 5, "reload": 1.8, "spread": 0.0, "pellets": 1,
 		"speed": 1500.0, "knock": 220.0, "shake": 6.0, "recoil": 9.0, "pierce": 6, "armor_stop": 0, "len": 46, "life": 0.8},
@@ -62,22 +62,22 @@ const GUNS := {
 		"dmg": 150.0, "rate": 1.2, "mag": 1, "reload": 2.1, "spread": 0.0, "pellets": 1,
 		"speed": 420.0, "knock": 0.0, "shake": 6.0, "recoil": 9.0, "pierce": 0, "len": 36, "life": 1.6, "blast": 82.0},
 	"bow": {"kick": 0.0, "kick_max": 0.0, "name": "활", "desc": "중갑을 관통한다. 한 발씩 장전한다", "price": 350, "gold": 12,
-		"dmg": 62.0, "rate": 3.0, "mag": 1, "reload": 1.05, "spread": 0.3, "pellets": 1,
+		"range": 500.0, "dmg": 62.0, "rate": 3.0, "mag": 1, "reload": 1.05, "spread": 0.3, "pellets": 1,
 		"speed": 780.0, "knock": 110.0, "shake": 1.0, "recoil": 2.0, "pierce": 2, "len": 26, "life": 1.4, "arrow": true, "sink": 420.0},
 	"flame": {"kick": 0.0, "kick_max": 0.0, "name": "화염방사기", "desc": "적을 불태워 지속 피해를 준다", "price": 720, "gold": 28,
 		"dmg": 5.0, "rate": 22.0, "mag": 90, "reload": 2.3, "spread": 9.0, "pellets": 1,
 		"speed": 360.0, "knock": 12.0, "shake": 0.6, "recoil": 1.0, "pierce": 99, "len": 37, "life": 0.5, "flame": true},
 	"lmg": {"kick": 0.7, "kick_max": 9.0, "name": "경기관총", "desc": "탄창 용량이 크지만 장전 속도가 매우 느리다", "price": 1250, "gold": 46,
 		"dmg": 21.0, "rate": 13.0, "mag": 110, "reload": 4.6, "spread": 3.0, "pellets": 1,
-		"speed": 850.0, "knock": 60.0, "shake": 2.2, "recoil": 3.0, "pierce": 1, "len": 43, "life": 0.8, "slow": 0.65, "fall": [260.0, 540.0, 0.75]},
+		"speed": 850.0, "knock": 60.0, "shake": 2.2, "recoil": 3.0, "pierce": 1, "len": 43, "life": 0.635, "slow": 0.65, "fall": [260.0, 540.0, 0.75]},
 	"tesla": {"kick": 0.8, "kick_max": 5.0, "name": "테슬라 건", "desc": "맞은 적 주변으로 전기가 옮겨붙는다", "price": 950, "gold": 38,
 		"dmg": 26.0, "rate": 5.5, "mag": 24, "reload": 1.7, "spread": 1.0, "pellets": 1,
-		"speed": 1300.0, "knock": 40.0, "shake": 1.4, "recoil": 2.0, "pierce": 0, "len": 39, "life": 0.5, "arc": 3, "bolt": 1.5},
+		"speed": 1300.0, "knock": 40.0, "shake": 1.4, "recoil": 2.0, "pierce": 0, "len": 39, "life": 0.346, "arc": 3, "bolt": 1.5},
 	"breaker": {"kick": 9.0, "kick_max": 10.0, "name": "브레이커", "desc": "단일 공격력이 가장 높다. 관통하지 않는다", "price": 1050, "gold": 40,
 		"dmg": 380.0, "rate": 1.0, "mag": 2, "reload": 2.4, "spread": 0.4, "pellets": 1,
-		"speed": 1200.0, "knock": 380.0, "shake": 9.0, "recoil": 12.0, "pierce": 0, "len": 41, "life": 0.8, "nail": 1},
+		"speed": 1200.0, "knock": 380.0, "shake": 9.0, "recoil": 12.0, "pierce": 0, "len": 41, "life": 0.467, "nail": 1},
 	"laser": {"kick": 0.0, "kick_max": 0.0, "name": "레이저", "desc": "일직선의 적을 모두 공격한다. 과열되면 못 쏜다", "price": 1400, "gold": 50,
-		"dmg": 13.0, "rate": 14.0, "mag": 1, "reload": 2.4, "spread": 0.0, "pellets": 1,
+		"range": 640.0, "dmg": 13.0, "rate": 14.0, "mag": 1, "reload": 2.4, "spread": 0.0, "pellets": 1,
 		"speed": 900.0, "knock": 14.0, "shake": 0.8, "recoil": 1.0, "pierce": 0, "len": 38, "life": 0.6, "heat": 0.032},
 }
 
@@ -85,40 +85,40 @@ const GUNS := {
 ## evo: 진화 값(달러). 골드로는 원래 값의 두 배
 ## charge: 왼쪽 단추를 꾹 누르면 모으고 놓으면 나간다. time은 다 차는 데 걸리는 초, sweet면 초록이 잠깐만 켜지고 주황으로 돌아간다
 const GUNS_2 := {
-	"pistol": {"name": "쌍권총", "desc": "양손으로 번갈아 쏜다. 탄창 용량이 늘어난다", "evo": 300, "evo_gold": 16,
-		"dmg": 34.0, "rate": 9.0, "mag": 24, "reload": 0.9, "spread": 2.0, "kick": 1.2, "knock": 80.0, "pierce": 1, "len": 27, "fall": [300.0, 560.0, 0.8], "dual": true},
-	"smg": {"name": "고속 기관단총", "desc": "계속 쏠수록 공격 속도가 빨라진다. 탄 퍼짐이 줄어든다", "evo": 380,
-		"dmg": 17.0, "rate": 14.0, "mag": 70, "reload": 1.3, "spread": 4.5, "kick": 0.8, "kick_max": 9.5, "len": 28, "pierce": 1, "ramp": 1.0, "ramp_time": 1.6, "fall": [220.0, 460.0, 0.7]},
-	"bow": {"name": "람보 활", "desc": "맞은 곳에서 폭발하고 바닥에 불을 남긴다", "evo": 450,
+	"pistol": {"name": "쌍권총", "desc": "장전 속도가 가장 빠르다", "gain": "양손으로 번갈아 쏜다", "evo": 300,
+		"life": 0.583, "dmg": 34.0, "rate": 9.0, "mag": 24, "reload": 0.9, "spread": 2.0, "kick": 1.2, "knock": 80.0, "pierce": 1, "len": 27, "fall": [300.0, 560.0, 0.8], "dual": true},
+	"smg": {"name": "고속 기관단총", "desc": "공격 속도가 빠르다", "gain": "계속 쏠수록 공격 속도가 더 빨라지고 탄 퍼짐이 줄어든다", "evo": 380,
+		"life": 0.671, "dmg": 17.0, "rate": 14.0, "mag": 70, "reload": 1.3, "spread": 4.5, "kick": 0.8, "kick_max": 9.5, "len": 28, "pierce": 1, "ramp": 1.0, "ramp_time": 1.6, "fall": [220.0, 460.0, 0.7]},
+	"bow": {"name": "람보 활", "desc": "중갑을 관통한다", "gain": "맞은 곳에서 폭발하고 바닥에 불을 남긴다", "evo": 450,
 		"dmg": 170.0, "reload": 0.6, "len": 28, "burst": 60.0},
-	"shotgun": {"name": "슬러그 샷건", "desc": "사거리가 늘어나고 가운데 탄환의 공격력이 올라간다", "evo": 520,
-		"dmg": 24.0, "rate": 1.8, "mag": 8, "reload": 0.36, "pellets": 9, "len": 42, "slug": 3.0},
-	"rifle": {"name": "유탄 소총", "desc": "10발마다 유탄이 함께 나간다", "evo": 590,
-		"dmg": 36.0, "rate": 9.5, "mag": 40, "len": 40, "grenade": 10},
-	"flame": {"name": "백린 방사기", "desc": "희푸른 불꽃. 사거리와 지속 피해가 늘어난다", "evo": 660,
+	"shotgun": {"name": "슬러그 샷건", "desc": "가까울수록 공격력이 높다", "gain": "가운데 탄환이 더 강하고 멀리 나간다", "evo": 520,
+		"range": 432.0, "dmg": 24.0, "rate": 1.8, "mag": 8, "reload": 0.36, "pellets": 9, "len": 42, "slug": 3.0},
+	"rifle": {"name": "유탄 소총", "desc": "거리에 따른 피해 감소가 없다", "gain": "10발마다 유탄이 함께 나간다", "evo": 590,
+		"life": 0.776, "dmg": 36.0, "rate": 9.5, "mag": 40, "len": 40, "grenade": 10},
+	"flame": {"name": "백린 방사기", "desc": "적을 불태워 지속 피해를 준다", "gain": "사거리와 지속 피해가 늘어난다", "evo": 660,
 		"dmg": 13.0, "mag": 120, "len": 43, "life": 0.62, "speed": 400.0, "blue": 2.0},
-	"sniper": {"name": "대물 저격총", "desc": "중갑을 관통한다. 첫 대상이 중갑이면 관통력이 줄어든다", "evo": 730,
-		"dmg": 420.0, "mag": 7, "len": 50, "pierce": 8, "armor_stop": 2, "piercing": true},
-	"tesla": {"name": "썬더 캐논", "desc": "모을수록 공격력이 올라간다. 다 모으면 굵은 번개가 뚫고 나간다", "evo": 800,
-		"dmg": 58.0, "mag": 30, "len": 45, "arc": 4, "bolt": 2.6, "charge": {"kind": "thunder", "time": 1.7}},
-	"breaker": {"name": "헤비 브레이커", "desc": "처치한 적이 뒤로 날아가 폭발한다. 폭발은 연쇄로 이어진다", "evo": 870,
-		"dmg": 900.0, "mag": 3, "len": 47, "nail": 2, "fling": true},
-	"rpg": {"name": "유도 미사일", "desc": "2발을 연달아 쏜다. 첫 발은 바닥을 얼리고, 더 강한 둘째 발은 적을 따라간다", "evo": 950,
+	"sniper": {"name": "대물 저격총", "desc": "공격력이 높고 적을 관통한다", "gain": "중갑도 관통한다", "evo": 730,
+		"life": 0.9, "dmg": 420.0, "mag": 7, "len": 50, "pierce": 8, "armor_stop": 2, "piercing": true},
+	"tesla": {"name": "썬더 캐논", "desc": "주변으로 전기가 옮겨붙는다", "gain": "[클릭 꾹] 굵은 번개가 적을 뚫고 나간다", "evo": 800,
+		"life": 0.385, "dmg": 58.0, "mag": 30, "len": 45, "arc": 4, "bolt": 2.6, "charge": {"kind": "thunder", "time": 1.7}},
+	"breaker": {"name": "헤비 브레이커", "desc": "단일 공격력이 가장 높다", "gain": "처치한 적이 뒤로 날아가 연달아 폭발한다", "evo": 870,
+		"life": 0.5, "dmg": 900.0, "mag": 3, "len": 47, "nail": 2, "fling": true},
+	"rpg": {"name": "유도 미사일", "desc": "넓은 범위에 폭발 피해를 준다", "gain": "첫 발은 바닥을 얼리고 둘째 발은 적을 따라간다", "evo": 950,
 		"dmg": 260.0, "mag": 2, "rate": 1.0, "reload": 2.0, "len": 33, "volley": 2},
-	"lmg": {"name": "미니건", "desc": "공격력, 공격 속도, 탄창 용량이 크게 늘어난다", "evo": 1030,
-		"dmg": 32.0, "rate": 19.0, "mag": 240, "reload": 4.2, "spread": 2.6, "len": 46, "knock": 70.0, "pierce": 2},
-	"laser": {"name": "입자포", "desc": "광선이 굵어지고 넉백이 생긴다. 과열이 느려진다", "evo": 1120,
+	"lmg": {"name": "미니건", "desc": "탄창 용량이 크다", "gain": "공격력과 공격 속도가 크게 늘어난다", "evo": 1030,
+		"life": 0.682, "dmg": 32.0, "rate": 19.0, "mag": 240, "reload": 4.2, "spread": 2.6, "len": 46, "knock": 70.0, "pierce": 2},
+	"laser": {"name": "입자포", "desc": "일직선의 적을 모두 공격한다", "gain": "광선이 굵어지고 넉백이 생긴다", "evo": 1120,
 		"dmg": 34.0, "len": 43, "heat": 0.02, "beam": 11.0, "knock": 75.0},
 }
 const BLADES_2 := {
-	"knife": {"name": "카람빗", "desc": "꾹 눌렀다 놓으면 던진다. 되돌아오며 한 번 더 벤다", "evo": 100, "evo_gold": 8, "dmg": 46.0, "reach": 42.0, "hits": 2, "charge": {"kind": "throw", "time": 0.7}},
-	"bat": {"name": "철조망 배트", "desc": "꾹 눌렀다 놓으면 적을 3명까지 날려 버린다", "evo": 150, "dmg": 78.0, "reach": 53.0, "hits": 4, "charge": {"kind": "launch", "time": 0.8, "sweet": true}},
-	"spear": {"name": "할버드", "desc": "찌르기와 휘두르기를 번갈아 한다", "evo": 200, "dmg": 120.0, "reach": 96.0, "cd": 0.5, "hits": 4, "knock": 170.0, "combo": {"style": "swing", "reach": 80.0, "hits": 99, "wide": 16.0, "knock": 260.0}},
-	"axe": {"name": "참수 도끼", "desc": "중갑도 쪼갠다. 꾹 눌렀다 놓으면 돌면서 사방을 벤다", "evo": 300, "dmg": 230.0, "reach": 58.0, "hits": 3, "charge": {"kind": "spin", "time": 0.8, "sweet": true}},
-	"shield": {"name": "플라즈마 방패", "desc": "방패로 막은 피해를 모두 무효로 한다. 공격할 수 없다", "evo": 350, "dmg": 0.0, "block": 1.0, "ward": true},
-	"katana": {"name": "흑도", "desc": "끝까지 모아 베면 관통하는 검기를 날린다", "evo": 500, "dmg": 115.0, "reach": 68.0, "wave": 0.7, "charge": {"kind": "wave", "time": 0.9}},
-	"hammer": {"name": "지진 망치", "desc": "점프 중에 공격하면 내리꽂아 범위 안의 적을 모두 넘어뜨린다", "evo": 550, "dmg": 185.0, "reach": 58.0, "cd": 1.0, "quake": 2, "slam": 115.0},
-	"saw": {"name": "대형 전기톱", "desc": "누르는 동안 계속 공격한다. 이동 속도가 느려지지 않는다", "evo": 700, "dmg": 36.0, "reach": 54.0, "hits": 4, "slow": 1.0},
+	"knife": {"name": "카람빗", "desc": "공격 속도가 빠르다", "gain": "[클릭 꾹] 던지고, 되돌아오며 또 벤다", "evo": 100, "dmg": 46.0, "reach": 42.0, "hits": 2, "charge": {"kind": "throw", "time": 0.7}},
+	"bat": {"name": "철조망 배트", "desc": "넉백이 강하다", "gain": "[클릭 꾹] 적을 3명까지 날려 버린다", "evo": 150, "dmg": 78.0, "reach": 53.0, "hits": 4, "charge": {"kind": "launch", "time": 0.8, "sweet": true}},
+	"spear": {"name": "할버드", "desc": "공격 범위가 가장 길다", "gain": "찌르기와 휘두르기를 번갈아 한다", "evo": 200, "dmg": 120.0, "reach": 96.0, "cd": 0.5, "hits": 4, "knock": 170.0, "combo": {"style": "swing", "reach": 80.0, "hits": 99, "wide": 16.0, "knock": 260.0}},
+	"axe": {"name": "참수 도끼", "desc": "공격력이 높고 중갑을 쪼갠다", "gain": "[클릭 꾹] 돌면서 사방을 벤다", "evo": 300, "dmg": 230.0, "reach": 58.0, "hits": 3, "charge": {"kind": "spin", "time": 0.8, "sweet": true}},
+	"shield": {"name": "플라즈마 방패", "desc": "정면에서 받는 피해를 막는다", "gain": "[클릭] 막은 피해를 모아 충격파로 날린다", "evo": 350, "dmg": 0.0, "block": 1.0, "ward": true},
+	"katana": {"name": "흑도", "desc": "닿는 적을 모두 공격한다", "gain": "[클릭 꾹] 끝까지 모으면 검기를 날린다", "evo": 500, "dmg": 115.0, "reach": 68.0, "wave": 0.7, "charge": {"kind": "wave", "time": 0.9}},
+	"hammer": {"name": "지진 망치", "desc": "주변의 적을 넘어뜨린다", "gain": "[Space + 클릭] 내리꽂아 모두 넘어뜨린다", "evo": 550, "dmg": 185.0, "reach": 58.0, "cd": 1.0, "quake": 2, "slam": 115.0},
+	"saw": {"name": "도살 전기톱", "desc": "누르는 동안 계속 공격한다", "gain": "이동 속도가 느려지지 않는다", "evo": 700, "dmg": 36.0, "reach": 54.0, "hits": 4, "slow": 1.0},
 }
 const TAP := 0.12  ## 이보다 오래 누르면 게이지가 뜬다. 모은 정도는 누른 순간부터 센다
 const CLICK := 0.2  ## 이보다 빨리 놓으면 모은 것이 아니라 보통 공격이다
@@ -149,7 +149,6 @@ const KNOCK_FILL := 24.0
 ## 원래 무기와 진화한 무기를 한 목록에서 찾는다. base는 원래 id
 static var WEAPONS := _both(GUNS, GUNS_2)
 static var MELEE := _both(BLADES, BLADES_2)
-const EVO_LINES := ["10일 보스 처치", "20일 보스 처치"]  ## 골드 진화: 보스 하나에 한 번씩
 
 ## 앞의 넷은 한 번 사면 그 판 내내 쓴다. 뒤의 넷(daily)은 소모품이라 아침마다 한 번씩만 살 수 있고 달러로만 산다
 const GEAR_ORDER := ["roll", "vest", "mag", "turret", "wire", "barricade", "mine", "medkit"]
@@ -340,6 +339,8 @@ const PERKS := {
 	"breath": {"name": "숨 고르기", "desc": "웨이브를 막을 때마다 체력 {n}% 회복", "n": [5, 8, 11], "tier": 1, "max": 3.0},
 }
 const CRIT_MULT := 2.5
+const CLIMB := 0.22  ## 연사할수록 총구가 위로 들리는 정도. 벌어진 각도에 곱한다
+const WANDER := 0.62  ## 연사 때 총구가 좌우로 흔들리는 크기. 앞 발의 자리에서 이어서 흔들린다
 const NEAR_DIST := 160.0  ## 화면 너비의 1/4
 const FAR_DIST := 320.0  ## 화면 너비의 절반
 const SWAP_TIME := 3.0
@@ -553,6 +554,19 @@ const CHAIN_FAST := 1.8  ## 지네 군체는 다른 군체보다 이만큼 빠�
 const FUSE_THROWS := 2  ## 자기 몸에서 뜯어 던질 수 있는 사람 수
 ## 군체 좀비의 몸에 엉킨 사람들. 일반 좀비의 줄 번호이고 뒤에서부터 던진다 (tools/fuse.py 의 MEMBERS 와 같다)
 const MEMBERS := [[1, 0, 6, 2], [8, 7, 9, 3], [0, 4, 7, 1]]
+## 모습마다 처음 나오는 날. 그 맵(1, 11, 21일부터 열흘)에서만 나온다. 차례는 bestiary.gd 의 KINDS 와 같다
+const HOMES := {
+	"walker": [11, 4, 1, 14, 7, 24, 1, 21, 21, 11],  # 회사원, 야구팬, 대학생, 경비원, 등산객, 할머니, 편의점 직원, 환자, 간호사, 역무원
+	"runner": [3, 5, 21, 13, 23, 11],  # 배달 기사, 축구 선수, 러너, 태권도 선수, 자전거 선수, 택배 기사
+	"dog": [11, 21, 8, 15, 5],  # 셰퍼드, 도베르만, 불도그, 허스키, 리트리버
+	"monkey": [4, 11, 21],  # 일본원숭이, 거미원숭이, 침팬지
+	"bomber": [6, 21, 11],  # 가스통, 고름, 익사체
+	"armor": [7, 11, 21],  # 진압 경찰, 소방관, 군인
+	"spitter": [21, 9, 11, 23, 9],  # 연구원, 요리사, 화학 공장, 방역 요원, 취객
+	"bird": [14, 11, 21],  # 까마귀, 비둘기, 독수리
+	"brute": [21, 13, 16],  # 비만, 근육, 건설 현장
+	"fused": [21, 17, 22],  # 탑, 지네, 혹
+}
 const LOOKS := 10  ## 일반 좀비의 가짓수
 const PERCH_HAND := 85.0  ## 가로등 아래쪽의 높이
 const PERCH := 0.35  ## 원숭이가 가로등에 매달려 기다릴 확률
@@ -606,11 +620,6 @@ static func _both(one: Dictionary, two: Dictionary) -> Dictionary:
 	return out
 
 
-## 진화하는 데 드는 골드
-static func evo_gold(it: Dictionary) -> int:
-	return int(it.get("evo_gold", int(it.gold) * 2))
-
-
 static func stage(n: int) -> int:
 	return clampi((n - 1) / 10, 0, 2)
 
@@ -643,12 +652,35 @@ static func spawn_gap(n: int) -> float:
 	return maxf(0.28, 0.95 - n * 0.025)
 
 
+## 날마다 세지는 좀비. 맵이 바뀔 때 한 번에 오르고 맵 안에서는 조금씩 오른다. 빠르기는 안 오른다
+## 맵마다 [첫날의 배수, 하루에 더하는 만큼]
+const HP_GROWTH := [[1.0, 0.13], [2.9, 0.2], [6.0, 0.3]]
+const DMG_GROWTH := [[1.0, 0.06], [1.9, 0.07], [2.9, 0.08]]
+
+
 static func hp_mult(n: int) -> float:
-	return 1.0 + 0.16 * (n - 1) + 0.008 * (n - 1) * (n - 1)
+	var g: Array = HP_GROWTH[stage(n)]
+	return g[0] + g[1] * (n - 1 - stage(n) * 10)
 
 
 static func dmg_mult(n: int) -> float:
-	return 1.0 + 0.07 * (n - 1)
+	var g: Array = DMG_GROWTH[stage(n)]
+	return g[0] + g[1] * (n - 1 - stage(n) * 10)
+
+
+## 보스는 따로 센다. [체력, 피해]
+static func boss_mult(n: int) -> Array:
+	return [1.0 + 0.16 * (n - 1) + 0.008 * (n - 1) * (n - 1), 1.0 + 0.07 * (n - 1)]
+
+
+## 그날 나오는 모습들. 마지막 밤에는 모두 나온다
+static func looks(id: String, n: int) -> Array:
+	var all: Array = HOMES.get(id, [])
+	if n >= LAST_NIGHT:
+		return range(all.size())
+	var here := range(all.size()).filter(func(i): return stage(all[i]) == stage(n))
+	var now := here.filter(func(i): return all[i] <= n)
+	return now if now.size() else here if here.size() else range(all.size())  # 아직 안 나올 날이면 그 맵의 것, 그 맵에 없으면 아무거나
 
 
 static func is_boss_night(n: int) -> bool:
@@ -742,3 +774,8 @@ static func roll_tier(n: int) -> int:
 
 static func stat_cost(level: int) -> int:
 	return 4 + level * 3
+
+
+## 총알이 힘을 잃는 거리. 화살과 광선은 따로 적어 둔 값을 쓴다
+static func gun_range(w: Dictionary) -> float:
+	return float(w.get("range", float(w.speed) * float(w.life)))

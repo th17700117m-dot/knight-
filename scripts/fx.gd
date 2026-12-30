@@ -57,6 +57,13 @@ var cracks: Array = []  ## 내리찍힌 바닥의 금 {at, t}
 var junk: Array = []  ## 부서진 차의 큰 조각
 
 
+## 사거리 끝에서 힘이 빠진 총알이 식으며 바닥으로 떨어진다
+func spent(at: Vector2, v: Vector2) -> void:
+	var to := v.normalized()
+	for i in 3:
+		part(at - to * i * 2.0, to * (120.0 - 18.0 * i) + Vector2(0, 14.0), [Color("ffe2a0"), Color("d08a3c"), Color("7a4a26")][i], 1.0, 0.3 - 0.05 * i, {"grav": 460.0, "drag": 2.5})
+
+
 func part(p: Vector2, v: Vector2, col: Color, size: float, life: float, opt := {}) -> void:
 	if parts.size() >= MAX_PARTS:
 		parts.pop_front()
@@ -497,6 +504,8 @@ func _draw_clash() -> void:
 	for h in hits:
 		if h.has("flash"):
 			Spray.flare(self, h.p, h.t / CLASH_TIME)
+		elif h.has("a"):
+			Spray.crush(self, h.p, h.t / CLASH_TIME, h.look, h.a)
 		else:
 			Spray.star(self, h.p, h.t / CLASH_TIME, h.look, h.face)
 
@@ -659,7 +668,7 @@ func _tracer(b: Dictionary, row: int) -> void:
 func _draw_slug(b: Dictionary) -> void:
 	var past: float = b.from.distance_to(b.p)
 	Spray.tail(self, Spray.SLUG, b.p + b.v.normalized() * minf(past, 7.0), b.v.angle(), 9.0, past - 8.0, g.time_played)
-	thing(10, b.p + b.v.normalized() * minf(past, 7.0), b.v.angle())
+	thing([10, 13, 14][posmod(int(past / 14.0), 3)], b.p + b.v.normalized() * minf(past, 7.0), b.v.angle())
 
 
 const THINGS := preload("res://art/things.png")  ## tools/gen_things.py. 물건마다 16방향
@@ -711,23 +720,27 @@ func _draw_mists() -> void:
 			draw_texture_rect_region(HALF, Rect2(at.round() - Vector2(24, 28), Vector2(48, 40)), Rect2(mini(7, int(t / life * 8.0)) * 48, 48 + (n + m.look) % 4 * 40, 48, 40))
 
 
-## 탄두 뒤로 피어 흩어지는 연기 덩이
+## 탄두 뒤로 피어 흩어지는 연기 덩이. 분사구가 지나온 자리에 그대로 남아서 꺾어 날아도 길을 따라 이어진다. back: 분사구까지
 func _wake(b: Dictionary, c: Color, back: float, n: int) -> void:
+	const STEP := 7.0
+	var way: Array = b.get_or_add("way", [])
 	var dir: Vector2 = b.v.normalized()
-	var past: float = b.from.distance_to(b.p) - back
-	for i in range(n - 1, -1, -1):
-		var far := back + i * 7.0 + fmod(past, 7.0)
-		if far > past + back:
-			continue
-		var k := far / (back + n * 7.0)
-		var no := int((past - far) / 7.0)
-		var at: Vector2 = b.p - dir * far + dir.orthogonal() * (posmod(no * 37, 5) - 2.0) * k * 1.6 - Vector2(0, k * 5.0)
-		_cloud(self, at, posmod(no, 4), 1 + int(k * 6.4), c)
+	var tip: Vector2 = b.p - dir * minf(back, b.from.distance_to(b.p))
+	if way.is_empty():
+		way.append(b.from)
+	while (way[-1] as Vector2).distance_to(tip) >= STEP and (tip - way[-1]).dot(dir) > 0.0:
+		way.append(way[-1] + ((tip - way[-1]) as Vector2).normalized() * STEP)
+	n = int(n * 7.0 / STEP)
+	var lead: float = (way[-1] as Vector2).distance_to(tip)
+	for i in range(maxi(1, way.size() - n), way.size()):
+		var k := (lead + (way.size() - 1 - i) * STEP) / (n * STEP)
+		var side := (way[i] - way[i - 1] as Vector2).normalized().orthogonal() * (posmod(i * 37, 5) - 2.0) * k * 1.8
+		_cloud(self, way[i] + side - Vector2(0, k * k * 6.0), posmod(i, 4), mini(7, int(k * 7.6)), Color(c, 1.0))
 
 
 ## 흙먼지와 연기 덩이 한 칸. k: 0 막 생김 ~ 7 거의 흩어짐
 func _cloud(on: CanvasItem, at: Vector2, look: int, k: int, c := Color.WHITE) -> void:
-	on.draw_texture_rect_region(THINGS, Rect2(at.round() - Vector2(20, 21), Vector2(40, 32)), Rect2(k * 40, 624 + look * 32, 40, 32), c)
+	on.draw_texture_rect_region(THINGS, Rect2(at.round() - Vector2(20, 21), Vector2(40, 32)), Rect2(k * 40, 720 + look * 32, 40, 32), c)
 
 
 ## 추진 불꽃
@@ -1199,9 +1212,9 @@ func _draw_fires() -> void:
 
 ## 굵은 납탄이 박히는 자리
 func thump(at: Vector2, angle: float) -> void:
-	hits.append({"p": at, "t": 0.0, "look": randi() % 2, "face": 1 if cos(angle) >= 0.0 else -1})
-	for i in 8:
-		part(at, Vector2.from_angle(angle + PI + randf_range(-0.9, 0.9)) * randf_range(60, 190), [Color("ffe8a0"), Color("c8ccd6"), Color("8a909c")][i % 3], 1.0, randf_range(0.12, 0.3), {"grav": 300.0})
+	hits.append({"p": at, "t": 0.0, "look": randi() % 2, "a": angle})
+	for i in 7:
+		part(at, Vector2.from_angle(angle + PI + randf_range(-1.1, 1.1)) * randf_range(60, 190), [Color("dfe5ec"), Color("9aa3b0"), Color("5c6472")][i % 3], 1.0 + float(i % 3 == 0), randf_range(0.2, 0.45), {"grav": 420.0})
 
 
 ## 눈결정 세 가지. 가장 작은 여섯 갈래부터
@@ -1983,16 +1996,15 @@ func _draw() -> void:
 			continue
 		if b.arrow:
 			var age: float = 1.0 + b.from.distance_to(b.p) / 700.0
-			Spray.tail(self, Spray.WARHEAD if b.has("burst") else Spray.ARROW, b.p, b.v.angle(), 27.0, b.from.distance_to(b.p) - 27.0, g.time_played)
 			Holds.arrow(self, b.p, b.v.angle(), 1, b.has("burst"), 1.0, Color.WHITE, age)
 			continue
 		if b.has("home") or b.has("ice"):  # 유도 미사일
-			_wake(b, Color("c4dcec") if b.has("ice") else Color("a8a29c"), 13.0, 9)
+			_wake(b, Color("d8ecfa") * 1.2 if b.has("ice") else Color("c8c2bc") * 1.15, 13.0, 9)
 			_exhaust(b, 11.0, b.has("ice"))
 			_shot(8 if b.has("ice") else 7, b.p, b.v.angle())
 			continue
 		if b.blast > 0.0:
-			_wake(b, Color("a8a29c"), 16.0, 10)
+			_wake(b, Color("c8c2bc") * 1.15, 16.0, 10)
 			_exhaust(b, 14.0, false)
 			_shot(6, b.p, b.v.angle())
 			continue
@@ -2086,7 +2098,7 @@ const RIDGE := preload("res://art/ridge.png")  ## tools/gen_ridge.py
 func _slab_up(at: Vector2, k: float, look: int, dir: float, c: CanvasItem = self) -> void:
 	var mat := 4 if g.backdrop.stage > 0 else 0
 	c.draw_set_transform(at.round(), 0.0, Vector2(dir, 1.0))
-	c.draw_texture_rect_region(THINGS, Rect2(-12, -18, 24, 22), Rect2(mini(4, int(k * 5.0)) * 24, 752 + (mat + look) * 22, 24, 22))
+	c.draw_texture_rect_region(THINGS, Rect2(-12, -18, 24, 22), Rect2(mini(4, int(k * 5.0)) * 24, 848 + (mat + look) * 22, 24, 22))
 	c.draw_set_transform(Vector2.ZERO)
 
 

@@ -121,12 +121,16 @@ def bomb(f):
     f.scratch(-6, -3, 10, 3, 6)
 
 
-def slug(f):
-    """슬러그탄: 앞이 뭉툭하고 옆에 홈이 파인 납덩이"""
-    f.poly([(-5.4, -3.0), (2.6, -3.0), (5.0, -2.0), (6.0, 0), (5.0, 2.0), (2.6, 3.0), (-5.4, 3.0)], SILVER, "cyl")
-    for u in (-3.8, -1.8, 0.2):
-        f.stroke((u, -2.9), (u + 0.9, 2.9), 0.45, "#3a4050")
-    f.box(-6.6, -2.4, -5.0, 2.4, Stuff("#b8b0a0", "cloth"), 0.2)
+def slug(turn):
+    """슬러그탄: 앞이 뭉툭하고 옆에 비스듬한 홈이 파인 납덩이. turn: 도는 정도 0~2"""
+    def draw(f):
+        f.poly([(-5.4, -3.2), (2.6, -3.2), (5.0, -2.2), (6.2, 0), (5.0, 2.2), (2.6, 3.2), (-5.4, 3.2)], SILVER, "cyl")
+        for i in range(4):
+            u = -5.6 + (i * 2.4 + turn * 0.8)
+            if u < 1.8:
+                f.stroke((u, -3.0), (u + 1.3, 3.0), 0.5, "#343a4a")
+        f.box(-6.8, -2.6, -5.0, 2.6, Stuff("#b8b0a0", "cloth"), 0.2)
+    return draw
 
 
 def buck(f):
@@ -145,7 +149,7 @@ def bottle_bomb(f):
     f.stroke((1.2, -5.0), (3.2, -7.4), 0.5, "#8a92a4", free=True)
 
 
-THINGS = [frag, molotov, lure, cryo, stun, round40, warhead, missile(REDP), missile(CYAN), bomb, slug, buck, bottle_bomb]
+THINGS = [frag, molotov, lure, cryo, stun, round40, warhead, missile(REDP), missile(CYAN), bomb, slug(0), buck, bottle_bomb, slug(1), slug(2)]
 
 
 DUST = [(58, 52, 50), (88, 80, 74), (120, 110, 100), (154, 143, 130)]

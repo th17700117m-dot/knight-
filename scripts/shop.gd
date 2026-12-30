@@ -16,6 +16,8 @@ var over_active := -1  ## 마우스가 올라간 액티브
 var peek := -1  ## 성능을 보여 줄 줄. 시프트를 누른 채 마우스를 올린, 이미 산 무기 하나뿐이다
 var scrolled := 0.0  ## 가진 것 목록을 내려 본 만큼
 var found := ""  ## 방금 알아낸 조합
+var waiting: Array[Callable] = []  ## 차례로 틀 연출. 부르면 ShopShow를 만들어 준다
+var showing: ShopShow
 
 
 func _ready() -> void:
@@ -40,6 +42,11 @@ func open() -> void:
 
 func close() -> void:
 	visible = false
+	waiting.clear()
+	showing = null
+	for c in get_children():
+		if c is ShopShow or c is EvolveShow:
+			c.queue_free()
 
 
 func _try(ok: bool, gold := false) -> void:
@@ -53,6 +60,134 @@ func _try(ok: bool, gold := false) -> void:
 	else:
 		Pointer.nope()
 	refresh()
+
+
+## 사고 나서 연출을 붙인다. first: 산 물건의 연출을 만들어 준다. 새로 켜진 조합과 풀린 진화의 연출이 그 뒤를 잇는다
+func _buy(act: Callable, first: Callable, gold := false) -> void:
+	var had := g.combos.duplicate()
+	var evos := _evos()
+	var show: ShopShow = first.call()  # 사기 전의 모습 그대로
+	var ok: bool = act.call()
+	_try(ok, gold)
+	if not ok:
+		show.free()
+		return
+	if show is ShowWeapon:
+		waiting.append(func(): return show)
+	else:
+		add_child(show)
+	for id in g.combos:
+		if not had.has(id):
+			waiting.append(_combo_show.bind(id))
+	var opened := _evos().filter(func(e): return not evos.has(e))
+	if opened.size():
+		waiting.append(_unlock_show.bind(opened))
+	if show is ShowWeapon:
+		_next()
+	elif waiting.size():
+		get_tree().create_timer(0.45).timeout.connect(_next)
+
+
+func _next() -> void:
+	if waiting.is_empty() or not visible or is_instance_valid(showing) and not showing.is_queued_for_deletion():
+		return
+	showing = waiting.pop_front().call()
+	showing.done.connect(func(): _next.call_deferred())
+	add_child(showing)
+
+
+## 지금 진화 칸이 열린 무기들
+func _evos() -> Array:
+	var out := []
+	for t in 2:
+		for id in TABS[t][2]:
+			if g.evo_open(TABS[t][1], id):
+				out.append([t, id])
+	return out
+
+
+## 진화가 한꺼번에 풀리면 첫 쪽을 펴고 그 칸들을, 하나만 풀렸으면 그 칸만
+func _unlock_show(opened: Array) -> ShopShow:
+	var show := ShowUnlock.new()
+	var list: Array = TABS[opened[0][0]][2]
+	var at := 0 if opened.size() > 1 else list.find(opened[0][1])
+	if tab != opened[0][0] or page != at / PER_PAGE:
+		tab = opened[0][0]
+		page = at / PER_PAGE
+		refresh()
+	for i in PER_PAGE:
+		var n := page * PER_PAGE + i
+		if n < list.size() and opened.has([tab, list[n]]):
+			show.rows.append(Vector2(10, 49 + i * 70))
+	return show
+
+
+## 조합마다 어울리는 빛깔: 어두운, 보통, 밝은, 불티 색
+const HUES := {
+	"fire": [Color("5a1a08"), Color("ef7a24"), Color("fff0b0"), ShopShow.GOLD], "ice": [Color("12305c"), Color("58b4ea"), Color("effcff"), ShopShow.BLUE],
+	"blood": [Color("3c0509"), Color("cc2a30"), Color("ffd8c4"), ShopShow.RED], "steel": [Color("3a2a10"), Color("d8a440"), Color("fff6cc"), ShopShow.GOLD],
+}
+const HUE_OF := {"inferno": "fire", "blaze": "fire", "carpet": "fire", "bait": "fire", "ice": "ice", "conduct": "ice", "battery": "ice", "vampire": "blood", "slaughter": "blood", "sepsis": "blood", "reaper": "blood", "retort": "blood"}
+
+
+func _combo_show(id: String) -> ShopShow:
+	var it: Dictionary = Data.SYNERGIES[id]
+	var show := ShowCombo.new()
+	for i in 2:
+		var part: String = it.need[i]
+		var card := Control.new()
+		card.size = ShowCombo.CARD
+		_face(card, {"kind": "perk" if Data.PERKS.has(part) else "active", "id": part, "tier": g.rank(part)}, true)
+		show.cards.append(card)
+		show.starts.append(Vector2([-110, 750][i], 290))
+	var hue: Array = HUES[HUE_OF.get(id, "steel")]
+	show.tones.assign(hue.slice(0, 3))
+	show.tone = hue[3]
+	var big := Control.new()
+	big.size = ShowCombo.BIG
+	big.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var r := Rect2(Vector2.ZERO, ShowCombo.BIG)
+	Ui.panel(big, r.grow(3), Color(0.03, 0.025, 0.02), hue[1])
+	Ui.panel(big, r, (hue[0] as Color).lerp(Color("14100c"), 0.45), hue[2])
+	Ui.label(big, Rect2(0, 8, r.size.x, 14), "조합", (hue[1] as Color).lightened(0.25), Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_CENTER)
+	Ui.label(big, Rect2(0, 24, r.size.x, 24), it.name, hue[2], Ui.FONT, 16, HORIZONTAL_ALIGNMENT_CENTER)
+	Ui.label(big, Rect2(10, 53, r.size.x - 20, 28), it.desc, Ui.TEXT, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_CENTER, true)
+	show.whole = big
+	return show
+
+
+func _weapon_show(kind: String, id: String, gold: bool) -> ShopShow:
+	var show := ShowWeapon.new()
+	show.id = id
+	show.title = g.item(kind, id).name
+	show.gold = gold
+	return show
+
+
+func _item_show(id: String, y: int, gold := false) -> ShopShow:
+	var show := ShowItem.new()
+	show.id = id
+	show.at = Vector2(48, y + 33)
+	if not gold:
+		show.pay()
+	return show
+
+
+## 산 카드가 그대로 떠올라 가진 것 목록으로 들어간다
+func _card_show(o: Dictionary, r: Rect2) -> ShopShow:
+	var show := ShowCard.new()
+	show.from = r
+	show.face = Control.new()
+	show.face.size = r.size
+	_face(show.face, o)
+	if o.kind == "curse":
+		show.gore = true
+		show.tone = ShopShow.RED
+	else:
+		show.tint = Data.TIER_COLORS[int(o.tier)]
+		show.tone = [ShopShow.GOLD, ShopShow.GOLD, ShopShow.BLUE, ShopShow.BLUE, ShopShow.RED, ShopShow.GOLD][int(o.tier)]
+		show.pay()
+	return show
 
 
 func refresh() -> void:
@@ -219,8 +354,10 @@ func _bestiary() -> void:
 func _odds() -> void:
 	var c := Data.tier_chances(g.night)
 	for i in c.size():
-		Ui.label(root, Rect2(414 + i * 36, 26, 36, 16), "%d%%" % roundi(c[i]),
-			Data.TIER_COLORS[i] if c[i] > 0.0 else Color("5e636b"), Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_RIGHT)
+		var x := 354 + i * 47
+		var on: bool = c[i] > 0.0
+		Ui.label(root, Rect2(x, 26, 24, 16), Data.TIERS[i], Data.TIER_COLORS[i] if on else (Data.TIER_COLORS[i] as Color).darkened(0.45), Ui.FONT, Ui.SIZE)
+		Ui.label(root, Rect2(x + 18, 26, 27, 16), "%d%%" % roundi(c[i]), Ui.TEXT if on else Color("5e636b"))
 
 
 ## 마우스가 올라간 무기 줄 번호. 없으면 -1
@@ -252,11 +389,13 @@ func _row(y: int, kind: String, id: String, stats := false) -> void:
 	if stats:
 		_stats(Vector2(88, y + 3), g.weapon_stats(kind, id))
 	else:
-		var up := 6 if evo else 0  # 아래에 진화 칸이 들어갈 자리
+		var up := 6 if evo or star else 0  # 아래에 진화 칸이 들어갈 자리
 		Ui.label(root, Rect2(88, y + 9 - up, 170, 14), it.name, Ui.GOLD if star else Ui.TEXT if have else Color("a4a9b1"), Ui.FONT)
 		if evo:
 			_evo(y + 46, kind, id)
-		Ui.label(root, Rect2(88, y + 26 - int(up * 1.5), 172, 30), it.desc, Ui.TEXT if have else Ui.DIM, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_LEFT, true)
+		Ui.label(root, Rect2(88, y + 26 - int(up * 1.5) - (4 if it.has("gain") else 0), 172, 30), it.desc, Ui.TEXT if have else Ui.DIM, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_LEFT, true)
+		if it.has("gain"):
+			_gain(Vector2(88, y + 36), it.gain)
 	var shelf := Slab.lay(root, Rect2(14, y + 4, 68, 58), 0.4)
 	if star:
 		shelf.corner = Ui.GOLD
@@ -305,36 +444,43 @@ func _row(y: int, kind: String, id: String, stats := false) -> void:
 		var open := g.unlocked(kind, id)
 		var early := kind == "pet" and not g.pet_day(id)
 		Ui.button(root, Rect2(260, y + 12, 48, 19), "   %d일째" % Data.PET_DAYS[Data.PET_ORDER.find(id)] if early else ("%d$" if open else "   %d$") % it.price,
-			func(): _try(g.buy_with_cash(kind, id)), Ui.CASH, open and g.dollars >= it.price, true)
+			func(): _buy(func(): return g.buy_with_cash(kind, id), _weapon_show.bind(kind, id, false) if kind in ["weapon", "melee"] else _item_show.bind(id, y)), Ui.CASH, open and g.dollars >= it.price, true)
 		if not open:
 			_lock(Vector2(264, y + 17))
 		Ui.button(root, Rect2(260, y + 34, 48, 19), "%dG" % it.gold,
-			func(): _try(g.buy_with_gold(kind, id), true), Ui.GOLD, Save.gold >= it.gold, true)
+			func(): _buy(func(): return g.buy_with_gold(kind, id), _weapon_show.bind(kind, id, true) if kind in ["weapon", "melee"] else _item_show.bind(id, y, true), true), Ui.GOLD, Save.gold >= it.gold, true)
 
 
-## 진화 칸: 달러는 차례가 와야, 골드는 중간 보스를 잡아야 열린다
+## 진화해서 얻은 효과. 띄어쓰기에서 줄을 바꾸고, [ ] 안의 조작 키는 색을 달리한다
+func _gain(at: Vector2, text: String) -> void:
+	var line := [["진화효과: ", Color("c58bff")]]
+	var used := _width(line[0][0])
+	var key := false
+	for word in text.split(" "):
+		if used + _width(word) > 174.0:
+			_line(root, at, line)
+			at.y += 12
+			line = []
+			used = 0.0
+		key = key or word.begins_with("[")
+		line.append([word + " ", Ui.HOT if key else Ui.TEXT])
+		key = key and not word.ends_with("]")
+		used += _width(word + " ")
+	_line(root, at, line)
+
+
+## 진화 칸. 차례가 와야 자물쇠가 풀린다
 func _evo(y: int, kind: String, id: String) -> void:
-	var next := g.item(kind, id + "2")
+	var price: int = g.item(kind, id + "2").evo
 	var turn := g.evo_turn(kind, id)
 	Ui.label(root, Rect2(88, y, 30, 17), "진화", Ui.GOLD, Ui.FONT, Ui.SIZE)
-	var x := 116.0
-	if turn or not g.early.has(id):
-		Ui.button(root, Rect2(x, y, 52, 17), ("%d$" if turn else "   %d$") % next.evo, _evolve.bind(kind, id, false), Ui.CASH, turn and g.dollars >= int(next.evo), true)
-		if not turn:
-			_lock(Vector2(x + 4, y + 4))
-		x += 56.0
-	if not (turn or g.early.has(id)):
-		return
-	var price := Data.evo_gold(next)
-	if g.evo_gold_left() > 0:
-		Ui.button(root, Rect2(x, y, 46, 17), "%dG" % price, _evolve.bind(kind, id, true), Ui.GOLD, Save.gold >= price, true)
-	elif g.gold_evos < Data.EVO_LINES.size():
-		_lock(Vector2(x + 2, y + 4))
-		Ui.label(root, Rect2(x + 12, y, 90, 17), Data.EVO_LINES[g.gold_evos], Ui.DIM, Ui.FONT, Ui.SIZE)
+	Ui.button(root, Rect2(116, y, 52, 17), ("%d$" if turn else "   %d$") % price, _evolve.bind(kind, id), Ui.CASH, turn and g.dollars >= price, true)
+	if not turn:
+		_lock(Vector2(120, y + 4))
 
 
-func _evolve(kind: String, id: String, gold: bool) -> void:
-	if not g.evolve(kind, id, gold):
+func _evolve(kind: String, id: String) -> void:
+	if not g.evolve(kind, id):
 		Pointer.nope()
 		return
 	g.save_run()
@@ -431,31 +577,34 @@ func _daily(y: int, id: String) -> void:
 		text = "보유 중"
 	elif not g.can_buy_daily(id):
 		text = "불가"
-	Ui.button(root, Rect2(260, y + 27, 48, 19), text, func(): _try(g.buy_daily(id)), Ui.CASH, g.can_buy_daily(id) and g.dollars >= price, true)
+	Ui.button(root, Rect2(260, y + 27, 48, 19), text, func(): _buy(func(): return g.buy_daily(id), _item_show.bind(id, y)), Ui.CASH, g.can_buy_daily(id) and g.dollars >= price, true)
 
 
 ## 위험한 거래: 공짜지만 대가가 있다
 func _curse(r: Rect2, i: int, id: String) -> void:
+	_curse_face(root, r, id)
+	var x := r.position.x
+	var y := r.position.y
+	Ui.button(root, Rect2(x + 35, y + 49, 80, 16), "계약", func():
+		var o := g.offers[i].duplicate()
+		_buy(func(): return g.buy_offer(i), _card_show.bind(o, r))
+		Sfx.play("roar", 0.3), Color("ff5a50"), true, true)
+	_padlock(i, Rect2(x + 118, y + 48, 18, 18))
+
+
+func _curse_face(on: Node, r: Rect2, id: String) -> void:
 	var it: Dictionary = Data.CURSES[id]
 	var art := GoreCard.new()
-	root.add_child(art)
+	on.add_child(art)
 	art.position = r.position
 	art.size = r.size
 	var x := r.position.x
 	var y := r.position.y
 	var bad: String = "대신 " + it.bad
 	var up := 5 if _width(bad) > r.size.x - 8.0 else 0  # 대가가 길면 위로 올리고 두 줄로 적는다
-	Ui.label(root, Rect2(x, y + 9 - up, r.size.x, 14), it.name, Color("ff5a50"), Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_CENTER)
-	Ui.label(root, Rect2(x, y + 23 - up - up / 5, r.size.x, 12), it.good, Ui.TEXT, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_CENTER)
-	Ui.label(root, Rect2(x + 4, y + (27 if up else 35), r.size.x - 8, 22 if up else 12), bad, Color("e08a80"), Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_CENTER, up > 0).add_theme_constant_override("line_spacing", -2)
-	Ui.button(root, Rect2(x + 35, y + 49, 80, 16), "계약", func():
-		_try(g.buy_offer(i))
-		Sfx.play("roar", 0.3)
-		var splash := GoreCard.new()
-		splash.burst = true
-		splash.size = Vector2(640, 360)
-		add_child(splash), Color("ff5a50"), true, true)
-	_padlock(i, Rect2(x + 118, y + 48, 18, 18))
+	Ui.label(on, Rect2(x, y + 9 - up, r.size.x, 14), it.name, Color("ff5a50"), Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_CENTER)
+	Ui.label(on, Rect2(x, y + 23 - up - up / 5, r.size.x, 12), it.good, Ui.TEXT, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_CENTER)
+	Ui.label(on, Rect2(x + 4, y + (27 if up else 35), r.size.x - 8, 22 if up else 12), bad, Color("e08a80"), Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_CENTER, up > 0).add_theme_constant_override("line_spacing", -2)
 
 
 func _card(i: int) -> void:
@@ -469,6 +618,27 @@ func _card(i: int) -> void:
 	if o.kind == "curse":
 		_curse(r, i, id)
 		return
+	var x := r.position.x
+	var y := r.position.y
+	var face := Control.new()
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	face.position = r.position
+	face.size = r.size
+	root.add_child(face)
+	_face(face, o)
+	Ui.button(root, Rect2(x + 88, y + 48, 56, 19), "%d$" % o.price, func():
+		var was := o.duplicate()
+		_buy(func(): return g.buy_offer(i), _card_show.bind(was, r)), Ui.CASH, g.dollars >= int(o.price))
+	_padlock(i, Rect2(x + 69, y + 48, 18, 19))
+
+
+## 카드의 앞면. plain: 가진 것과 견주지 않고 그 카드만 보인다 (조합 연출)
+func _face(on: Control, o: Dictionary, plain := false) -> void:
+	var r := Rect2(0, 0, 150, 71)
+	var id: String = o.id
+	if o.kind == "curse":
+		_curse_face(on, r, id)
+		return
 	var tier := int(o.tier)
 	var col: Color = Data.TIER_COLORS[tier]
 	var it: Dictionary = Data.PERKS[id] if o.kind == "perk" else Data.ACTIVES[id]
@@ -476,30 +646,27 @@ func _card(i: int) -> void:
 	var desc := ""
 	var owned := false
 	if o.kind == "active":
-		owned = g.has_active(id)
+		owned = not plain and g.has_active(id)
 		kind = "액티브"
 		desc = Data.active_desc(id, tier, g.rank(id) if owned else -1)
 	else:
-		owned = it.has("tier") and g.perk(id) > 0.0
-		desc = Data.perk_desc(id, tier, int(g.perk(id)))
+		owned = not plain and it.has("tier") and g.perk(id) > 0.0
+		desc = Data.perk_desc(id, tier, 0 if plain else int(g.perk(id)))
 	# 사면 조합이 완성되는 카드. 아직 모르는 조합이면 물음표만 보인다
-	for s in Data.SYNERGIES if g.combos.size() < Data.COMBO_MAX else {}:
+	for s in Data.SYNERGIES if g.combos.size() < Data.COMBO_MAX and not plain else {}:
 		var need: Array = Data.SYNERGIES[s].need
 		if need.has(id) and not g.synergy(s) and need.all(func(p): return p == id or g.has_part(p)):
 			kind = "조합: " + (Data.SYNERGIES[s].name if Save.codex.has(s) else "???")
-	Ui.panel(root, r, Color(col.darkened(0.84), 0.9), Color(col, 0.75))
-	var x := r.position.x
-	var y := r.position.y
-	Ui.label(root, Rect2(x + 8, y + 5, 90, 16), it.name, col, Ui.FONT)
+	Ui.panel(on, r, Color(col.darkened(0.84), 0.9), Color(col, 0.75))
+	var x := 0.0
+	var y := 0.0
+	Ui.label(on, Rect2(x + 8, y + 5, 90, 16), it.name, col, Ui.FONT)
 	if owned:  # 이미 가진 스킬
 		var w := Ui.FONT.get_string_size(it.name, HORIZONTAL_ALIGNMENT_LEFT, -1, Ui.SIZE).x
-		Ui.label(root, Rect2(x + 9 + w, y + 5, 60, 16), "(업그레이드)", col, Ui.FONT, Ui.SIZE)
-	Ui.label(root, Rect2(x + 82, y + 5, 60, 16), Data.TIERS[tier], col, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_RIGHT)
-	Ui.label(root, Rect2(x + 8, y + 21, 136, 26), desc, Ui.TEXT, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_LEFT, true)
-	Ui.label(root, Rect2(x + 8, y + 49, 74, 18), kind, Ui.GOLD if kind.begins_with("조합") else Ui.DIM, Ui.FONT, Ui.SIZE)
-	Ui.button(root, Rect2(x + 88, y + 48, 56, 19), "%d$" % o.price,
-		func(): _try(g.buy_offer(i)), Ui.CASH, g.dollars >= int(o.price))
-	_padlock(i, Rect2(x + 69, y + 48, 18, 19))
+		Ui.label(on, Rect2(x + 9 + w, y + 5, 60, 16), "(업그레이드)", col, Ui.FONT, Ui.SIZE)
+	Ui.label(on, Rect2(x + 82, y + 5, 60, 16), Data.TIERS[tier], col, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_RIGHT)
+	Ui.label(on, Rect2(x + 8, y + 21, 136, 26), desc, Ui.TEXT, Ui.FONT, Ui.SIZE, HORIZONTAL_ALIGNMENT_LEFT, true)
+	Ui.label(on, Rect2(x + 8, y + 49, 74, 18), kind, Ui.GOLD if kind.begins_with("조합") else Ui.DIM, Ui.FONT, Ui.SIZE)
 
 
 const LOCK_ON: Array[String] = [
