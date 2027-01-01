@@ -330,9 +330,9 @@ func _arm_window() -> void:
 		for i in have.size():
 			var id: String = have[i]
 			var mine: bool = g.slots.has(id) if part[1] == "weapon" else g.melee_id == id
-			var title: String = g.item(part[1], id).name + (" (내 것)" if mine else "")
+			var title: String = g.item(part[1], id).name + (" (주인공)" if mine else "")
 			if _width(title) > 86.0:  # 긴 이름은 띄어쓰기를 줄여 칸에 맞춘다
-				title = title.replace(" (내 것)", "(내 것)")
+				title = title.replace(" (주인공)", "(주인공)")
 			var at := Vector2(188 + (i % 4) * 95, y + (i / 4) * 26)
 			Ui.button(root, Rect2(at, Vector2(91, 22)), title, func():
 				_try(g.give_ally(part[1], id)), Ui.GOLD if part[3] == id else Ui.TEXT, not mine, true)
