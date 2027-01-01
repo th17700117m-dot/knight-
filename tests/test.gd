@@ -658,6 +658,8 @@ func _combat_rules() -> void:
 	m.input.fire = false
 	check(m.nades.size() == 3 and m.actives[0].cd > 0.0, "눌러서 수류탄을 던진다")
 	m._gain("perk", "demo", 3)
+	check(m.discover().is_empty(), "수류탄이 일반이면 조합이 아니다")
+	m.ranks.grenade = 3
 	check(m.discover() == ["carpet"] and Save.codex.has("carpet") and m.discover().is_empty(), "만든 조합은 도감에 한 번 오른다")
 	m.zombies.clear()
 	m.player.reload_t = 0.0
