@@ -302,7 +302,7 @@ func _arm_window() -> void:
 	var shade := Ui.panel(root, Ui.FULL, Color(0.02, 0.02, 0.025, 0.75), Color(0, 0, 0, 0))
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	(Ui.panel(root, Rect2(60, 34, 520, 292)).get_theme_stylebox("panel") as Plate).gore = true
-	Ui.label(root, Rect2(76, 42, 200, 18), "생존자에게 무기 주기", Ui.TEXT, Ui.FONT)
+	Ui.label(root, Rect2(76, 42, 200, 18), "생존자 무기", Ui.TEXT, Ui.FONT)
 	Ui.panel(root, Rect2(76, 66, 96, 104), Color("33383e"), Color("4a5058"))
 	var who := TextureRect.new()
 	who.texture = Art.cut("survivor", Hitbox.SETS.survivor.bare + Hitbox.SETS.survivor.idle, Vector2(72, 72))
