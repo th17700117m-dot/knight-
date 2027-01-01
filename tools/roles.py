@@ -445,19 +445,35 @@ def straps(col):
 
 
 def box_pack(col, label):
-    """배달 기사의 커다란 네모 가방"""
+    """배달 기사의 커다란 네모 가방. 천 가방이라 등으로 깔고 누우면 납작하게 눌리고, 엎어지면 위로 푹 주저앉는다"""
     def f(m, seed, i=0):
         on = torso(m)
-        mt = Mat(col, G.stains(0.14), seed=seed)
-        a, b, c, d = on(-0.28, -4), on(-0.28, -17), on(0.86, -17), on(0.86, -4)
-        m.c.poly([a, b, c, d], mt, 0.8)
-        lo, hi = tuple(ramp(col)[0]), tuple(ramp(col)[4])
-        m.c.line(b, a, hi)
-        m.c.line(c, d, lo)
-        m.c.line(on(-0.1, -4), on(-0.1, -17), lo)
-        m.c.poly([on(0.12, -7), on(0.12, -15), on(0.62, -15), on(0.62, -7)], Mat(label, spread=0.4), 0.8)
-        x, y = on(0.2, -14.5)
-        write(m, (x, y + 0.6), "TH", "#20242c")
+        tip = m.c.turned[1] if m.c.turned else 0.0  # 1 엎드림, -1 등으로 누움
+        squash, sag = max(0.0, -tip), max(0.0, tip)
+        deep = 12.5 - 7.0 * squash - 4.5 * sag
+        slip = 0.1 * sag  # 엎어지면 목 쪽으로 흘러내린다
+        top, low = -0.26 - 0.12 * squash - slip, 0.84 + 0.14 * squash - slip
+
+        def q(k, v):
+            """k: 가방 위(0)에서 아래(1), v: 등(0)에서 바깥(1)"""
+            return on(top + (low - top) * k, -4.0 - deep * v)
+        mt, lid = Mat(col, G.layers(G.folds(3, 0.8), G.stains(0.14)), seed=seed), Mat(col, G.stains(0.1), seed=seed + 3)
+        tone = [tuple(t) for t in ramp(col)]
+        belly = 1.0 + 0.1 * squash + 0.05 * sag  # 눌린 만큼 옆이 불룩하다
+        m.c.poly([q(0.0, 0), q(0.0, 0.86), q(0.05, 1.0), q(0.5, belly), q(0.93, 1.0), q(1.0, 0.88), q(1.0, 0)], mt, 0.8)
+        m.c.poly([q(-0.03, 0), q(-0.03, 0.9), q(0.03, 1.06), q(0.19, 1.05), q(0.17, 0)], lid, 1.0)  # 덮개
+        m.c.line(q(0.2, 0.02), q(0.22, 0.98), tone[0])
+        m.c.line(q(0.01, 0.1), q(0.01, 0.84), tone[4])
+        m.c.line(q(0.86, 0.06), q(0.86, 0.92), "#c8ccb4")  # 밑단의 반사 띠
+        m.c.line(q(0.92, 0.06), q(0.92, 0.9), tone[0])
+        if deep > 9.5:
+            m.c.poly([q(0.32, 0.2), q(0.32, 0.86), q(0.76, 0.86), q(0.76, 0.2)], Mat(label, spread=0.4), 0.8)
+            x, y = q(0.4, 0.8)
+            write(m, (x, y + 0.4), "TH", "#20242c")
+        else:  # 구겨져서 이름표가 접혔다
+            m.c.poly([q(0.34, 0.3), q(0.3, 0.8), q(0.72, 0.74), q(0.74, 0.34)], Mat(label, G.folds(3), spread=0.5, seed=seed), 0.8)
+            m.c.line(q(0.28, 0.5), q(0.8, 0.6), tone[0])
+            m.c.line(q(0.5, 0.06), q(0.62, 0.3), tone[1])
     return f
 
 

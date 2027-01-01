@@ -328,8 +328,11 @@ func _set_level(kind: String, id: String, n: int) -> void:
 		_:
 			if n <= 0:
 				g.perks.erase(id)
+				g.ranks.erase(id)
 			else:
 				g.perks[id] = float(n)
+				if kind == "능력치":  # 연습장의 능력치는 신화로 친다
+					g.ranks[id] = 5
 	fill()
 
 

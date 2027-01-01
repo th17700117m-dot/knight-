@@ -10,7 +10,6 @@ var from := Rect2()
 var to := Vector2(478, 240)
 var tone := GOLD
 var tint := Color.WHITE
-var gore := false
 var landed := false
 
 
@@ -22,9 +21,6 @@ func _ready() -> void:
 		add_child(face)
 		settle(face)
 	var mid := from.get_center()
-	if gore:
-		for i in 46:
-			bit(mid + Vector2(randf_range(-60, 60), randf_range(-28, 28)), Vector2.from_angle(randf() * TAU) * randf_range(30, 260), randf_range(0.35, 0.9), {"kind": "blood", "g": 620.0})
 	for i in 26:  # 네 변에서 튄다
 		var side := randi() % 4
 		var u := randf()
@@ -57,8 +53,7 @@ func _step(_dt: float) -> void:
 	if t >= HOLD + FLY and not landed and from.size.x > 0.0:
 		landed = true
 		sparks(to, 12, 90.0, tone)
-		if not gore:
-			Sfx.play("ready", 1.25, 0.0)
+		Sfx.play("ready", 1.25, 0.0)
 	if t > HOLD + FLY + 0.75:
 		end()
 

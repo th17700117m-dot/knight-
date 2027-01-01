@@ -498,6 +498,7 @@ const CURSES := {
 	"jam": {"name": "폭주", "good": "장전 속도 +60%", "bad": "탄창 용량 절반"},
 	"over": {"name": "과부하", "good": "액티브 대기 시간 절반", "bad": "최대 체력 -30%"},
 }
+const COMBO_TIER := 3  ## 조합은 재료가 모두 영웅 등급 이상이어야 켜진다
 const CURSE_FROM := 3
 const CURSE_CHANCE := 0.12
 const CURSE_REST := 5  ## 한 번 뜨면 이만큼은 안 뜬다

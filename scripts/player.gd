@@ -536,8 +536,8 @@ func _shoot(g: Game, w: Dictionary, power := 0.0) -> void:
 			fire_cd = 0.4
 		else:
 			volley = 0
-	var last: bool = ammo[weapon] == 0 and g.perk("last") > 0.0
-	var dmg: float = w.dmg * g.damage_mult() * _shot_mult(g)
+	var last: bool = ammo[weapon] == 0 and g.perk("last") > 0.0 and not w.has("arrow")
+	var dmg: float = w.dmg * g.damage_mult() * _shot_mult(g, w.has("arrow"))
 	if power > 0.0:
 		ammo[weapon] = maxi(0, int(ammo[weapon]) - int(4.0 * power))
 		if power >= 1.0:
@@ -616,9 +616,9 @@ func _kickback(g: Game, w: Dictionary) -> void:
 	g.cam_kick -= Vector2.from_angle(aim) * float(w.recoil) * 0.5
 
 
-## 첫 탄환과 회피 사격
-func _shot_mult(g: Game) -> float:
-	var out := (1.0 + g.share("opening") if opening > 0 else 1.0) * (1.0 + g.share("rollshot") if rolled_t > 0.0 else 1.0)
+## 첫 탄환과 회피 사격. 쏠 때마다 장전하는 활에는 첫 탄환이 안 붙는다
+func _shot_mult(g: Game, arrow := false) -> float:
+	var out := (1.0 + g.share("opening") if opening > 0 and not arrow else 1.0) * (1.0 + g.share("rollshot") if rolled_t > 0.0 else 1.0)
 	opening -= 1
 	return out
 

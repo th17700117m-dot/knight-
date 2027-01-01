@@ -1989,6 +1989,20 @@ func _hit(g: Game, z: Zombie, part := "body", more := {}) -> float:
 	return had - z.hp
 
 
+## 조합의 재료를 켜질 만큼 올린다
+func _forge(g: Game, combo: String) -> void:
+	for id in Data.SYNERGIES[combo].need:
+		if Data.ACTIVES.has(id):
+			if not g.has_active(id):
+				g._gain("active", id, 3)
+			g.ranks[id] = 3
+		else:
+			g.perks[id] = maxf(g.perk(id), 1.0)
+			g.ranks[id] = 3
+			while not g.has_part(id):
+				g.perks[id] += 1.0
+
+
 func _dummy(g: Game, id := "walker", at := 700.0) -> Zombie:
 	var z := g.add_zombie(id, at)
 	z.d = 36.0
@@ -2337,6 +2351,7 @@ func _sixty_rules() -> void:
 	_near(_hit(g, _dummy(g, "armor")), 10.0 * 1.25 * 0.3, "철갑탄과 거물 사냥꾼")
 	_near(_hit(g, _dummy(g, "boss")), 12.5, "보스에게 거물 사냥꾼")
 	g._gain("perk", "pierce")
+	_forge(g, "sabot")
 	_near(_hit(g, _dummy(g, "armor")), 12.5, "완전 관통")
 	g.free()
 
@@ -2363,13 +2378,17 @@ func _sixty_rules() -> void:
 	var had := z.hp
 	for i in 200:
 		z.tick(dt, g)
+	check(not g.synergy("sepsis"), "재료가 희귀면 조합이 안 켜진다")
+	g._gain("perk", "poison")
+	check(not g.synergy("sepsis"), "하나만 영웅이어도 안 켜진다")
+	g._gain("perk", "bleed")
 	check(g.synergy("sepsis"), "패혈증")
 	_near(had - z.hp, 2.0 * 1.15, "출혈은 20%가 다 들어간다")
 	_hit(g, z)
 	had = z.hp
 	for i in 96:
 		z.tick(dt, g)
-	_near(had - z.hp, 2.0 * 1.15, "패혈증은 1.5초 만에 다 들어간다")
+	_near(had - z.hp, 3.5 * 1.22, "패혈증은 1.5초 만에 다 들어간다")
 	g.free()
 
 	g = fresh.call()
@@ -2387,12 +2406,13 @@ func _sixty_rules() -> void:
 	check(z.down <= 0.0, "느려지기만 한다")
 	z.x = 900.0
 	g._gain("perk", "shove")
+	_forge(g, "ice")
 	_hit(g, z)
 	check(z.down > 0.0 and not z.crawl, "빙판: 넘어진다")
 	z.down = 0.0
 	_hit(g, z)
 	check(z.down <= 0.0, "빙판은 5초에 한 번")
-	g._gain("perk", "shock")
+	_forge(g, "conduct")
 	var other := _dummy(g, "walker", 930.0)
 	had = other.hp
 	_hit(g, z)
@@ -2437,6 +2457,7 @@ func _sixty_rules() -> void:
 	g._gain("gear", "roll")
 	g._gain("perk", "rollshot")
 	g._gain("perk", "near")
+	_forge(g, "ambush")
 	g.input.dash = true
 	p.tick(dt, g)
 	g.input.dash = false
@@ -2450,7 +2471,7 @@ func _sixty_rules() -> void:
 		p.ammo.rifle = 9
 		g.bullets.clear()
 		p._gun(0.0, g, Data.WEAPONS.rifle)
-		check(is_equal_approx(g.bullets[0].dmg, 18.0 * 1.4) and g.bullets[0].has("crit") == want, "기습 사격은 첫 발만 치명타")
+		check(is_equal_approx(g.bullets[0].dmg, 18.0 * 1.8) and g.bullets[0].has("crit") == want, "기습 사격은 첫 발만 치명타")
 	g.input.fire = false
 	g._gain("perk", "swap")
 	g.swap_t = 0.0
@@ -2485,6 +2506,7 @@ func _sixty_rules() -> void:
 	g.melee_hit()
 	check(z.dead and is_equal_approx(p.hp, 53.0) and g.next_cut, "피의 칼날")
 	_near(g.melee_rate(), 1.03 * 1.3, "무쌍")
+	_forge(g, "slaughter")
 	z = _dummy(g, "walker", p.x + 30.0)
 	z.d = p.d
 	had = z.hp
@@ -2526,7 +2548,7 @@ func _sixty_rules() -> void:
 	p.iframe = 0.0
 	g.hurt_player(10.0, z.x, z)
 	_near(had - z.hp, 30.0, "가시 갑옷")
-	g._gain("perk", "demo")
+	_forge(g, "retort")
 	p.iframe = 0.0
 	g.hurt_player(10.0, z.x, z)
 	check(z.down > 0.0, "반격 충격")
@@ -2636,7 +2658,7 @@ func _sixty_rules() -> void:
 	g._gain("curse", "over")
 	_near(g.active_cd("sentry"), 14.0, "과부하")
 	_near(g.max_hp(), 70.0, "과부하 체력")
-	g._gain("perk", "drill")
+	_forge(g, "battery")
 	g._use("sentry")
 	check(g.sentries.size() == 2, "이중 포탑")
 	z = _dummy(g, "boss")
@@ -2652,6 +2674,7 @@ func _sixty_rules() -> void:
 	had = z.hp
 	g.explode(Vector2(z.x, z.d), 60.0, 10.0)
 	one = had - z.hp
+	_forge(g, "bait")
 	z.lured = true
 	z.down = 0.0
 	had = z.hp
@@ -2663,6 +2686,7 @@ func _sixty_rules() -> void:
 	g._gain("perk", "fire")
 	z = _dummy(g)
 	z.ignite(3.0, 1.0)
+	_forge(g, "blaze")
 	_near(_hit(g, z), 13.0, "불바다")
 	# 빔류와 화염방사기에는 속성이 안 붙는다. 썬더 캐논은 빔이 아니다
 	for id in ["cold", "poison", "bleed", "shock"]:
@@ -2685,11 +2709,12 @@ func _sixty_rules() -> void:
 	g.combos.clear()
 	g._gain("perk", "aimed")
 	g._gain("perk", "crit", 3)
+	_forge(g, "keen")
 	var crits := 0
 	for i in 3000:
 		z.burn = 0.0
 		z.hp = 50000.0
-		crits += int(_hit(g, z, "head") > 30.0)
+		crits += int(_hit(g, z, "head") > 50.0)
 	check(absf(crits / 3000.0 - 0.3) < 0.04, "급소 저격 (%d)" % crits)
 	g._gain("curse", "jam")
 	check(g.mag_size("pistol") == 6 and is_equal_approx(g.reload_mult(), 1.0 / 1.6) and g.mag_size("rpg") == 1, "폭주")
@@ -2810,7 +2835,10 @@ func _sixty_rules() -> void:
 	for id in Data.SYNERGIES:
 		for need in Data.SYNERGIES[id].need:
 			if Data.PERKS.has(need):
-				g.perks[need] = 1.0
+				g.perks[need] = float(Data.PERKS[need].get("max", 1.0))
+				g.ranks[need] = 3
+			elif g.has_active(need):
+				g.ranks[need] = 3
 		g.discover()
 	var lit := g.combos.duplicate()
 	check(lit.size() == 5 and Data.SYNERGIES.keys().filter(func(id): return g.synergy(id)).size() == 5, "조합은 다섯 개까지")
@@ -3001,6 +3029,7 @@ func _show_rules() -> void:
 	g.night = 4
 	g.dollars = 99999
 	g._gain("perk", "fire", 0)
+	g._gain("perk", "fire", 0)
 	g.offers.assign([g._offer("boom", 0), g._offer("crit", 0), g._offer("rate", 0), {}])
 	g.shop.open()
 	var kinds := func(): return g.shop.get_children().filter(func(c): return c is ShopShow and not c.is_queued_for_deletion()).map(func(c): return c.get_script().get_global_name())
@@ -3014,6 +3043,15 @@ func _show_rules() -> void:
 	g.shop.showing.t += 1.0
 	g.shop.showing.skip()
 	check(g.shop.showing.is_queued_for_deletion(), "한 번 더 누르면 닫힌다")
+	# 계약은 전용 연출이 뜨고, 누르면 차례로 넘어간다
+	g.offers[3] = {"kind": "curse", "id": "bone", "tier": 0, "price": 0}
+	g.shop._buy(func(): return g.buy_offer(3), g.shop._card_show.bind(g.offers[3].duplicate(), Rect2(480, 118, 150, 71)))
+	var deal: Array = g.shop.get_children().filter(func(c): return c is ShowPact)
+	check(deal.size() == 1 and g.curses == ["bone"], "계약 연출")
+	for i in 3:
+		deal[0].skip()
+		deal[0]._process(0.01)
+	check(deal[0].is_queued_for_deletion(), "세 번 누르면 닫힌다")
 	g.shop._buy(func(): return false, g.shop._weapon_show.bind("weapon", "smg", false))
 	check(not kinds.call().has(&"ShowWeapon") and g.shop.waiting.is_empty(), "못 사면 연출도 없다")
 	for id in Data.MELEE_ORDER.slice(0, -1):
@@ -3244,6 +3282,20 @@ func _guard_rules() -> void:
 				if g.bullets.size():
 					miss = minf(miss, Geometry2D.get_closest_point_to_segment(to, was, g.bullets[0].p).distance_to(to))
 			check(miss < 9.0, "%s: %d 거리에서 겨눈 자리로 떨어진다 (%.1f)" % [id, far_at, miss])
+	# 화살은 빔류다: 속성, 도탄, 관통탄, 마지막 탄환, 조합이 안 붙는다
+	for id in ["cold", "poison", "bleed", "shock", "fire", "bounce", "pierce", "last", "opening", "aimed", "crit"]:
+		g.perks[id] = 3.0
+	g.bullets.clear()
+	g.add_bullet(Vector2(320, 200), 0.0, Data.WEAPONS.bow, 10.0)
+	check(g.bullets[0].pierce == int(Data.WEAPONS.bow.pierce), "화살의 관통은 그대로다")
+	var hurt := _dummy(g)
+	for i in 30:
+		hurt.hp = hurt.max_hp
+		g._bullet_hit(g.bullets[0], hurt, hurt.center(), "body")
+	check(hurt.chill_t <= 0.0 and hurt.poison_t <= 0.0 and hurt.bleed <= 0.0 and hurt.burn <= 0.0 and hurt.zap_t <= 0.0 and g.bullets.size() == 1, "화살에는 속성이 안 붙는다")
+	g.player.weapon = "bow"
+	g.player.opening = 5
+	check(is_equal_approx(g.player._shot_mult(g, true), 1.0), "화살에는 첫 탄환이 안 붙는다")
 	g.free()
 
 

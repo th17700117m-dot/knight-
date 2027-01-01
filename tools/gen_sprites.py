@@ -995,8 +995,8 @@ def zombie_rows(variants, path, size=(72, 72), origin=(36, 69), low=False, gaits
                 for i, f in enumerate(low_poses(s, name + "_low")):
                     ask(("_low" + key, r, i), low_frame, (t, *f))
         if low and "bloat" not in s:  # 여러 가지로 죽는 모습 (deaths.py)
-            for i, f in enumerate(dying[1]):
-                ask(("_die", r, i), low_frame, (s, f, True, 0, False))
+            for i, (f, rest) in enumerate(zip(*dying[1:])):
+                ask(("_die", r, i), low_frame, (s, f, True, 0, False, rest))
     made = dict(zip(todo, many(jobs)))
     blank = Image.new("RGBA", (size[0] * K, size[1] * K))
     if ("_die", 0, 0) in made:
@@ -1455,7 +1455,31 @@ def low_poses(s, name):
     return out
 
 
-def low_frame(s, f, dying, old, flat):
+def settle_arms(c, m, arms, turn, rest):
+    """바닥보다 낮게 내려간 팔을 바닥에 눕힌다. 그대로 두면 쓰러진 몸이 팔 하나로 떠받쳐진 것처럼 떠 보인다.
+    rest: 힘이 빠진 만큼(0~1) 들려 있던 팔도 바닥으로 떨어진다"""
+    p = m.p
+    spots = [(m.hip, p["waist"] * 0.95), (m.shoulder, p["chest"] * 0.85), (m.skull, p["head"][1])]
+    spots += [(q, r) for l in m.legs for q, r in ((l[0], p["rshin"][0]), (l[1], p["rshin"][1]))]
+    floor = max(c.at(q)[1] + r for q, r in spots)
+    out = []
+    for n, (a, b) in enumerate(arms):
+        low = floor + (1.6 if n == 0 else 0.0)  # 가까운 팔은 조금 앞쪽 바닥에 놓인다
+        y = c.at((m.shoulder[0] + (-0.6 if n == 0 else 0.8), m.shoulder[1] + 1.0))[1]
+
+        def lay(v, long, r, y):
+            w = (v - turn + math.pi) % math.tau - math.pi
+            room = low - r - y
+            k = math.acos(max(-1.0, min(1.0, room / long)))
+            k = (k if w >= 0 else -k) - w
+            return v + k * (1.0 if math.cos(w) * long > room else rest)
+        a = lay(a, p["uarm"], p["rarm"][1], y)
+        y += math.cos(a - turn) * p["uarm"]
+        out.append((a, lay(b, p["farm"] + p["hand"] * 1.6, p["hand"] * 0.8, y)))
+    return out
+
+
+def low_frame(s, f, dying, old, flat, rest=0.0):
     turn, legs, arms, look, hx = f
     c = Canvas(*LOW_SIZE, *LOW_FOOT)
     m = Man(c, s.get("plan", plan()), legs, 0.0, -0.12)
@@ -1472,6 +1496,8 @@ def low_frame(s, f, dying, old, flat):
         im = c.image()
     else:
         c.turned = (math.cos(turn), math.sin(turn), m.hip[0], m.hip[1], float(hx), -30.0)
+        if dying:
+            arms = settle_arms(c, m, arms, turn, rest)
         zombie_draw(c, m, s, arms, old, look)
         im = finish(tinted(c.image(), c.a))
     # 가장 낮은 곳을 바닥에 붙인다

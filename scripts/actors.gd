@@ -169,7 +169,9 @@ func _draw_player() -> void:
 	_shadow(g.player.x, 20, g.player.y, g.player.d)
 	g.fx.draw_mends(self, true)
 	Fight.wash = wash()
+	g.pact.back(self, g)
 	_player(g.player)
+	g.pact.front(self, g)
 	Fight.wash = Color.WHITE
 	g.fx.draw_mends(self, false)
 

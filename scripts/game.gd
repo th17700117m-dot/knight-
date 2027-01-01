@@ -110,6 +110,7 @@ var mists: Array[Dictionary] = []  ## 약병이 깨져 깔린 안개 {at, t, dmg
 var shots: Array[Dictionary] = []  ## 적이 쏜 총알
 var beams: Array[Dictionary] = []
 var curses: Array[String] = []
+var pact := Pact.new()  ## 계약이 몸에 남긴 것
 var combos: Array[String] = []  ## 켜진 조합. 완성한 순서
 var curse_day := -99  ## 마지막으로 계약이 진열된 날
 var event := ""  ## 오늘 밤의 특수 규칙
@@ -304,6 +305,7 @@ func tick(dt: float) -> void:
 		dt *= lab.before()
 	if phase == "fight" or phase == "clear" or phase == "dying":
 		_world(dt)
+		pact.tick(dt, self)
 	_camera(real)
 	for k in ["jump", "dash", "reload", "cancel", "q", "e"]:
 		input[k] = false
@@ -687,6 +689,7 @@ func _hunger(dt: float) -> void:
 
 func _spend(a: Dictionary) -> void:
 	a.cd = active_cd(a.id)
+	pact.arc_t = 0.36
 	a.used = int(a.get("used", 0)) + 1
 	_use(a.id)
 
@@ -1244,7 +1247,13 @@ func synergy(id: String) -> bool:
 
 
 func has_part(id: String) -> bool:
-	return perk(id) > 0.0 or actives.any(func(a): return a.id == id)
+	return (perk(id) > 0.0 or has_active(id)) and part_ready(id, rank(id))
+
+
+## 조합의 재료는 영웅 등급부터 쳐준다. 영웅까지 안 오르는 스킬은 끝까지 올리면 된다
+static func part_ready(id: String, tier: int) -> bool:
+	var it: Dictionary = Data.PERKS.get(id, {})
+	return tier >= (mini(Data.COMBO_TIER, int(it.tier) + int(it.max) - 1) if it.has("tier") else Data.COMBO_TIER)
 
 
 func max_hp() -> float:
@@ -1528,6 +1537,7 @@ func _gain(kind: String, id: String, tier := 0) -> void:
 				player.hp += add * float(Data.PERKS.hp.unit)
 		"curse":
 			curses.append(id)
+			pact.bits.clear()
 			player.hp = minf(player.hp, max_hp())
 		"active":
 			if not has_active(id):
@@ -2095,11 +2105,13 @@ func melee_sweep(m: Dictionary, who: RefCounted, power: float) -> bool:
 func add_bullet(from: Vector2, angle: float, w: Dictionary, dmg: float, opt := {}) -> void:
 	bullets.append({"p": from, "o": from, "from": from, "stop": opt.get("stop", 99999.0), "v": Vector2.from_angle(angle) * float(w.speed),
 		"dmg": dmg, "blast": float(w.get("blast", 0.0)), "knock": float(w.knock), "life": float(w.life), "span": float(w.life),
-		"pierce": int(w.pierce) + (0 if opt.has("bounced") else int(perk("pierce"))),
+		"pierce": int(w.pierce) + (0 if opt.has("bounced") or w.has("arrow") else int(perk("pierce"))),
 		"hit": opt.get("skip", []), "bounced": opt.has("bounced"), "turret": opt.has("turret"), "last": opt.has("last"),
 		"arrow": w.has("arrow") or w.has("piercing"), "flame": w.has("flame")})
 	if opt.has("crit"):
 		bullets[-1].crit = true
+	if w.has("arrow"):  # 화살은 빔류다. 속성, 도탄, 관통탄, 마지막 탄환, 조합이 안 붙는다
+		bullets[-1].shaft = true
 	for k in ["fall", "arc", "burst", "blue", "piercing", "armor_stop", "fling", "home", "ice", "sink", "bolt", "nail"]:
 		if w.has(k):
 			bullets[-1][k] = w[k]
@@ -2286,10 +2298,10 @@ func _bullets(dt: float) -> void:
 				if b.has("burst"):
 					_burst(b, Vector2(e.x, z.d))
 				break
-			if not (z.heavy() and synergy("sabot")):
+			if b.has("shaft") or not (z.heavy() and synergy("sabot")):
 				b.pierce -= 1
 			b.hit = b.hit + [z]
-			if synergy("train"):
+			if synergy("train") and not b.has("shaft"):
 				b.dmg *= 1.3
 		if b.has("bolt"):
 			zap(a, e, b.bolt)
@@ -2364,7 +2376,7 @@ func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2, part: String) -> void:
 	if direct:
 		var dist: float = b.get("from", at).distance_to(at)
 		dmg *= (1.0 + share("near") if dist < Data.NEAR_DIST else 1.0 + share("far") if dist > Data.FAR_DIST else 1.0) * _focus_mult(z)
-	var chance := crit_chance() * (2.0 if head and mine and synergy("keen") else 1.0)
+	var chance := crit_chance() * (2.0 if head and mine and not b.has("shaft") and (b.has("zap") or not b.has("beam")) and synergy("keen") else 1.0)
 	var crit: bool = randf() < chance or b.has("crit") or (b.bounced and mine and synergy("pinball"))
 	if crit:
 		dmg *= crit_mult()
@@ -2378,7 +2390,7 @@ func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2, part: String) -> void:
 		dmg *= Data.LEGS_MULT * (1.0 + 0.5 * perk("legs"))
 	elif z.down > 0.0:
 		dmg *= Data.DOWN_MULT
-	var raw: bool = b.flame or b.has("beam") and not b.has("zap")  # 빔류에는 속성이 안 붙는다
+	var raw: bool = b.flame or b.has("shaft") or b.has("beam") and not b.has("zap")  # 빔류와 화살에는 속성이 안 붙는다
 	var arc_all := z.chill_t > 0.0 and synergy("conduct")
 	if direct and not raw:
 		_afflict(z, dmg, at)
@@ -2420,7 +2432,7 @@ func _bullet_hit(b: Dictionary, z: Zombie, at: Vector2, part: String) -> void:
 		player.ammo[player.weapon] = mag_size(player.weapon)
 		player.reload_t = 0.0
 		Sfx.play("ready")
-	if not b.bounced and not b.turret and not b.flame and not b.has("beam") and randf() < 0.25 * perk("bounce"):
+	if not b.bounced and not b.turret and not b.flame and not b.has("shaft") and not b.has("beam") and randf() < 0.25 * perk("bounce"):
 		var best: Zombie = null
 		for o in zombies:
 			if o != z and not o.dead and absf(o.x - z.x) < 130.0:
@@ -2562,6 +2574,7 @@ func kill_zombie(z: Zombie, opt := {}) -> void:
 		hunger = 0.0
 		if curses.has("flesh"):
 			kill_heal(2.0)
+			pact.feed(z.center())
 		_drop_cash(z, cash, 8 if z.is_boss() else 1)
 		if perk("leech") > 0:
 			kill_heal(4.0 if synergy("vampire") and opt.get("crit", false) else perk("leech"))
@@ -2705,6 +2718,8 @@ func hurt_player(dmg: float, from_x: float, by: Zombie = null, above := false) -
 	hud.hurt = 1.0
 	Sfx.groan(dmg / max_hp())
 	fx.blood(player.pivot(), Vector2(signf(player.x - from_x), -0.5), 8, player.d)
+	if curses.has("blood"):
+		pact.crack(player)
 	if perk("demo") > 0.0 and demo_cd <= 0.0:
 		demo_cd = 1.5
 		for i in int(perk("demo")) * (2 if synergy("carpet") else 1):

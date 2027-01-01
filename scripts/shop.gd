@@ -175,18 +175,22 @@ func _item_show(id: String, y: int, gold := false) -> ShopShow:
 
 ## 산 카드가 그대로 떠올라 가진 것 목록으로 들어간다
 func _card_show(o: Dictionary, r: Rect2) -> ShopShow:
+	if o.kind == "curse":
+		var deal := ShowPact.new()
+		deal.id = o.id
+		deal.from = r
+		deal.face = Control.new()
+		deal.face.size = r.size
+		_face(deal.face, o)
+		return deal
 	var show := ShowCard.new()
 	show.from = r
 	show.face = Control.new()
 	show.face.size = r.size
 	_face(show.face, o)
-	if o.kind == "curse":
-		show.gore = true
-		show.tone = ShopShow.RED
-	else:
-		show.tint = Data.TIER_COLORS[int(o.tier)]
-		show.tone = [ShopShow.GOLD, ShopShow.GOLD, ShopShow.BLUE, ShopShow.BLUE, ShopShow.RED, ShopShow.GOLD][int(o.tier)]
-		show.pay()
+	show.tint = Data.TIER_COLORS[int(o.tier)]
+	show.tone = [ShopShow.GOLD, ShopShow.GOLD, ShopShow.BLUE, ShopShow.BLUE, ShopShow.RED, ShopShow.GOLD][int(o.tier)]
+	show.pay()
 	return show
 
 
@@ -587,8 +591,7 @@ func _curse(r: Rect2, i: int, id: String) -> void:
 	var y := r.position.y
 	Ui.button(root, Rect2(x + 35, y + 49, 80, 16), "계약", func():
 		var o := g.offers[i].duplicate()
-		_buy(func(): return g.buy_offer(i), _card_show.bind(o, r))
-		Sfx.play("roar", 0.3), Color("ff5a50"), true, true)
+		_buy(func(): return g.buy_offer(i), _card_show.bind(o, r)), Color("ff5a50"), true, true)
 	_padlock(i, Rect2(x + 118, y + 48, 18, 18))
 
 
@@ -655,7 +658,7 @@ func _face(on: Control, o: Dictionary, plain := false) -> void:
 	# 사면 조합이 완성되는 카드. 아직 모르는 조합이면 물음표만 보인다
 	for s in Data.SYNERGIES if g.combos.size() < Data.COMBO_MAX and not plain else {}:
 		var need: Array = Data.SYNERGIES[s].need
-		if need.has(id) and not g.synergy(s) and need.all(func(p): return p == id or g.has_part(p)):
+		if need.has(id) and Game.part_ready(id, maxi(tier, g.rank(id))) and not g.synergy(s) and need.all(func(p): return p == id or g.has_part(p)):
 			kind = "조합: " + (Data.SYNERGIES[s].name if Save.codex.has(s) else "???")
 	Ui.panel(on, r, Color(col.darkened(0.84), 0.9), Color(col, 0.75))
 	var x := 0.0
@@ -782,15 +785,15 @@ func _contracts(box: ScrollBox, y: int) -> int:
 		x += w + 12
 	for i in lines.size():
 		var band := BloodBand.new()
-		band.position = Vector2(1, y - 1 + i * 15)
-		band.size = Vector2(296, 17)
+		band.position = Vector2(1, y - 2 + i * 15)
+		band.size = Vector2(300, 20)
 		band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.inside.add_child(band)
-	Ui.label(box.inside, Rect2(6, y, 40, 14), "계약", Color("c0383a"), Ui.FONT, Ui.SIZE)
+	Ui.label(box.inside, Rect2(6, y, 40, 14), "계약", Color("ff8a78"), Ui.FONT, Ui.SIZE)
 	for i in lines.size():
 		for q in lines[i]:
 			var it: Dictionary = Data.CURSES[q[0]]
-			Ui.label(box.inside, Rect2(q[1], y + i * 15, q[2] + 2, 14), it.name, Color("ff5a50"), Ui.FONT, Ui.SIZE)
+			Ui.label(box.inside, Rect2(q[1], y + i * 15, q[2] + 2, 14), it.name, Color("ffd6c8"), Ui.FONT, Ui.SIZE)
 			_tip(Rect2(q[1] - 3, y - 1 + i * 15, q[2] + 6, 16), [[[it.name, Color("ff5a50")]], [[it.good, Ui.TEXT]], [["대신 " + it.bad, Color("e08a80")]]], Color("ff5a50"), box)
 	return lines.size() * 15 + 2
 
